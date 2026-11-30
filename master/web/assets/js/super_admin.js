@@ -45,7 +45,8 @@ const SuperAdmin = {
             selector.title = (role !== 'super_admin') ? 'Tài khoản bị khóa đúng theo vai trò bộ phận' : (window.cnxT?window.cnxT('js.m_sa.36eaf9fe','Chuyển góc nhìn kiểm tra phân quyền'):'Chuyển góc nhìn kiểm tra phân quyền');
         }
         this.switchRoleView(role);
-        this.switchTab('dashboard');
+        const urlTab = new URLSearchParams(window.location.search).get('tab');
+        this.switchTab(urlTab && document.getElementById(`tab-content-${urlTab}`) ? urlTab : 'dashboard');
         this.loadPlans();
     },
 
@@ -92,6 +93,8 @@ const SuperAdmin = {
             this.loadOtaPatchArchive();
         } else if (tabId === 'templates') {
             this.loadLegalTemplates();
+        } else if (tabId === 'cluster') {
+            this.loadClusterDashboard(true);
         } else if (tabId === 'resellers') {
             this.loadResellers();
         }
@@ -4297,6 +4300,131 @@ const SuperAdmin = {
             frame.contentWindow.focus();
             frame.contentWindow.print();
         }
+    },
+
+    // --- DUAL-MASTER CLUSTER COMMAND CENTER ---
+    _setClusterFeedback(msg, ok = true) {
+        const box = document.getElementById('clu-feedback');
+        if (!box) return;
+        box.textContent = msg;
+        box.className = 'p-3 rounded-xl text-xs font-semibold border ' + (ok
+            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+            : 'bg-rose-500/15 border-rose-500/40 text-rose-200');
+        box.classList.remove('hidden');
+    },
+
+    _renderNodeStats(elId, node) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (!node || node.online === false) {
+            el.innerHTML = `<div class="col-span-2 p-2.5 rounded-xl bg-slate-950/70 border border-white/10 text-slate-400">${(node && node.error) ? node.error : 'Chưa cấu hình hoặc chưa kết nối tới VPS Master.'}</div>`;
+            return;
+        }
+        const kb = Math.round((Number(node.db_size_bytes) || 0) / 1024);
+        const otaMb = ((Number(node.ota_size_bytes) || 0) / (1024 * 1024)).toFixed(1);
+        el.innerHTML = `
+            <div class="p-2 rounded-xl bg-slate-950/70 border border-white/10"><span class="text-slate-400 block text-[10px]">DB Profile / File</span><b class="text-white font-mono">${node.active_db_profile || 'prod_live'} (${kb} KB)</b></div>
+            <div class="p-2 rounded-xl bg-slate-950/70 border border-white/10"><span class="text-slate-400 block text-[10px]">Quán Online / Tổng</span><b class="text-emerald-300 font-mono">${node.online_stores || 0} / ${node.tenant_count || 0}</b></div>
+            <div class="p-2 rounded-xl bg-slate-950/70 border border-white/10"><span class="text-slate-400 block text-[10px]">Phiên bản OTA</span><b class="text-purple-300 font-mono">${node.ota_version || '—'} (${otaMb} MB)</b></div>
+            <div class="p-2 rounded-xl bg-slate-950/70 border border-white/10"><span class="text-slate-400 block text-[10px]">Kho Backup / Gói</span><b class="text-sky-300 font-mono">${node.backup_files_count || 0} bk • ${node.package_files_count || 0} pkg</b></div>
+        `;
+    },
+
+    async loadClusterDashboard(queryVps = true) {
+        try {
+            const res = await fetch('/api/cluster/status?query_vps=' + (queryVps ? '1' : '0'), { cache: 'no-store' });
+            const j = await res.json();
+            if (!j || !j.success) return;
+            const loc = j.local || {};
+            const vps = j.vps;
+
+            const vpsUrlInp = document.getElementById('clu-vps-url');
+            if (vpsUrlInp && !vpsUrlInp.matches(':focus')) vpsUrlInp.value = loc.vps_master_url || '';
+            const roleSel = document.getElementById('clu-node-role');
+            if (roleSel) roleSel.value = loc.node_role || 'tech_hub';
+            const tkChk = document.getElementById('clu-takeover');
+            if (tkChk) tkChk.checked = Boolean(loc.emergency_takeover);
+
+            const locBadge = document.getElementById('clu-loc-badge');
+            if (locBadge) {
+                locBadge.textContent = loc.write_blocked ? 'DR STANDBY (CHỈ ĐỌC)' : `ACTIVE (${(loc.active_db_profile || '').toUpperCase()})`;
+                locBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold border ' + (loc.write_blocked
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                    : 'bg-sky-500/20 text-sky-300 border-sky-400/40');
+            }
+            ['tech_lab', 'dr_vault', 'prod_live'].forEach(p => {
+                const btn = document.getElementById('clu-prof-' + p);
+                if (!btn) return;
+                const active = loc.active_db_profile === p;
+                btn.className = active
+                    ? 'px-2.5 py-2 rounded-xl border-2 border-emerald-400 bg-emerald-500/20 text-xs font-black text-white cursor-pointer'
+                    : 'px-2.5 py-2 rounded-xl border border-white/15 bg-slate-950/80 hover:border-sky-400 text-xs font-bold text-slate-300 cursor-pointer';
+            });
+            this._renderNodeStats('clu-loc-stats', loc);
+
+            const vpsBadge = document.getElementById('clu-vps-badge');
+            if (vps && vps.online) {
+                if (vpsBadge) {
+                    vpsBadge.textContent = `ONLINE • ${vps.latency_ms || 0}ms`;
+                    vpsBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+                }
+                this._renderNodeStats('clu-vps-stats', vps);
+            } else {
+                if (vpsBadge) {
+                    vpsBadge.textContent = vps ? 'OFFLINE / LỖI KẾT NỐI' : 'CHƯA CẤU HÌNH VPS';
+                    vpsBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-rose-300 border border-rose-500/30';
+                }
+                this._renderNodeStats('clu-vps-stats', vps || { online: false, error: 'Nhập VPS Master URL ở trên rồi bấm Lưu Cấu Hình.' });
+            }
+            if (loc.last_sync_at) {
+                this._setClusterFeedback(`Lần đồng bộ DR gần nhất: ${loc.last_sync_at} — ${loc.last_sync_summary || ''}`, true);
+            }
+        } catch (e) {
+            this._setClusterFeedback('Lỗi tải trạng thái cụm: ' + e.message, false);
+        }
+    },
+
+    async saveClusterConfig() {
+        const payload = {
+            vps_master_url: (document.getElementById('clu-vps-url')?.value || '').trim(),
+            node_role: document.getElementById('clu-node-role')?.value || 'tech_hub',
+            emergency_takeover: Boolean(document.getElementById('clu-takeover')?.checked)
+        };
+        const r = await fetch('/api/cluster/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(x => x.json());
+        this._setClusterFeedback(r.message || 'Đã lưu cấu hình!', Boolean(r.success));
+        if (r.success) await this.loadClusterDashboard(true);
+    },
+
+    async switchClusterProfile(profile) {
+        if (!confirm(`Chuyển sang Database Profile [${profile}] ngay lập tức (không cần tắt server)?`)) return;
+        const r = await fetch('/api/cluster/switch_profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile }) }).then(x => x.json());
+        this._setClusterFeedback(r.message || '', Boolean(r.success));
+        if (r.success) {
+            await this.loadClusterDashboard(false);
+            if (typeof this.loadDashboard === 'function') this.loadDashboard();
+        }
+    },
+
+    async pullClusterBackup() {
+        this._setClusterFeedback('Đang kéo Snapshot DB + toàn bộ backups/packages/uploads từ VPS về Local DR Vault...', true);
+        const r = await fetch('/api/cluster/pull_backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(x => x.json());
+        this._setClusterFeedback(r.message || '', Boolean(r.success));
+        if (r.success) await this.loadClusterDashboard(true);
+    },
+
+    async pushClusterOta() {
+        if (!confirm('Xác nhận đẩy gói OTA đã kiểm thử & ký số (updates/patch_latest.zip) từ Local lên VPS Chính Thức?')) return;
+        this._setClusterFeedback('Đang tải gói OTA lên VPS và xác thực chữ ký ECDSA P-256...', true);
+        const r = await fetch('/api/cluster/push_ota', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(x => x.json());
+        this._setClusterFeedback(r.message || '', Boolean(r.success));
+        if (r.success) await this.loadClusterDashboard(true);
+    },
+
+    async rollbackClusterOta() {
+        if (!confirm('Khôi phục gói OTA trên VPS về phiên bản trước đó (Rollback 1-Click)?')) return;
+        const r = await fetch('/api/cluster/rollback_ota', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remote: true }) }).then(x => x.json());
+        this._setClusterFeedback(r.message || '', Boolean(r.success));
+        if (r.success) await this.loadClusterDashboard(true);
     }
 };
 

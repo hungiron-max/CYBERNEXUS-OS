@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "onedash": {
+      "type": "http",
+      "url": "https://onedash.inet.vn/mcp"
+    }
+  }
+}

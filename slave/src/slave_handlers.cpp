@@ -35,6 +35,12 @@
 
 namespace SaleApp::Backend {
 
+static std::string formatQty1(double v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.1f", v);
+    return std::string(buf);
+}
+
 void ApiHandlers::sendJson(httplib::Response& res, const json& data, int statusCode) {
     res.status = statusCode;
     res.set_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
@@ -7722,11 +7728,11 @@ void ApiHandlers::handleOperations(const httplib::Request& req, httplib::Respons
                     db.execute(R"(
                         INSERT INTO finance_expenses (expense_date, category, description, supplier, amount, vat_amount, source, created_by, created_at)
                         VALUES (:d, 'Hao hụt / Hủy nguyên liệu', :desc, 'Kho nội bộ', :amt, 0, 'inventory_loss', 'Hệ thống Kho', :ca)
-                    )", {{":d", getCurrentDate()}, {":desc", "[Xuất hủy] " + matName + " (" + std::to_string(qty) + " " + unit + ")" + (note.empty() ? "" : (" - " + note))}, {":amt", lossCost}, {":ca", getCurrentTimestamp()}});
+                    )", {{":d", getCurrentDate()}, {":desc", "[Xuất hủy] " + matName + " (" + formatQty1(qty) + " " + unit + ")" + (note.empty() ? "" : (" - " + note))}, {":amt", lossCost}, {":ca", getCurrentTimestamp()}});
                 }
                 try {
                     db.execute("INSERT INTO app_notifications (type, order_id, table_code, title, message, is_read_waiter, is_read_cashier, is_read_admin, created_at) VALUES ('ADMIN_INVENTORY_LOSS', 0, 'KHO', :t, :m, 1, 1, 0, :ca)",
-                               {{":t", "Xuất hủy nguyên liệu: " + matName}, {":m", "Đã xuất hủy " + std::to_string(qty) + " " + unit + " (" + std::to_string(static_cast<int64_t>(lossCost)) + "đ) và hạch toán vào chi phí hao hụt."}, {":ca", getCurrentTimestamp()}});
+                               {{":t", "Xuất hủy nguyên liệu: " + matName}, {":m", "Đã xuất hủy " + formatQty1(qty) + " " + unit + " (" + std::to_string(static_cast<int64_t>(std::round(lossCost))) + "đ) và hạch toán vào chi phí hao hụt."}, {":ca", getCurrentTimestamp()}});
                 } catch (...) {}
             }
             db.commit();
@@ -8960,7 +8966,7 @@ void ApiHandlers::handleOperations(const httplib::Request& req, httplib::Respons
             }
         } else if (transType == "export" || transType == "waste") {
             if (curStock < qty) {
-                sendError(res, "Số lượng xuất vượt quá tồn kho hiện tại (" + std::to_string(curStock) + " " + matUnit + ")!", 400);
+                sendError(res, "Số lượng xuất vượt quá tồn kho hiện tại (" + formatQty1(curStock) + " " + matUnit + ")!", 400);
                 return;
             }
             newStock = curStock - qty;

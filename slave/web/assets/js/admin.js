@@ -786,15 +786,26 @@ const Admin = {
                     const top = alerts[0];
                     if (window.__lastAdminAlertId !== top.id) {
                         window.__lastAdminAlertId = top.id;
+                        document.getElementById('cnx-admin-alert-toast')?.remove();
                         const div = document.createElement('div');
+                        div.id = 'cnx-admin-alert-toast';
                         div.className = 'fixed bottom-4 right-4 z-50 max-w-sm p-3.5 rounded-2xl bg-slate-900 border border-amber-400/50 text-white shadow-2xl space-y-1.5 text-xs';
-                        div.innerHTML = `<div class="flex items-center justify-between gap-2"><b class="text-amber-300">🔔 ${top.title || 'Thông báo Quản trị'}</b><button type="button" class="text-slate-400 hover:text-white text-base leading-none">&times;</button></div><p class="text-slate-200">${top.message || ''}</p>`;
-                        div.querySelector('button').onclick = () => {
-                            fetch('/api/operations.php?action=ack_admin_alert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notification_id: top.id }) }).catch(() => {});
+                        const extraTxt = alerts.length > 1 ? ` <span class="text-[10px] text-amber-200/80">(+${alerts.length - 1})</span>` : '';
+                        div.innerHTML = `<div class="flex items-center justify-between gap-2"><b class="text-amber-300">🔔 ${top.title || 'Thông báo Quản trị'}${extraTxt}</b><button type="button" class="text-slate-400 hover:text-white text-base leading-none" title="Đóng và đánh dấu đã xem">&times;</button></div><p class="text-slate-200">${top.message || ''}</p>`;
+                        div.querySelector('button').onclick = async () => {
                             div.remove();
+                            try {
+                                await fetch('/api/operations.php?action=ack_admin_alert', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ notification_id: 0 })
+                                });
+                            } catch (_) {}
                         };
                         document.body.appendChild(div);
                     }
+                } else {
+                    document.getElementById('cnx-admin-alert-toast')?.remove();
                 }
             } catch (_) {}
         };

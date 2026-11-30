@@ -10,6 +10,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <wincrypt.h>
+#else
+#include <openssl/evp.h>
 #endif
 
 namespace SaleApp::Backend {
@@ -45,6 +47,16 @@ std::string AuthService::sha256(const std::string& input) {
         CryptReleaseContext(hProv, 0);
     }
     if (!result.empty()) return result;
+#else
+    unsigned char hash[EVP_MAX_MD_SIZE];
+    unsigned int hashLen = 0;
+    if (EVP_Digest(input.data(), input.size(), hash, &hashLen, EVP_sha256(), nullptr) == 1 && hashLen == 32) {
+        std::stringstream ss;
+        for (unsigned int i = 0; i < hashLen; ++i) {
+            ss << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned int>(hash[i]);
+        }
+        return ss.str();
+    }
 #endif
 
     // Fallback std::hash if crypto provider unavailable

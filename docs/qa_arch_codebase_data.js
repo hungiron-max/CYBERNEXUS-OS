@@ -1,5 +1,5 @@
 window.QA_ARCH_CODEBASE = {
- "generated": "26/11/2026 14:48",
+ "generated": "30/11/2026 13:47",
  "arch": {
   "overview": {
    "version": "v2.5.0",
@@ -396,8 +396,8 @@ window.QA_ARCH_CODEBASE = {
  },
  "codebase": {
   "stats": {
-   "files": 135,
-   "total_lines": 95431,
+   "files": 136,
+   "total_lines": 96759,
    "folders": 8,
    "targets": 9
   },
@@ -565,8 +565,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "CMakeLists.txt",
     "folder": "(root)",
     "lang": "CMake",
-    "lines": 155,
-    "bytes": 5445,
+    "lines": 156,
+    "bytes": 5512,
     "role": "Cấu hình build CMake trung tâm: biên dịch 2 Host Core (Master/Slave), 3 Plugin DLL động và 4 ứng dụng Windows Launcher/Admin.",
     "symbols": [
      "cybernexus_master",
@@ -590,8 +590,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "launcher/CyberNexusControlCenter.cpp",
     "folder": "launcher/",
     "lang": "C++",
-    "lines": 1599,
-    "bytes": 78401,
+    "lines": 1600,
+    "bytes": 78605,
     "role": "Ứng dụng Desktop Windows GUI (System Tray): bật/tắt an toàn Master/Slave, kiểm tra Port/Code/DLL/SQLite, cập nhật OTA 6 bước, Live Console.",
     "symbols": [
      "array",
@@ -750,11 +750,12 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/src/main_master.cpp",
     "folder": "master/",
     "lang": "C++",
-    "lines": 404,
-    "bytes": 19528,
+    "lines": 416,
+    "bytes": 20094,
     "role": "Điểm khởi chạy Master Server (:8500), chế độ ký số DLL ngoại tuyến (--sign-dll ECDSA P-256), khởi tạo CSDL & route tĩnh.",
     "symbols": [
      "ThreadPool",
+     "buildCanonicalPayload",
      "buildDllSigPayload",
      "create_directories",
      "exists",
@@ -764,8 +765,7 @@ window.QA_ARCH_CODEBASE = {
      "is_regular_file",
      "object",
      "parse",
-     "path",
-     "registerRoutes"
+     "path"
     ],
     "deps": [
      "ConfigManager.hpp",
@@ -789,11 +789,52 @@ window.QA_ARCH_CODEBASE = {
     ]
    },
    {
+    "path": "master/src/master_cluster.hpp",
+    "folder": "master/",
+    "lang": "C++ Header",
+    "lines": 668,
+    "bytes": 33068,
+    "role": "Mã nguồn C++ Header thuộc phân hệ master/",
+    "symbols": [
+     "array",
+     "copy_file",
+     "create_directories",
+     "encode_url",
+     "exists",
+     "file_size",
+     "instance",
+     "llabs",
+     "now",
+     "object",
+     "parse",
+     "recursive_directory_iterator"
+    ],
+    "deps": [],
+    "apis": [
+     "/api/cluster/config",
+     "/api/cluster/export_snapshot",
+     "/api/cluster/file",
+     "/api/cluster/manifest_files",
+     "/api/cluster/pull_backup",
+     "/api/cluster/push_ota",
+     "/api/cluster/receive_ota",
+     "/api/cluster/remote_status",
+     "/api/cluster/rollback_ota",
+     "/api/cluster/status",
+     "/api/cluster/switch_profile"
+    ],
+    "tables": [
+     "VPS",
+     "backups",
+     "saas_tenants"
+    ]
+   },
+   {
     "path": "master/src/master_handlers.cpp",
     "folder": "master/",
     "lang": "C++",
-    "lines": 5414,
-    "bytes": 326833,
+    "lines": 5439,
+    "bytes": 328321,
     "role": "Toàn bộ 33 HTTP route & 79 action quản trị Super Admin (Tenant, License, SOP-09, Đại lý, AI Vault, Billing, OTA, I18N, Backup).",
     "symbols": [
      "array",
@@ -1051,11 +1092,13 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/assets/js/super_admin.js",
     "folder": "master/",
     "lang": "JavaScript",
-    "lines": 4305,
-    "bytes": 289610,
+    "lines": 4433,
+    "bytes": 298110,
     "role": "Logic chính Super Admin: Dashboard, Cửa hàng, 18 Modules, Gia hạn, License, Gói cước, Thu phí, Cài đặt SaaS/VietQR.",
     "symbols": [
      "_escHtml",
+     "_renderNodeStats",
+     "_setClusterFeedback",
      "activateGeminiKey",
      "activateOtaPatch",
      "activateTrial7d",
@@ -1064,14 +1107,17 @@ window.QA_ARCH_CODEBASE = {
      "changePassword",
      "checkAllStoresOnline",
      "checkStoreOnline",
-     "clearTenantLogo",
-     "closeModal",
-     "confirmSelfBillingOrder"
+     "clearTenantLogo"
     ],
     "deps": [],
     "apis": [
      "/api/billing/confirm",
-     "/api/billing/orders"
+     "/api/billing/orders",
+     "/api/cluster/config",
+     "/api/cluster/pull_backup",
+     "/api/cluster/push_ota",
+     "/api/cluster/rollback_ota",
+     "/api/cluster/switch_profile"
     ],
     "tables": [
      "navigation",
@@ -1178,8 +1224,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/super_admin.html",
     "folder": "master/",
     "lang": "HTML",
-    "lines": 2476,
-    "bytes": 221000,
+    "lines": 2571,
+    "bytes": 229766,
     "role": "Giao diện Trung Tâm Chỉ Huy Super Admin SaaS (10 tab quản trị, 5 vai trò bộ phận, 17 modal nghiệp vụ).",
     "symbols": [
      "modal-deposit-reseller-wallet",
@@ -1341,7 +1387,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "modules/",
     "lang": "C++ Header",
     "lines": 15,
-    "bytes": 1312545,
+    "bytes": 1319085,
     "role": "Mã nguồn C++ Header thuộc phân hệ modules/",
     "symbols": [
      "string"
@@ -1555,11 +1601,12 @@ window.QA_ARCH_CODEBASE = {
     "path": "shared/include/ConfigManager.hpp",
     "folder": "shared/",
     "lang": "C++ Header",
-    "lines": 295,
-    "bytes": 12280,
+    "lines": 389,
+    "bytes": 16561,
     "role": "Đọc config.json, tham số CLI (--port, --database, --web) và tự động phân giải đường dẫn chạy.",
     "symbols": [
      "canonical",
+     "copy_file",
      "create_directories",
      "current_path",
      "exists",
@@ -1751,10 +1798,11 @@ window.QA_ARCH_CODEBASE = {
     "path": "shared/include/license_crypto.hpp",
     "folder": "shared/",
     "lang": "C++ Header",
-    "lines": 169,
-    "bytes": 7241,
+    "lines": 318,
+    "bytes": 13170,
     "role": "Thư viện mật mã ECDSA P-256 SHA-256 (Windows CNG): ký & kiểm chứng chứng thư bản quyền và chữ ký .dll.sig v2.",
     "symbols": [
+     "memcpy",
      "setfill",
      "setw",
      "sha256",
@@ -1902,8 +1950,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "shared/src/auth.cpp",
     "folder": "shared/",
     "lang": "C++",
-    "lines": 456,
-    "bytes": 15368,
+    "lines": 468,
+    "bytes": 15814,
     "role": "Dịch vụ xác thực, băm mật khẩu bcrypt/SHA-256, sinh/xác thực token phiên và chống brute-force.",
     "symbols": [
      "AuthService",
@@ -2211,8 +2259,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/src/slave_handlers.cpp",
     "folder": "slave/",
     "lang": "C++",
-    "lines": 10999,
-    "bytes": 609406,
+    "lines": 11005,
+    "bytes": 609546,
     "role": "Các API nghiệp vụ cốt lõi Slave: Auth/Login/Owner QR, Đơn hàng, POS, Bàn, Thực đơn, Kho, Chấm công, Ca/Quỹ, Báo cáo, Cài đặt.",
     "symbols": [
      "abs",
@@ -2298,8 +2346,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/src/slave_license.cpp",
     "folder": "slave/",
     "lang": "C++",
-    "lines": 1012,
-    "bytes": 49170,
+    "lines": 1055,
+    "bytes": 51518,
     "role": "Xác thực chữ ký ECDSA P-256 cục bộ, khóa Hardware ID, chống sửa bảng local_license_cache và chống lùi đồng hồ.",
     "symbols": [
      "LicenseService",
@@ -2337,8 +2385,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/src/slave_license_handlers.cpp",
     "folder": "slave/",
     "lang": "C++",
-    "lines": 196,
-    "bytes": 9155,
+    "lines": 203,
+    "bytes": 9490,
     "role": "API kích hoạt/đồng bộ bản quyền, kiểm soát bật/chặn 18 modules và Self-Billing VietQR phía Slave.",
     "symbols": [
      "encode_url",
@@ -2519,8 +2567,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/css/liquid-glass.css",
     "folder": "slave/",
     "lang": "CSS",
-    "lines": 1313,
-    "bytes": 34322,
+    "lines": 1348,
+    "bytes": 35020,
     "role": "Mã nguồn CSS thuộc phân hệ slave/",
     "symbols": [],
     "deps": [],
@@ -2581,8 +2629,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/admin.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 2787,
-    "bytes": 149017,
+    "lines": 2798,
+    "bytes": 149684,
     "role": "Bộ máy điều hướng 11 tab Quản trị Chủ quán, Dashboard, Bàn QR, Hóa đơn, Sản phẩm & Danh mục.",
     "symbols": [
      "addRecipeRow",
@@ -2613,22 +2661,22 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/admin_bom_studio.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 517,
-    "bytes": 36094,
+    "lines": 521,
+    "bytes": 36198,
     "role": "BOM Studio tập trung (INV-01): thiết lập định mức theo đơn vị gốc ml/g/cái, nhân bản công thức, nhập quy đổi 1.5L/1L -> ml, xuất hủy & kiểm kê hao hụt.",
     "symbols": [
      "addEditorRow",
      "cloneFromSelected",
      "esc",
      "fmt",
+     "fmtQty",
      "onSearch",
      "openBomStudio",
      "openSmartUomImportModal",
      "openWasteStocktakeModal",
      "recalcLiveCost",
      "reloadData",
-     "renderMatrix",
-     "saveCurrentBom"
+     "renderMatrix"
     ],
     "deps": [],
     "apis": [],
@@ -2704,8 +2752,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/admin_inventory.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 2231,
-    "bytes": 137201,
+    "lines": 2232,
+    "bytes": 137408,
     "role": "Quản lý kho nguyên vật liệu, Nhập kho thông minh 3 cách (Camera/OCR/Tay) & Công nợ nhà cung cấp.",
     "symbols": [
      "_escInvHtml",
@@ -2775,8 +2823,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/admin_ops_kpi.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 2358,
-    "bytes": 162149,
+    "lines": 2364,
+    "bytes": 162394,
     "role": "Cấu hình SLA cao/thấp điểm, bảng điểm KPI, chấm công/lương & hiệu suất bếp-phục vụ.",
     "symbols": [
      "_applyReceiptStudioControls",
@@ -3027,7 +3075,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "JavaScript",
     "lines": 142,
-    "bytes": 10187,
+    "bytes": 10285,
     "role": "Module JavaScript giao diện Slave (license_ping.js).",
     "symbols": [
      "addEventListener",
@@ -3117,8 +3165,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/pos-jukebox.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 1281,
-    "bytes": 85572,
+    "lines": 1296,
+    "bytes": 86662,
     "role": "Jukebox Mini tích hợp ngay trên thanh tiêu đề & modal màn hình POS Thu ngân.",
     "symbols": [
      "_createModalDOM",
@@ -3597,8 +3645,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "tests/test_api_e2e.py",
     "folder": "tests/",
     "lang": "Python",
-    "lines": 263,
-    "bytes": 14193,
+    "lines": 278,
+    "bytes": 15027,
     "role": "Kiểm thử tích hợp End-to-End CI: khởi chạy cybernexus_slave thật trên DB sạch, test Login → Tables/SLA → Order → KDS → Review.",
     "symbols": [
      "find_slave_binary",

@@ -1,18 +1,18 @@
 {
-  "version": "2026.11.26.01",
-  "title": "CyberNexus OS v2.8.0",
-  "notes": "Release v2.8.0: Offline ECDSA/HWID/Web Integrity/Tunnel, FEFO & Kitchen Stock Deduction, WiFi VIP 1:1 & Auto-DJ Bar Display, Offline IndexedDB & VietQR SVG",
-  "release_notes": "Release v2.8.0: Offline ECDSA/HWID/Web Integrity/Tunnel, FEFO & Kitchen Stock Deduction, WiFi VIP 1:1 & Auto-DJ Bar Display, Offline IndexedDB & VietQR SVG",
-  "created_at": "2026-11-26 14:46:59",
-  "release_date": "2026-11-26 14:46:59",
+  "version": "2026.11.30.02",
+  "title": "CyberNexus OS v2.8.2",
+  "notes": "Cap nhat Jukebox & DSP Studio UI moi nhat",
+  "release_notes": "Cap nhat Jukebox & DSP Studio UI moi nhat",
+  "created_at": "2026-11-30 13:47:28",
+  "release_date": "2026-11-30 13:47:28",
   "target_tenant": "",
   "release_status": "published",
   "auto_publish": true,
   "pushed_stores": [
     "ALL"
   ],
-  "sha256": "52eee3073d971478a3e08ab8420f5ca3308a011895b5a40207fc9df54c982ae3",
-  "size_bytes": 19321513,
+  "sha256": "120bb66afd32752954a07753f2514b2946f61597bffca9d38742ad795c577cdd",
+  "size_bytes": 19326617,
   "files": [
     "CyberNexus_Control_Center.exe",
     "cybernexus_slave.exe",

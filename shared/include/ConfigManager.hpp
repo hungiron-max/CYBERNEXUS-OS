@@ -113,6 +113,73 @@ public:
     }
     const std::string& getTenantCode() const { return m_tenantCode; }
 
+    std::string getNodeRole() const {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        return m_nodeRole;
+    }
+    std::string getActiveDbProfile() const {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        return m_activeDbProfile;
+    }
+    std::string getVpsMasterUrl() const {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        return m_vpsMasterUrl;
+    }
+    bool isClusterAutoSync() const {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        return m_clusterAutoSync;
+    }
+    bool isEmergencyTakeover() const {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        return m_emergencyTakeover;
+    }
+    void setDbPath(const fs::path& p) {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        m_dbPath = p;
+    }
+    fs::path getProfileDbPath(const std::string& profile) const {
+        fs::path dbFolder = m_baseDir / "database";
+        if (profile == "tech_lab") return dbFolder / "master_tech_lab.db";
+        if (profile == "dr_vault") return dbFolder / "master_dr_vault.db";
+        return dbFolder / "cybernexus_master.db";
+    }
+    bool persistClusterConfig(const std::string& nodeRole,
+                              const std::string& activeProfile,
+                              const std::string& vpsUrl,
+                              bool autoSync,
+                              bool emergencyTakeover) {
+        {
+            std::lock_guard<std::mutex> lk(m_cfgMutex);
+            if (!nodeRole.empty()) m_nodeRole = nodeRole;
+            if (!activeProfile.empty()) m_activeDbProfile = activeProfile;
+            m_vpsMasterUrl = vpsUrl;
+            m_clusterAutoSync = autoSync;
+            m_emergencyTakeover = emergencyTakeover;
+        }
+        fs::path cfgPath = m_baseDir / "config.json";
+        try {
+            nlohmann::json j = nlohmann::json::object();
+            if (fs::exists(cfgPath)) {
+                std::ifstream in(cfgPath);
+                if (in.is_open()) {
+                    try { in >> j; } catch (...) { j = nlohmann::json::object(); }
+                }
+            }
+            if (!j.is_object()) j = nlohmann::json::object();
+            j["node_role"] = m_nodeRole;
+            j["active_db_profile"] = m_activeDbProfile;
+            j["vps_master_url"] = m_vpsMasterUrl;
+            j["cluster_auto_sync"] = m_clusterAutoSync;
+            j["emergency_takeover"] = m_emergencyTakeover;
+            std::ofstream out(cfgPath);
+            if (!out.is_open()) return false;
+            out << j.dump(2) << std::endl;
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
     void printBanner() const {
         std::cout << "==========================================================" << std::endl;
         std::cout << "  CYBERNEXUS OS — " << (m_appRole == "master" ? "MASTER SAAS PLATFORM" : "SLAVE STORE EDGE NODE") << std::endl;
@@ -170,6 +237,11 @@ private:
                         if (j.contains("master_server_url") && j["master_server_url"].is_string()) m_masterServerUrl = j["master_server_url"].get<std::string>();
                         if (j.contains("master_fallback_url") && j["master_fallback_url"].is_string()) m_masterFallbackUrl = j["master_fallback_url"].get<std::string>();
                         if (j.contains("tenant_code") && j["tenant_code"].is_string()) m_tenantCode = j["tenant_code"].get<std::string>();
+                        if (j.contains("node_role") && j["node_role"].is_string()) m_nodeRole = j["node_role"].get<std::string>();
+                        if (j.contains("active_db_profile") && j["active_db_profile"].is_string()) m_activeDbProfile = j["active_db_profile"].get<std::string>();
+                        if (j.contains("vps_master_url") && j["vps_master_url"].is_string()) m_vpsMasterUrl = j["vps_master_url"].get<std::string>();
+                        if (j.contains("cluster_auto_sync") && j["cluster_auto_sync"].is_boolean()) m_clusterAutoSync = j["cluster_auto_sync"].get<bool>();
+                        if (j.contains("emergency_takeover") && j["emergency_takeover"].is_boolean()) m_emergencyTakeover = j["emergency_takeover"].get<bool>();
                         std::cout << "[Config] Loaded configuration from: " << p.string() << std::endl;
                         return;
                     }
@@ -245,10 +317,23 @@ private:
         if (!m_customDbPath.empty()) {
             m_dbPath = resolveRelativeToBase(m_customDbPath);
         } else {
-            std::string defaultDbName = (m_appRole == "master") ? "cybernexus_master.db" : "store_local.db";
+            std::string defaultDbName = "store_local.db";
+            if (m_appRole == "master") {
+                if (m_activeDbProfile == "tech_lab") defaultDbName = "master_tech_lab.db";
+                else if (m_activeDbProfile == "dr_vault") defaultDbName = "master_dr_vault.db";
+                else defaultDbName = "cybernexus_master.db";
+            }
             fs::path dbFolder = m_baseDir / "database";
             try { fs::create_directories(dbFolder); } catch (...) {}
             m_dbPath = dbFolder / defaultDbName;
+
+            if (!fs::exists(m_dbPath) && m_appRole == "master") {
+                fs::path seedDb = dbFolder / "cybernexus_master.db";
+                if ((m_activeDbProfile == "tech_lab" || m_activeDbProfile == "dr_vault") && fs::exists(seedDb)) {
+                    std::error_code ec;
+                    fs::copy_file(seedDb, m_dbPath, ec);
+                }
+            }
 
             // Fallback: check if existing database exists in candidate locations
             if (!fs::exists(m_dbPath)) {
@@ -289,6 +374,15 @@ private:
     std::string m_masterServerUrl;
     std::string m_masterFallbackUrl;
     std::string m_tenantCode;
+#ifdef _WIN32
+    std::string m_nodeRole = "tech_hub";
+#else
+    std::string m_nodeRole = "prod_primary";
+#endif
+    std::string m_activeDbProfile = "prod_live";
+    std::string m_vpsMasterUrl;
+    bool m_clusterAutoSync = false;
+    bool m_emergencyTakeover = false;
     mutable std::mutex m_cfgMutex;
 };
 

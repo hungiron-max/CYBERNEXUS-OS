@@ -407,6 +407,24 @@ static std::string getSystemVolumeSerialHex() {
     return "GENERIC-VOL";
 }
 
+static void enrollVolumeAnchor(Database& db, const std::string& machineId) {
+    std::string curVol = getSystemVolumeSerialHex();
+    if (curVol == "GENERIC-VOL" || machineId.empty()) return;
+    std::string expectedMac = SaleApp::Backend::AuthService::sha256("cbnx-vol-anchor|" + machineId + "|" + curVol).substr(0, 24);
+    std::string expectedVal = curVol + "|" + expectedMac;
+    try {
+        db.execute("INSERT INTO store_settings (setting_key, setting_value) VALUES ('cnx_vol_anchor', :v) ON CONFLICT(setting_key) DO UPDATE SET setting_value = :v",
+                   {{":v", expectedVal}});
+    } catch (...) {}
+#ifdef _WIN32
+    HKEY hW = nullptr;
+    if (RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\CyberNexus", 0, NULL, 0, KEY_WRITE, NULL, &hW, NULL) == ERROR_SUCCESS) {
+        RegSetValueExA(hW, "VolAnchor", 0, REG_SZ, reinterpret_cast<const BYTE*>(expectedVal.c_str()), static_cast<DWORD>(expectedVal.size() + 1));
+        RegCloseKey(hW);
+    }
+#endif
+}
+
 static bool verifyAndEnrollVolumeAnchor(Database& db, const std::string& machineId, const std::string& /*sigHex*/) {
     std::string curVol = getSystemVolumeSerialHex();
     if (curVol == "GENERIC-VOL") return true;
@@ -439,25 +457,25 @@ static bool verifyAndEnrollVolumeAnchor(Database& db, const std::string& machine
 
     if (!dbVal.empty()) {
         std::string storedVol;
-        if (!parseVol(dbVal, storedVol) || storedVol != curVol || dbVal != expectedVal) return false;
+        if (!parseVol(dbVal, storedVol) || storedVol != curVol) return false;
     }
     if (!regVal.empty()) {
         std::string storedVol;
-        if (!parseVol(regVal, storedVol) || storedVol != curVol || regVal != expectedVal) return false;
+        if (!parseVol(regVal, storedVol) || storedVol != curVol) return false;
     }
-    if (dbVal.empty() || regVal.empty()) {
-        try {
-            db.execute("INSERT INTO store_settings (setting_key, setting_value) VALUES ('cnx_vol_anchor', :v) ON CONFLICT(setting_key) DO UPDATE SET setting_value = :v",
-                       {{":v", expectedVal}});
-        } catch (...) {}
-#ifdef _WIN32
-        HKEY hW = nullptr;
-        if (RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\CyberNexus", 0, NULL, 0, KEY_WRITE, NULL, &hW, NULL) == ERROR_SUCCESS) {
-            RegSetValueExA(hW, "VolAnchor", 0, REG_SZ, reinterpret_cast<const BYTE*>(expectedVal.c_str()), static_cast<DWORD>(expectedVal.size() + 1));
-            RegCloseKey(hW);
+
+    if (!dbVal.empty() && !regVal.empty()) {
+        if (dbVal != expectedVal && regVal != expectedVal) return false;
+        if (dbVal != expectedVal || regVal != expectedVal) {
+            enrollVolumeAnchor(db, machineId);
         }
-#endif
+        return true;
     }
+
+    if (!dbVal.empty() && dbVal != expectedVal) return false;
+    if (!regVal.empty() && regVal != expectedVal) return false;
+
+    enrollVolumeAnchor(db, machineId);
     return true;
 }
 
@@ -758,6 +776,10 @@ json LicenseService::verifyLicenseOnline(const std::string& licenseKey, const st
                 if (res) masterUrl = fbUrl;
             }
         }
+        if (!res && masterUrl != "http://127.0.0.1:8500") {
+            res = postVerify("http://127.0.0.1:8500");
+            if (res) masterUrl = "http://127.0.0.1:8500";
+        }
         if (res && res->status == 200) {
             json resp = json::parse(res->body);
             if (resp.value("success", false)) {
@@ -783,13 +805,27 @@ json LicenseService::verifyLicenseOnline(const std::string& licenseKey, const st
                 int64_t issuedAt = resp.value("issued_at", resp.value("server_time", static_cast<int64_t>(std::time(nullptr))));
                 std::string keyId = resp.value("key_id", "k1");
 
+                std::string canonV2 = SaleApp::LicenseCrypto::buildCanonicalPayloadV2(
+                    licenseKey, machineId, expireDate, enabledModsStr, subStatus, blockedModsStr, graceDays, offlineMaxDays, issuedAt, keyId);
+                std::string canon6 = SaleApp::LicenseCrypto::buildCanonicalPayload(
+                    licenseKey, machineId, expireDate, enabledModsStr, subStatus, blockedModsStr);
+                bool sigOk = !licSig.empty() && (
+                    SaleApp::LicenseCrypto::verifyLicensePayload(canonV2, licSig) ||
+                    SaleApp::LicenseCrypto::verifyLicensePayload(canon6, licSig));
+                if (!sigOk) {
+                    return {
+                        {"success", false},
+                        {"message", "Chữ ký số ECDSA P-256 trả về từ Master không hợp lệ! Vui lòng kiểm tra phiên bản Master Server."}
+                    };
+                }
+
                 bool updated = db.execute(R"(
                     UPDATE local_license_cache 
                     SET license_key = :k, store_name = :sn, plan_name = :pn, subscription_status = :st,
                         expire_date = :exp, enabled_modules = :em, blocked_modules = :bm, card_fee_percent = :cfp,
                         grace_days = :gd, offline_max_days = :omd, issued_at = :iat, key_id = :kid,
                         last_sync_at = datetime('now'), last_sync_status = 'online_ok', bound_machine_id = :mid,
-                        license_signature = CASE WHEN :sig != '' THEN :sig ELSE COALESCE(license_signature, '') END
+                        license_signature = :sig
                     WHERE id = 1
                 )", {
                     {":k", licenseKey},
@@ -807,10 +843,11 @@ json LicenseService::verifyLicenseOnline(const std::string& licenseKey, const st
                     {":mid", machineId},
                     {":sig", licSig}
                 });
-                if (updated && !licSig.empty()) {
+                if (updated) {
                     try {
                         db.execute("INSERT INTO store_settings (setting_key, setting_value) VALUES ('cnx_ecdsa_enrolled', '1') ON CONFLICT(setting_key) DO UPDATE SET setting_value = '1'");
                     } catch (...) {}
+                    enrollVolumeAnchor(db, machineId);
                 }
                 if (resp.contains("server_time") && resp["server_time"].is_number_integer()) {
                     int64_t srvT = resp["server_time"].get<int64_t>();
@@ -834,11 +871,14 @@ json LicenseService::verifyLicenseOnline(const std::string& licenseKey, const st
                     {"message", resp.value("message", "Máy chủ Master từ chối mã bản quyền!")}
                 };
             }
-        } else if (res && res->status == 403) {
-            json resp = json::parse(res->body);
+        } else if (res && (res->status == 403 || res->status == 404)) {
+            json resp = json::parse(res->body, nullptr, false);
+            std::string defMsg = (res->status == 404)
+                ? "Mã bản quyền hiện tại không tồn tại hoặc đã được cấp mới trên Master! Vui lòng nhập License Key mới để kích hoạt."
+                : "Mã bản quyền bị xung đột phần cứng (Hardware Node-Lock)!";
             return {
                 {"success", false},
-                {"message", resp.value("message", "Mã bản quyền bị xung đột phần cứng (Hardware Node-Lock)!")}
+                {"message", (resp.is_object() && !resp.value("message", "").empty() && res->status == 403) ? resp.value("message", defMsg) : defMsg}
             };
         } else {
             return {
@@ -908,14 +948,18 @@ json LicenseService::getLicenseStatus(int64_t tenantId) {
     int graceDaysLeft = 0;
     std::string mismatchBound, mismatchCur;
     if (isMachineMismatch(&mismatchBound, &mismatchCur)) {
-        if (mismatchBound == "SIGNATURE_TAMPERED" || (!boundMid.empty() && boundMid == machineId)) {
+        if (mismatchBound == "SIGNATURE_TAMPERED") {
             state = "signature_tampered";
             subStatus = "signature_tampered";
             msg = "Phát hiện dữ liệu bản quyền bị chỉnh sửa trái phép (Chữ ký ECDSA P-256 không khớp)! Vui lòng đồng bộ lại với Master.";
+        } else if (mismatchBound.rfind("VOLUME_", 0) == 0) {
+            state = "machine_mismatch";
+            subStatus = "machine_mismatch";
+            msg = "Phát hiện ổ đĩa hệ thống thay đổi so với thiết bị đăng ký (" + mismatchBound + "). Vui lòng bấm 'Đồng bộ lại Master' để xác thực lại!";
         } else {
             state = "machine_mismatch";
             subStatus = "machine_mismatch";
-            msg = "Cảnh báo sao chép trái phép (Hardware Node-Lock): Bản quyền đã gắn cho máy " + boundMid + " (Máy hiện tại: " + machineId + "). Vui lòng Reset Khóa Máy trên Master!";
+            msg = "Cảnh báo sao chép trái phép (Hardware Node-Lock): Bản quyền đã gắn cho máy " + mismatchBound + " (Máy hiện tại: " + machineId + "). Vui lòng Reset Khóa Máy trên Master!";
         }
     } else if (subStatus == "unactivated" || expireDate.empty()) {
         state = "unactivated";

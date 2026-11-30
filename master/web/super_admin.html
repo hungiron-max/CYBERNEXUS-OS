@@ -206,6 +206,10 @@
                     <i class="fas fa-database w-4 text-center text-sky-400"></i>
                     <span>Sao Lưu MySQL Quán</span>
                 </button>
+                <button type="button" onclick="SuperAdmin.switchTab('cluster')" id="nav-tab-cluster" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white hover:bg-emerald-500/15 transition-all whitespace-nowrap">
+                    <i class="fas fa-diagram-project text-emerald-400 w-4 text-center shrink-0"></i>
+                    <span>Quản Trị Cụm (Local ↔ VPS)</span>
+                </button>
                 <button type="button" onclick="SuperAdmin.switchTab('settings')" id="nav-tab-settings" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_cbd2b71b">
                     <i class="fas fa-sliders text-rose-400 w-4 text-center shrink-0"></i>
                     <span data-i18n="ui.sa_html.span_c751c798">Cài Đặt SaaS & VietQR</span>
@@ -1394,6 +1398,97 @@
                         </table>
                     </div>
                 </div>
+            </section>
+            <!-- ============================================== -->
+            <!-- TAB: DUAL-MASTER CLUSTER COMMAND CENTER        -->
+            <!-- ============================================== -->
+            <section id="tab-content-cluster" class="saas-tab-section hidden space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+                            <i class="fas fa-diagram-project text-emerald-400"></i>
+                            <span>Trung Tâm Điều Phối Cụm Dual-Master (Local ↔ VPS)</span>
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Điều khiển 1 màn hình duy nhất (Zero PowerShell / Zero SSH): Chuyển DB Profile, Đẩy OTA đã ký ECDSA lên VPS &amp; Đồng bộ Backup 100%.</p>
+                    </div>
+                    <button type="button" onclick="SuperAdmin.loadClusterDashboard(true)" class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-rotate"></i><span>Kiểm Tra Live 2 Node</span>
+                    </button>
+                </div>
+
+                <!-- Config Bar -->
+                <div class="p-4 rounded-2xl bg-slate-900/80 border border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+                    <div class="lg:col-span-5">
+                        <label class="block text-[11px] font-bold text-slate-300 mb-1">Địa chỉ VPS Master Chính Thức (URL)</label>
+                        <input id="clu-vps-url" type="text" placeholder="http://master.cybernexus.io.vn:8500" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-mono">
+                    </div>
+                    <div class="lg:col-span-3">
+                        <label class="block text-[11px] font-bold text-slate-300 mb-1">Vai trò Node hiện tại</label>
+                        <select id="clu-node-role" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-semibold">
+                            <option value="tech_hub">🛠️ Master Kỹ Thuật &amp; DR (Local)</option>
+                            <option value="prod_primary">🚀 Master Chính Thức (VPS Prod)</option>
+                            <option value="dr_standby">🛡️ Dự Phòng Nóng (DR Standby)</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-2 flex items-center gap-2 pb-1.5">
+                        <label class="inline-flex items-center gap-2 text-xs text-amber-300 font-bold cursor-pointer">
+                            <input id="clu-takeover" type="checkbox" class="rounded border-amber-400">
+                            <span>Emergency Takeover</span>
+                        </label>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <button type="button" onclick="SuperAdmin.saveClusterConfig()" class="w-full px-3 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-200 text-xs font-bold cursor-pointer">
+                            <i class="fas fa-save mr-1"></i> Lưu Cấu Hình
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2 Live Node Cards -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <!-- Node 1: Local -->
+                    <div class="p-4 rounded-2xl bg-gradient-to-br from-sky-950/50 to-slate-900/90 border border-sky-500/30 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Node 1 • Engineering &amp; DR Vault</div>
+                                <h3 class="text-base font-black text-white">Master Kỹ Thuật (Node Hiện Tại)</h3>
+                            </div>
+                            <span id="clu-loc-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40">ONLINE</span>
+                        </div>
+                        <div id="clu-loc-stats" class="grid grid-cols-2 gap-2 text-xs"></div>
+                        <div class="pt-2 border-t border-white/10 space-y-2">
+                            <div class="text-[11px] font-bold text-slate-300">Chuyển Đổi Database Độc Lập (Multi-Profile Switcher):</div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" onclick="SuperAdmin.switchClusterProfile('tech_lab')" id="clu-prof-tech_lab" class="px-2.5 py-2 rounded-xl border border-white/15 bg-slate-950/80 hover:border-sky-400 text-xs font-bold text-slate-200 cursor-pointer">🧪 Tech Lab</button>
+                                <button type="button" onclick="SuperAdmin.switchClusterProfile('dr_vault')" id="clu-prof-dr_vault" class="px-2.5 py-2 rounded-xl border border-white/15 bg-slate-950/80 hover:border-amber-400 text-xs font-bold text-slate-200 cursor-pointer">🛡️ DR Vault</button>
+                                <button type="button" onclick="SuperAdmin.switchClusterProfile('prod_live')" id="clu-prof-prod_live" class="px-2.5 py-2 rounded-xl border border-white/15 bg-slate-950/80 hover:border-emerald-400 text-xs font-bold text-slate-200 cursor-pointer">🏛️ Prod Live</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Node 2: VPS -->
+                    <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/45 to-slate-900/90 border border-emerald-500/30 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Node 2 • Production Cloud 24/7</div>
+                                <h3 class="text-base font-black text-white">Master Chính Thức (VPS)</h3>
+                            </div>
+                            <span id="clu-vps-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300 border border-white/10">CHƯA KẾT NỐI</span>
+                        </div>
+                        <div id="clu-vps-stats" class="grid grid-cols-2 gap-2 text-xs"></div>
+                        <div class="pt-2 border-t border-white/10 flex flex-wrap gap-2">
+                            <button type="button" onclick="SuperAdmin.pushClusterOta()" class="flex-1 px-3 py-2 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-400/40 text-purple-100 text-xs font-bold cursor-pointer">
+                                <i class="fas fa-rocket mr-1"></i> Phát Hành OTA Lên VPS
+                            </button>
+                            <button type="button" onclick="SuperAdmin.rollbackClusterOta()" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer">
+                                <i class="fas fa-rotate-left mr-1"></i> Rollback VPS
+                            </button>
+                            <button type="button" onclick="SuperAdmin.pullClusterBackup()" class="w-full px-3 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-emerald-100 text-xs font-bold cursor-pointer">
+                                <i class="fas fa-cloud-arrow-down mr-1"></i> Đồng Bộ Backup 100% Từ VPS Về Local DR Vault (DB + Backups + Packages)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div id="clu-feedback" class="hidden p-3 rounded-xl text-xs font-semibold border"></div>
             </section>
         </main>
     </div>

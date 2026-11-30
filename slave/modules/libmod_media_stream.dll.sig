@@ -1,9 +1,9 @@
 {
   "algorithm": "ECDSA-P256-SHA256",
-  "ecdsa_sig": "010c9d35ff1b55891c59f1dedceb890e15ef6d221a3d4decf57c53e06a1438fd1d2676475fb6e210fae4fc968b1e6ac5c31ae21558a4cfa60a58ef848bf61cd3",
+  "ecdsa_sig": "b80185d2f0965968c9acd0daa95be8181c73e17bc3c1b94f95be79fa6e8715d370572d59b2ac583ff037da6adcec69604c6411b420872fadeef091cd90db8bd0",
   "file": "libmod_media_stream.dll",
   "key_fingerprint": "ECDSA-P256-EF18CC703F77B217",
-  "sha256": "c465de786a83ba791f7e7d691f0246af976e6df64dc3dbdf609f2899f572fb73",
+  "sha256": "71184d3d54b3567f61f476510ac07d69dd0eb8185f4c5644d1c2b53d409e5a12",
   "signed_by": "CyberNexus-SuperAdmin",
   "version": 2
 }

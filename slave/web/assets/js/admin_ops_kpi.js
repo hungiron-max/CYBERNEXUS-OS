@@ -1908,6 +1908,10 @@ Object.assign(Admin, {
         this.loadMaterials();
     },
 
+    formatQty(val) {
+        return (Number(val) || 0).toFixed(1);
+    },
+
     async loadMaterials() {
         try {
             const search = document.getElementById('inv-search-input')?.value.trim() || '';
@@ -1944,10 +1948,10 @@ Object.assign(Admin, {
                     lowNamesEl.innerText = (window.cnxT?window.cnxT('ui.adm_html.span_8c6d7871','Tồn kho an toàn'):'Tồn kho an toàn');
                     lowNamesEl.className = 'text-[10px] text-emerald-300 mt-1 block truncate';
                 } else {
-                    const preview = lowItems.slice(0, 2).map(x => `${x.name} (${x.quantity}/${x.min_quantity} ${x.unit})`).join(', ');
+                    const preview = lowItems.slice(0, 2).map(x => `${x.name} (${this.formatQty(x.quantity)}/${this.formatQty(x.min_quantity)} ${x.unit})`).join(', ');
                     const extra = lowItems.length > 2 ? ` +${lowItems.length - 2} ${window.cnxT?window.cnxT('js.s_ops.5e8511dc','món'):'món'}` : '';
                     lowNamesEl.innerText = preview + extra;
-                    lowNamesEl.title = lowItems.map(x => `${x.name}${window.cnxT?window.cnxT('js.s_ops.9c401ff9',': còn'):': còn'} ${x.quantity} ${x.unit} ${window.cnxT?window.cnxT('js.s_ops.dec03127','(định mức'):'(định mức'} ${x.min_quantity})`).join('\n');
+                    lowNamesEl.title = lowItems.map(x => `${x.name}${window.cnxT?window.cnxT('js.s_ops.9c401ff9',': còn'):': còn'} ${this.formatQty(x.quantity)} ${x.unit} ${window.cnxT?window.cnxT('js.s_ops.dec03127','(định mức'):'(định mức'} ${this.formatQty(x.min_quantity)})`).join('\n');
                     lowNamesEl.className = 'text-[10px] text-rose-300 mt-1 block truncate';
                 }
             }
@@ -1978,9 +1982,11 @@ Object.assign(Admin, {
 
             tbody.innerHTML = displayList.map(m => {
                 const isLow = m.is_low;
+                const qFmt = this.formatQty(m.quantity);
+                const minFmt = this.formatQty(m.min_quantity);
                 const stockBadge = isLow 
-                    ? `<span class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 font-bold border border-rose-500/40 font-mono text-xs inline-flex items-center justify-center gap-1 mx-auto"><i class="fas fa-triangle-exclamation text-[10px]"></i> ${m.quantity} ${m.unit}</span>`
-                    : `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 font-mono text-xs inline-block mx-auto">${m.quantity} ${m.unit}</span>`;
+                    ? `<span class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 font-bold border border-rose-500/40 font-mono text-xs inline-flex items-center justify-center gap-1 mx-auto"><i class="fas fa-triangle-exclamation text-[10px]"></i> ${qFmt} ${m.unit}</span>`
+                    : `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 font-mono text-xs inline-block mx-auto">${qFmt} ${m.unit}</span>`;
 
                 return `
                     <tr class="hover:bg-white/5 transition-colors ${isLow ? 'bg-rose-500/5' : ''}">
@@ -1994,7 +2000,7 @@ Object.assign(Admin, {
                         </td>
                         <td class="py-2.5 px-3 text-slate-300 font-medium text-center">${m.unit}</td>
                         <td class="py-2.5 px-3 text-center">${stockBadge}</td>
-                        <td class="py-2.5 px-3 font-mono text-slate-400 text-xs text-center">${m.min_quantity} ${m.unit}</td>
+                        <td class="py-2.5 px-3 font-mono text-slate-400 text-xs text-center">${minFmt} ${m.unit}</td>
                         <td class="py-2.5 px-3 font-mono text-slate-300 text-right">${Admin.formatMoney(m.cost_price)} đ</td>
                         <td class="py-2.5 px-3 font-mono font-bold text-emerald-400 text-right">${Admin.formatMoney(m.stock_value)} đ</td>
                         <td class="py-2.5 px-3 text-[11px] text-slate-400 text-center">${escapeHtml(m.supplier || (window.cnxT?window.cnxT('js.m_sa.febea634','Chưa có'):'Chưa có'))}</td>

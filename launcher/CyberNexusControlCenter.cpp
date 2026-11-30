@@ -802,7 +802,8 @@ async function refresh(){
         ${s.running
           ? `<button class="btn-danger" onclick="act('/api/control/stop',{id:'${s.id}'})">■ Dừng</button>
              <button onclick="act('/api/control/restart',{id:'${s.id}'})">↻ Khởi động lại</button>
-             <button class="btn-primary" onclick="openKiosk('${s.web_url}')" title="Mở ứng dụng toàn màn hình (F11 để thu nhỏ)">⛶ Open</button>`
+             <button class="btn-primary" onclick="openKiosk('${s.web_url}')" title="Mở ứng dụng toàn màn hình (F11 để thu nhỏ)">⛶ Open</button>
+             ${s.id === 'master' ? `<button onclick="openKiosk('http://localhost:8500/super_admin?tab=cluster')" title="Mở Bảng Chỉ Huy Cụm Dual-Master (Local ↔ VPS)">🔀 Cụm</button>` : ''}`
           : `<button class="btn-green" onclick="act('/api/control/start',{id:'${s.id}'})">▶ Khởi chạy</button>`
         }
         ${s.pin_reset_ready ? `<button class="btn-green" onclick="act('/api/control/open-pin-file')">● Mở File PIN 6 Số</button>` : ''}

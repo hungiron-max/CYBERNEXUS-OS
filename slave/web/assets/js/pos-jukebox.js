@@ -144,7 +144,7 @@
             div.id = 'pos-jukebox-modal';
             div.style.cssText = 'position: fixed; inset: 0; z-index: 99998; background: rgba(3, 7, 18, 0.85); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); display: none; align-items: center; justify-content: center; padding: 12px;';
             div.innerHTML = `
-                <div class="w-full max-w-5xl rounded-3xl bg-slate-950/95 border border-fuchsia-500/30 shadow-2xl shadow-fuchsia-500/20 overflow-hidden flex flex-col max-h-[92vh] transition-all" onclick="event.stopPropagation()">
+                <div class="jukebox-modal-shell w-full max-w-5xl rounded-3xl bg-slate-950/95 border border-fuchsia-500/30 shadow-2xl shadow-fuchsia-500/20 overflow-hidden flex flex-col max-h-[92vh] transition-all" onclick="event.stopPropagation()">
                     
                     <!-- Modal Header -->
                     <div class="px-5 py-3 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-fuchsia-950/60 via-slate-900/60 to-purple-950/60 shrink-0">
@@ -166,12 +166,12 @@
                     </div>
 
                     <!-- Modal Body: 2-Column Pro Console Layout (Synced with Admin Jukebox Console) -->
-                    <div class="p-4 sm:p-5 overflow-y-auto flex-1 jukebox-console-grid">
+                    <div class="p-4 sm:p-5 overflow-y-auto lg:overflow-hidden flex-1 min-h-0 jukebox-console-grid">
                         
                         <!-- LEFT COLUMN: Full-Height 10-Band DSP Studio Console + VU Meter -->
-                        <div class="flex flex-col min-w-0">
+                        <div class="jukebox-col flex flex-col min-w-0 min-h-0 lg:h-full">
                             <!-- 10-Band DSP Studio Console Card (Hardware Studio Mixer UI) -->
-                            <div class="eq-studio-rack p-3.5 rounded-2xl flex flex-col space-y-2.5 shadow-xl flex-1">
+                            <div class="eq-studio-rack p-3.5 rounded-2xl flex flex-col justify-between space-y-2 shadow-xl flex-1 min-h-0">
                                 <!-- Top Bar: Title, Presets & Flat 0dB -->
                                 <div class="flex flex-wrap items-center justify-between pb-2 border-b border-white/10 gap-2">
                                     <div class="flex items-center gap-2">
@@ -313,7 +313,7 @@
                         </div>
 
                         <!-- RIGHT COLUMN: Now Playing Player + Queue / Catalog + History -->
-                        <div class="flex flex-col space-y-3 min-w-0">
+                        <div class="jukebox-col flex flex-col space-y-3 min-w-0 min-h-0 lg:h-full">
 
                             <!-- Now Playing Console Card -->
                             <div class="p-3.5 rounded-2xl bg-gradient-to-br from-slate-900/90 via-slate-950/90 to-fuchsia-950/30 border border-fuchsia-500/25 shadow-lg relative overflow-hidden shrink-0">
@@ -367,6 +367,9 @@
                                 </div>
                             </div>
 
+                            <!-- Queue / Catalog Card Container (Matches Left Rack Bottom Edge) -->
+                            <div class="jukebox-right-card rounded-2xl bg-slate-900/55 border border-white/10 p-3 flex-1 flex flex-col min-h-0 overflow-hidden space-y-2.5 shadow-xl">
+
                             <!-- Segment Tabs Switcher -->
                             <div class="flex items-center justify-between border-b border-white/10 pb-2 shrink-0">
                                 <div class="flex items-center gap-2 p-1 bg-slate-900/80 rounded-xl border border-white/10">
@@ -395,8 +398,8 @@
                             </div>
 
                             <!-- TAB 1: Live Queue Panel -->
-                            <div id="pos-juke-panel-queue" class="space-y-3 flex-1 flex flex-col min-h-0">
-                                <div id="pos-juke-queue-list" class="space-y-2 overflow-y-auto pr-1.5 flex-1" style="max-height: 300px; overflow-y: auto;">
+                            <div id="pos-juke-panel-queue" class="jukebox-tab-panel space-y-3 flex-1 flex flex-col min-h-0 overflow-hidden">
+                                <div id="pos-juke-queue-list" class="jukebox-scroll-list space-y-2 overflow-y-auto pr-1.5 flex-1 min-h-0">
                                     <div class="p-6 rounded-2xl bg-slate-900/40 border border-white/5 text-center text-xs text-slate-400">
                                         <i class="fas fa-compact-disc text-slate-600 text-2xl mb-1.5 block"></i>
                                         ${window.cnxT?window.cnxT('js.s_pjuke.b5294ed7','Hàng đợi trống. Chọn bài từ Kho Bài Hát hoặc đợi khách gọi từ bàn.'):'Hàng đợi trống. Chọn bài từ Kho Bài Hát hoặc đợi khách gọi từ bàn.'}
@@ -409,12 +412,12 @@
                                         <i class="fas fa-history text-slate-500 text-[10px]"></i>
                                         <span>${window.cnxT?window.cnxT('js.s_pjuke.c3343b9a','Lịch sử 5 bài vừa phát'):'Lịch sử 5 bài vừa phát'}</span>
                                     </h5>
-                                    <div id="pos-juke-history-list" class="space-y-1"></div>
+                                    <div id="pos-juke-history-list" class="space-y-1 max-h-[145px] overflow-y-auto pr-1"></div>
                                 </div>
                             </div>
 
                             <!-- TAB 2: Song Catalog Panel -->
-                            <div id="pos-juke-panel-catalog" class="space-y-2.5 hidden flex-1 flex flex-col min-h-0">
+                            <div id="pos-juke-panel-catalog" class="jukebox-tab-panel space-y-2.5 hidden flex-1 flex flex-col min-h-0 overflow-hidden">
                                 <!-- Search & Genres Filter -->
                                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
                                     <div class="relative flex-1">
@@ -425,7 +428,9 @@
                                 </div>
 
                                 <!-- Catalog Track List (Scrollable) -->
-                                <div id="pos-juke-catalog-list" class="space-y-1.5 overflow-y-auto pr-1.5 flex-1 text-xs" style="max-height: 360px; overflow-y: auto;"></div>
+                                <div id="pos-juke-catalog-list" class="jukebox-scroll-list space-y-1.5 overflow-y-auto pr-1.5 flex-1 min-h-0 text-xs"></div>
+                            </div>
+
                             </div>
 
                         </div>
@@ -1169,9 +1174,13 @@
                 const res = await fetch('/api/media/tracks/rescan', { method: 'POST' });
                 const data = await res.json();
                 if (data.success) {
-                    this.showToast(`${window.cnxT?window.cnxT('js.s_pjuke.a4207c07','✅ Đã quét xong! Tìm thấy'):'✅ Đã quét xong! Tìm thấy'} ${data.scanned || data.total || 0} ${window.cnxT?window.cnxT('js.s_pjuke.42850970','bài hát.'):'bài hát.'}`, 'success');
                     await this.loadCatalog();
                     if (window.JukeboxEngine) await window.JukeboxEngine.refreshStatus(true);
+                    const total = data.scanned ?? data.total ?? this.catalog.length;
+                    const summary = data.message
+                        ? `✅ ${data.message} (Kho: ${this.catalog.length} bài)`
+                        : `${window.cnxT?window.cnxT('js.s_pjuke.a4207c07','✅ Đã quét xong! Tìm thấy'):'✅ Đã quét xong! Tìm thấy'} ${total} ${window.cnxT?window.cnxT('js.s_pjuke.42850970','bài hát.'):'bài hát.'}`;
+                    this.showToast(summary, 'success');
                 } else {
                     this.showToast(data.message || (window.cnxT?window.cnxT('js.s_pjuke.895f0dcc','Lỗi quét thư mục'):'Lỗi quét thư mục'), 'error');
                 }
@@ -1256,16 +1265,22 @@
         },
 
         showToast(message, type = 'info') {
-            const container = document.getElementById('toast-container') || document.body;
+            let stack = document.getElementById('pos-juke-toast-stack');
+            if (!stack) {
+                stack = document.createElement('div');
+                stack.id = 'pos-juke-toast-stack';
+                stack.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:99999;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;max-width:24rem;';
+                document.body.appendChild(stack);
+            }
             const toast = document.createElement('div');
             const bgClass = type === 'success' ? 'bg-emerald-600/90 border-emerald-400' :
                            type === 'error' ? 'bg-rose-600/90 border-rose-400' :
                            type === 'warning' ? 'bg-amber-600/90 border-amber-400' :
                            'bg-fuchsia-600/90 border-fuchsia-400';
 
-            toast.className = `fixed bottom-5 right-5 z-[99999] px-4 py-2.5 rounded-2xl text-white text-xs font-bold shadow-2xl border ${bgClass} backdrop-blur-md transition-all duration-300 flex items-center gap-2 max-w-sm pointer-events-auto`;
+            toast.className = `px-4 py-2.5 rounded-2xl text-white text-xs font-bold shadow-2xl border ${bgClass} backdrop-blur-md transition-all duration-300 flex items-center gap-2 max-w-sm pointer-events-auto`;
             toast.innerHTML = `<span>${message}</span>`;
-            document.body.appendChild(toast);
+            stack.appendChild(toast);
 
             setTimeout(() => {
                 toast.style.opacity = '0';

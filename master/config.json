@@ -1,10 +1,15 @@
 {
-  "role": "master",
+  "active_db_profile": "tech_lab",
   "app_name": "CyberNexus Master Platform",
   "bind_host": "0.0.0.0",
-  "port": 8500,
-  "web_dir": "./web",
-  "uploads_dir": "./uploads",
+  "cluster_auto_sync": false,
   "database_path": "./database/cybernexus_master.db",
-  "description": "Máy chủ trung tâm Cloud SaaS dành cho Super Admin quản lý chuỗi, cấp phát License Key và gói cước."
+  "description": "Máy chủ trung tâm Cloud SaaS dành cho Super Admin quản lý chuỗi, cấp phát License Key và gói cước.",
+  "emergency_takeover": false,
+  "node_role": "tech_hub",
+  "port": 8500,
+  "role": "master",
+  "uploads_dir": "./uploads",
+  "vps_master_url": "http://cybernexus.cloud:8500",
+  "web_dir": "./web"
 }

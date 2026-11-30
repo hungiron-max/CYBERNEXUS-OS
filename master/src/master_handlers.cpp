@@ -1,5 +1,6 @@
 #include "master_handlers.hpp"
 #include "master_tunnel.h"
+#include "master_cluster.hpp"
 #include "license.hpp"
 #include "license_crypto.hpp"
 #include "pos_bcrypt.h"
@@ -659,6 +660,19 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 sendJson(res, {{"success", false}, {"message", "Phiên đăng nhập SuperAdmin đã hết hạn hoặc không hợp lệ!"}}, 401);
                 return;
             }
+        }
+
+        // [CLU-ARCH-01] Anti-Split-Brain Guard: block writes on DR Vault Standby unless Emergency Takeover is enabled
+        if (req.method == "POST" && MasterCluster::isWriteBlockedByDrStandby() &&
+            action != "login" && action != "logout" && action != "check" && action != "check_auth" &&
+            action != "status" && action != "get_resellers" && action != "get_reseller_wallet_logs" &&
+            action != "tenants" && action != "get_tenants" && action != "get_tenant_modules") {
+            sendJson(res, {
+                {"success", false},
+                {"code", "DR_STANDBY_READ_ONLY"},
+                {"message", "Local đang ở chế độ Dự phòng (DR Vault — Read-Only) để chống lệch dữ liệu với VPS. Vui lòng chuyển sang 'Tech Lab' để thử nghiệm, thao tác trên VPS Chính thức, hoặc bật 'Emergency Takeover' trong Quản trị Cụm!"}
+            }, 403);
+            return;
         }
 
         // Reseller data queries (accessible via both GET & POST)
@@ -1579,13 +1593,16 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     syncLocalSlaveLicenseCache(getString(tRow, "enabled_modules", "[]"), getString(tRow, "blocked_modules", "[]"), cardFeePct);
                 }
 
+                char feeBuf[32];
+                std::snprintf(feeBuf, sizeof(feeBuf), "%.1f", cardFeePct);
+                std::string feeStr(feeBuf);
                 recordAuditLog(db, 0, "SuperAdmin", "super_admin", "SAVE_CARD_FEE", std::to_string(tid),
-                    "Cập nhật phí nền tảng Master trên mỗi giao dịch cà thẻ: " + std::to_string(cardFeePct) + "% cho cửa hàng ID " + std::to_string(tid),
+                    "Cập nhật phí nền tảng Master trên mỗi giao dịch cà thẻ: " + feeStr + "% cho cửa hàng ID " + std::to_string(tid),
                     body.dump(), req.remote_addr);
 
                 sendJson(res, {
                     {"success", true},
-                    {"message", "Đã lưu cấu hình phí giao dịch thẻ Master (" + std::to_string(cardFeePct) + "%) và đồng bộ xuống máy trạm!"},
+                    {"message", "Đã lưu cấu hình phí giao dịch thẻ Master (" + feeStr + "%) và đồng bộ xuống máy trạm!"},
                     {"card_fee_percent", cardFeePct}
                 });
                 return;
@@ -5409,6 +5426,14 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
             replyTunnelJson(res, {{"success", false}, {"message", e.what()}}, 500);
         }
     });
+
+    auto isClusterSa = [](const httplib::Request& req) -> bool {
+        json su = getSaSessionUser(req);
+        if (!su.is_null() && su.is_object()) return true;
+        auto userOpt = AuthService::instance().authenticate(req);
+        return userOpt.has_value() && userOpt->is_super_admin;
+    };
+    MasterCluster::registerClusterRoutes(svr, isClusterSa);
 }
 
 } // namespace SaleApp::Backend

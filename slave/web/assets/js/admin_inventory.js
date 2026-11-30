@@ -1038,9 +1038,10 @@ Object.assign(Admin, {
 
         // Populate materials select
         const sel = document.getElementById('modal-trans-mat-id');
+        const fmtQ = (v) => (typeof this.formatQty === 'function' ? this.formatQty(v) : (Number(v) || 0).toFixed(1));
         if (sel) {
             sel.innerHTML = this.materialsList.map(m => 
-                `<option value="${m.id}" data-unit="${m.unit}" data-stock="${m.quantity}" data-price="${m.cost_price}" data-sup="${m.supplier || ''}" ${matId == m.id ? 'selected' : ''}>${m.code} - ${m.name} ${window.cnxT?window.cnxT('js.s_inv.024d3b2f','(Tồn:'):'(Tồn:'} ${m.quantity} ${m.unit})</option>`
+                `<option value="${m.id}" data-unit="${m.unit}" data-stock="${fmtQ(m.quantity)}" data-price="${m.cost_price}" data-sup="${m.supplier || ''}" ${matId == m.id ? 'selected' : ''}>${m.code} - ${m.name} ${window.cnxT?window.cnxT('js.s_inv.024d3b2f','(Tồn:'):'(Tồn:'} ${fmtQ(m.quantity)} ${m.unit})</option>`
             ).join('');
         }
 
@@ -1334,7 +1335,7 @@ Object.assign(Admin, {
                     <td class="py-3 px-3 font-mono text-sky-300 font-bold whitespace-nowrap">${this._escInvHtml(t.trans_code)}</td>
                     <td class="py-3 px-3 whitespace-nowrap text-center">${typeBadges[t.trans_type] || this._escInvHtml(t.trans_type)}</td>
                     <td class="py-3 px-3 font-bold text-slate-200 min-w-[200px]">${this._escInvHtml(t.material_name)}</td>
-                    <td class="py-3 px-3 font-mono font-bold text-slate-100 whitespace-nowrap text-center">${this._escInvHtml(t.quantity)} ${this._escInvHtml(t.unit)}</td>
+                    <td class="py-3 px-3 font-mono font-bold text-slate-100 whitespace-nowrap text-center">${typeof this.formatQty === 'function' ? this.formatQty(t.quantity) : (Number(t.quantity) || 0).toFixed(1)} ${this._escInvHtml(t.unit)}</td>
                     <td class="py-3 px-3 font-mono text-slate-300 whitespace-nowrap text-right">${t.trans_type === 'import' ? Admin.formatMoney(t.unit_price) + ' đ' : '-'}</td>
                     <td class="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">${t.trans_type === 'import' ? Admin.formatMoney(t.total_cost) + ' đ' : '-'}</td>
                     <td class="py-3 px-3 text-slate-300 text-xs min-w-[150px]">${this._escInvHtml(t.supplier || '-')}</td>

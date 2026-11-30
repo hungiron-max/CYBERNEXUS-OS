@@ -1023,6 +1023,9 @@ button[data-i18n], .btn-glass[data-i18n], .btn-glass-primary[data-i18n], .btn-gl
     cursor: grab !important;
 }
 
+.jukebox-modal-shell {
+    max-height: 92vh;
+}
 .jukebox-console-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1030,9 +1033,41 @@ button[data-i18n], .btn-glass[data-i18n], .btn-glass-primary[data-i18n], .btn-gl
     align-items: stretch;
 }
 @media (min-width: 1024px) {
+    .jukebox-modal-shell {
+        height: min(86vh, 710px);
+    }
     .jukebox-console-grid {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
     }
+    .jukebox-col {
+        height: 100%;
+        min-height: 0;
+    }
+}
+.jukebox-right-card {
+    flex: 1 1 0%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.jukebox-tab-panel {
+    flex: 1 1 0%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.jukebox-tab-panel.hidden {
+    display: none !important;
+}
+.jukebox-scroll-list {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto !important;
+    scrollbar-gutter: stable;
 }
 
 /* UI-03 #1 & ARCH-07: Prevent .liquid-input padding shorthand from overriding icon left-padding on all 10 search inputs */

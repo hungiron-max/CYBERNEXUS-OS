@@ -25,6 +25,10 @@
             return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0));
         },
 
+        fmtQty(n) {
+            return (Number(n) || 0).toFixed(1);
+        },
+
         esc(s) {
             return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         },
@@ -333,7 +337,7 @@
                 modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
                 document.body.appendChild(modal);
             }
-            const opts = this.materials.map(m => `<option value="${m.id}" data-unit="${this.esc(m.unit)}" data-stock="${m.quantity || 0}" data-cost="${m.cost_price || 0}" ${Number(m.id) === Number(preMatId) ? 'selected' : ''}>${this.esc(m.name)} (Tồn: ${m.quantity || 0} ${this.esc(m.unit)})</option>`).join('');
+            const opts = this.materials.map(m => `<option value="${m.id}" data-unit="${this.esc(m.unit)}" data-stock="${this.fmtQty(m.quantity)}" data-cost="${m.cost_price || 0}" ${Number(m.id) === Number(preMatId) ? 'selected' : ''}>${this.esc(m.name)} (Tồn: ${this.fmtQty(m.quantity)} ${this.esc(m.unit)})</option>`).join('');
             modal.innerHTML = `
                 <div class="liquid-glass rounded-2xl border border-sky-500/35 w-full max-w-md p-5 space-y-3 bg-slate-900/95 text-xs">
                     <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
@@ -437,7 +441,7 @@
                 modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
                 document.body.appendChild(modal);
             }
-            const opts = this.materials.map(m => `<option value="${m.id}" ${Number(m.id) === Number(preMatId) ? 'selected' : ''}>${this.esc(m.name)} (Tồn: ${m.quantity || 0} ${this.esc(m.unit)})</option>`).join('');
+            const opts = this.materials.map(m => `<option value="${m.id}" ${Number(m.id) === Number(preMatId) ? 'selected' : ''}>${this.esc(m.name)} (Tồn: ${this.fmtQty(m.quantity)} ${this.esc(m.unit)})</option>`).join('');
             modal.innerHTML = `
                 <div class="liquid-glass rounded-2xl border border-rose-500/35 w-full max-w-md p-5 space-y-3 bg-slate-900/95 text-xs">
                     <div class="flex items-center justify-between border-b border-white/10 pb-2.5">

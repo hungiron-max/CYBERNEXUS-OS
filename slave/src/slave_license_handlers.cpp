@@ -71,9 +71,10 @@ void ApiHandlers::handleLicenseClient(const httplib::Request& req, httplib::Resp
             auto row = db.queryRow("SELECT license_key FROM local_license_cache WHERE id = 1");
             std::string key = (!row.is_null() && row.contains("license_key") && row["license_key"].is_string())
                 ? row["license_key"].get<std::string>() : "";
+            json syncRes = json::object();
             if (!key.empty()) {
                 if (action == "sync_now") {
-                    LicenseService::instance().verifyLicenseOnline(key, LicenseService::instance().getMachineId());
+                    syncRes = LicenseService::instance().verifyLicenseOnline(key, LicenseService::instance().getMachineId());
                 } else {
                     static std::atomic<bool> s_bgSyncInFlight{false};
                     static std::atomic<long long> s_lastBgSyncMs{0};
@@ -98,12 +99,18 @@ void ApiHandlers::handleLicenseClient(const httplib::Request& req, httplib::Resp
             json stData = st.value("data", json::object());
             std::string curState = stData.value("state", "valid");
             std::string rightsRev = stData.value("rights_revision", LicenseService::instance().computeRightsRevision());
+            bool okNow = (curState == "valid" || curState == "grace_period");
+            std::string outMsg = okNow
+                ? "Đã đồng bộ giấy phép bản quyền từ Master thành công!"
+                : ((action == "sync_now" && syncRes.contains("message") && !syncRes.value("success", true))
+                    ? syncRes.value("message", stData.value("message", "Bản quyền không hợp lệ!"))
+                    : stData.value("message", "Bản quyền không hợp lệ!"));
             sendJson(res, {
-                {"success", curState == "valid" || curState == "grace_period"},
+                {"success", okNow},
                 {"synced", action == "sync_now"},
                 {"state", curState},
                 {"rights_revision", rightsRev},
-                {"message", (curState == "valid" || curState == "grace_period") ? "Đã đồng bộ giấy phép bản quyền từ Master thành công!" : stData.value("message", "Bản quyền không hợp lệ!")},
+                {"message", outMsg},
                 {"data", stData}
             });
             return;

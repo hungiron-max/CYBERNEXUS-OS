@@ -8,6 +8,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 if(NOT WIN32)
     find_package(Threads REQUIRED)
+    find_package(OpenSSL REQUIRED)
 endif()
 
 # Include Directories
@@ -58,7 +59,7 @@ if(WIN32)
         target_link_options(cybernexus_master PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
 else()
-    target_link_libraries(cybernexus_master PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    target_link_libraries(cybernexus_master PRIVATE Threads::Threads OpenSSL::Crypto ${CMAKE_DL_LIBS})
 endif()
 
 # ========================================================
@@ -85,7 +86,7 @@ if(WIN32)
         target_link_options(cybernexus_slave PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
 else()
-    target_link_libraries(cybernexus_slave PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    target_link_libraries(cybernexus_slave PRIVATE Threads::Threads OpenSSL::Crypto ${CMAKE_DL_LIBS})
 endif()
 
 # ========================================================

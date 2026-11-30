@@ -1,12 +1,114 @@
 window.QA_TRACKER_DATA = {
   "meta": {
     "project": "CyberNexus OS (Master SaaS + Slave Edge Node + DLL + Control Center)",
-    "updated_at": "2026-11-26 14:47",
+    "updated_at": "2026-11-29 11:16",
     "latest_ota": "v2026.11.26.01",
     "latest_ota_version": "v2026.11.26.01",
-    "updatedAt": "2026-11-26 14:47:00"
+    "updatedAt": "2026-11-29T11:16:00"
   },
   "items": [
+    {
+      "id": "UI-JUKE-01",
+      "group": "UI",
+      "group_label": "UI / UX & Điều hướng (Navigator)",
+      "title": "[P2 Cân Đối UI Jukebox DSP Console] Cố định chiều cao 2 cột trái/phải bằng nhau trên pos-jukebox.js & admin.html",
+      "priority": "P2",
+      "status": "done",
+      "fixed_date": "29/11/2026 11:15",
+      "ota_version": "v2026.11.29.01",
+      "summary": "- Tại modal 'JUKEBOX & DSP STUDIO CONSOLE - THU NGÂN' (slave/web/assets/js/pos-jukebox.js:169-395) và bản Admin Console (slave/web/admin.html:3022), hai cột trái (TIMBRE MASTERING EQUALIZER) và cột phải (Now Playing + Hàng đợi / Kho bài hát) chưa khóa chiều cao đồng bộ.\n- Khi mở tab 'Kho Bài Hát Quán' (ảnh 1), danh sách bài dài đẩy cột phải cao hơn hẳn card EQ bên trái; khi chuyển sang tab 'Hàng Đợi Chờ Phát' trống (ảnh 2), phần nội dung cột phải co lại gây lệch đáy và mất cân đối khung.",
+      "principle": "- Hai khối cột trái & cột phải trong .jukebox-console-grid phải có chiều cao bằng khít nhau ở mọi tab ('Hàng Đợi Chờ Phát' lẫn 'Kho Bài Hát Quán'); danh sách bài hát bên phải cuộn độc lập bên trong khung card cố định chiều cao.",
+      "issue_proposal": "1. slave/web/assets/js/pos-jukebox.js (:169, :316): Đặt chiều cao đồng bộ trên desktop cho .jukebox-console-grid (align-items: stretch; min-height: 0) và bọc khối bên dưới Player Card của cột phải vào container flex-1 min-h-0 có viền/nền card thống nhất, danh sách bài dùng flex-1 overflow-y-auto min-h-0 để không bao giờ phình vượt chiều cao card EQ bên trái.\n2. Kiểm tra đồng bộ tương tự trên slave/web/admin.html (:3022) nếu có cùng layout 2 cột.",
+      "test_steps": [
+        "Mở Jukebox & DSP Studio Console ở tab 'Kho Bài Hát Quán' -> đo đáy card trái (EQ) và đáy khung cột phải bằng nhau, danh sách bài cuộn mượt bên trong.",
+        "Chuyển sang tab 'Hàng Đợi Chờ Phát' (cả khi trống lẫn khi có bài) -> chiều cao tổng thể 2 cột không nhảy và đáy vẫn bằng nhau."
+      ],
+      "notes": "- Ghi nhận theo 2 ảnh chụp thực tế từ người dùng ngày 29/11/2026.\n- Đã cố định chiều cao modal (.jukebox-modal-shell) + thanh cuộn danh sách bài hát (.jukebox-scroll-list) trong liquid-glass.css & pos-jukebox.js.\n- Đã vá thêm lỗi 2 toast đè lên nhau (#pos-juke-toast-stack) và lỗi nút Quét Lại báo 0 bài hát (đọc data.message + tổng số bài sau loadCatalog()).",
+      "created_at": "2026-11-29 10:59:00",
+      "fixed_at": "2026-11-29 11:15:00",
+      "approval": "approved"
+    },
+    {
+      "id": "CLU-ARCH-01",
+      "group": "ARCH",
+      "group_label": "Nhóm V: Kiến trúc & Mạng",
+      "title": "[P0 Kiến Trúc Dual-Master] Tách Multi-Profile DB trên Local (tech_lab.db vs dr_vault.db) & Khóa chống Split-Brain",
+      "priority": "P0",
+      "status": "done",
+      "fixed_date": "29/11/2026 11:15",
+      "ota_version": "v2026.11.29.01",
+      "summary": "- Hiện Local Master dùng chung 1 tệp cybernexus_master.db duy nhất (hardcode trong CyberNexusControlCenter.cpp:368).\n- Nếu vừa dùng DB đó để Demo/Test tính năng mới, vừa dùng làm Backup 100% cho VPS sẽ gây lẫn dữ liệu rác hoặc xung đột Split-Brain khi máy POS Failover.",
+      "principle": "- Local Master bắt buộc tách 2 không gian DB độc lập: master_tech_lab.db (Dev/Demo/Test OTA tự do) và master_dr_vault.db (Bản sao Read-Only 100% từ VPS, chỉ mở ghi khi kích hoạt Emergency Takeover).",
+      "issue_proposal": "1. ConfigManager.hpp & main_master.cpp: Hỗ trợ chuyển profile DB (tech_lab / dr_vault) qua API/UI hoặc lưu cấu hình active_db_profile.\n2. master_handlers.cpp: Gắn cờ Node Role (tech_hub / prod_primary / dr_standby) và chặn ghi nhầm lên dr_vault khi VPS đang ONLINE.\n3. Đồng bộ ngầm VPS -> dr_vault chạy song song ngay cả khi người dùng đang mở tech_lab để Demo.",
+      "test_steps": [
+        "Tạo quán giả ở chế độ tech_lab -> chuyển sang dr_vault không bị lẫn dữ liệu.",
+        "Ở chế độ dr_vault khi VPS ONLINE -> UI cảnh báo Standby và khóa sửa khóa chính thức trừ khi bấm Emergency Takeover."
+      ],
+      "notes": "- Đã lập báo cáo kiến trúc & vẽ sơ đồ SVG tại Tab 4 (Cụm Dual-Master).",
+      "created_at": "2026-11-29 10:20:00",
+      "fixed_at": "2026-11-29 11:15:00",
+      "approval": "approved"
+    },
+    {
+      "id": "CLU-SYNC-02",
+      "group": "ARCH",
+      "group_label": "Nhóm V: Kiến trúc & Mạng",
+      "title": "[P0 Đồng Bộ Master-to-Master] C++ HTTPS Cluster Sync API (/api/cluster/* ký ECDSA P-256, không phụ thuộc PowerShell)",
+      "priority": "P0",
+      "status": "done",
+      "fixed_date": "29/11/2026 11:15",
+      "ota_version": "v2026.11.29.01",
+      "summary": "- Hiện việc đồng bộ DB/Backup từ VPS về Local vẫn phụ thuộc script PowerShell/SCP và chưa kéo các thư mục backups/<TENANT>/, packages/, uploads/.\n- Thiếu endpoint giao tiếp trực tiếp giữa 2 tiến trình C++ Master.",
+      "principle": "- Mọi thao tác đồng bộ Backup 100% (DB + dữ liệu SQLite quán + packages + uploads) thực hiện trực tiếp qua C++ HTTPS API giữa Local Master và VPS Master, xác thực chéo bằng chữ ký ECDSA P-256.",
+      "issue_proposal": "1. master_handlers.cpp: Thêm GET /api/cluster/status, POST /api/cluster/pull_backup (dùng sqlite3_backup API + incremental file sync theo SHA-256).\n2. Thêm Cluster Sync Worker chạy ngầm định kỳ trong C++ (mỗi 15–60 phút) để Local luôn giữ bản DR Vault mới nhất 100%.",
+      "test_steps": [
+        "Bấm nút 'Đồng bộ ngay' trên Dashboard Local -> master_dr_vault.db và thư mục dr_backups/ nhận đủ 100% dữ liệu từ VPS qua HTTPS, không mở terminal."
+      ],
+      "notes": "- Đã chuẩn bị sẵn OpenSSL ECDSA P-256 tương thích Windows <-> Linux trong license_crypto.hpp.",
+      "created_at": "2026-11-29 10:20:00",
+      "fixed_at": "2026-11-29 11:15:00",
+      "approval": "approved"
+    },
+    {
+      "id": "CLU-OTA-03",
+      "group": "ARCH",
+      "group_label": "Nhóm V: Kiến trúc & Mạng",
+      "title": "[P1 Phát Hành OTA 1-Click] Đẩy bản vá updates/ từ Master Kỹ Thuật (Local) lên VPS Chính Thức kèm Rollback",
+      "priority": "P1",
+      "status": "done",
+      "fixed_date": "29/11/2026 11:15",
+      "ota_version": "v2026.11.29.01",
+      "summary": "- Máy POS Windows cần gói patch_latest.zip biên dịch và ký số (--sign-dll, --sign-web) từ Local Windows, sau đó mới phát hành lên VPS Linux.\n- Hiện chưa có nút đẩy gói OTA đã duyệt từ Local lên VPS ngay trên giao diện.",
+      "principle": "- Chỉ cho phép phát hành lên VPS những gói OTA đã ký ECDSA P-256 và kiểm thử trên Local; VPS tự lưu bản cũ vào archive/ để Rollback 1-Click.",
+      "issue_proposal": "1. master_handlers.cpp: Thêm POST /api/cluster/push_ota (upload multipart/stream + verify manifest SHA-256 + ECDSA).\n2. Thêm POST /api/cluster/rollback_ota trên VPS để khôi phục ngay bản vá trước đó nếu phát hiện lỗi.",
+      "test_steps": [
+        "Build & test bản vá trên Local tech_lab -> bấm 'Phát hành lên VPS' -> kiểm tra GET /api/updates/latest trên VPS cập nhật đúng phiên bản và checksum."
+      ],
+      "notes": "- Không phụ thuộc WinSCP/MobaXterm khi phát hành bản vá thường xuyên.",
+      "created_at": "2026-11-29 10:20:00",
+      "fixed_at": "2026-11-29 11:15:00",
+      "approval": "approved"
+    },
+    {
+      "id": "CLU-UI-04",
+      "group": "ARCH",
+      "group_label": "Nhóm V: Kiến trúc & Mạng",
+      "title": "[P1 Single Pane of Glass] Dashboard Chỉ Huy Cụm 2 Master trên super_admin.html & CyberNexus_Control_Center.exe",
+      "priority": "P1",
+      "status": "done",
+      "fixed_date": "29/11/2026 11:15",
+      "ota_version": "v2026.11.29.01",
+      "summary": "- Người vận hành cần 1 bảng điều khiển trực quan duy nhất để quan sát đồng thời Local Node và VPS Node, chuyển đổi Profile DB, đẩy OTA và kéo Backup bằng nút bấm.",
+      "principle": "- Zero-CLI Operations: Mọi thao tác quản trị cụm Dual-Master thực hiện trực quan bằng nút bấm, đèn trạng thái live và thanh tiến trình ngay trên 1 Dashboard.",
+      "issue_proposal": "1. super_admin.html: Bổ sung tab 'Quản Trị Cụm (Local <-> VPS)' hiển thị 2 thẻ Node Live, bảng so sánh OTA, tiến độ Backup 100%, nút Switch DB (Tech Lab / DR Vault), nút Đẩy OTA & Emergency Takeover.\n2. CyberNexusControlCenter.cpp: Hiển thị trạng thái Profile DB hiện hành và liên kết mở nhanh Dashboard Cụm.",
+      "test_steps": [
+        "Mở super_admin.html -> thấy đầy đủ thông số sống Local & VPS, chuyển DB và bấm Sync/Push OTA thành công 100% trên giao diện web."
+      ],
+      "notes": "- Đã thiết kế sơ đồ kiến trúc tổng thể bằng SVG trong Tab 4 bảng theo dõi.",
+      "created_at": "2026-11-29 10:20:00",
+      "fixed_at": "2026-11-29 11:15:00",
+      "approval": "approved"
+    },
     {
       "id": "SEC-LIC-01",
       "group": "ARCH",
@@ -1322,7 +1424,7 @@ window.QA_TRACKER_DATA = {
         "Kiểm tra chrome thật trên admin.html, index.html, super_admin.html -> modal, lưới 2 cột, max-h scroll hoạt động đúng, 0 lỗi JS.",
         "Chạy python tests/verify_regression_v1.py -> PASS 100%."
       ],
-      "notes": "- Nạp từ kết quả quét thực tế toàn bộ source code (24/11/2026).\n- Chờ bạn duyệt todo để triển khai.",
+      "notes": "- Nạp từ kết quả quét thực tế toàn bộ source code (24/11/2026).\n- Đã chạy lại python tools/tailwind/build_tailwind.py (29/11/2026): Slave app-tailwind.min.css (102,897 bytes) & Master app-tailwind.min.css (51,235 bytes), ký lại web_integrity.json cho cả Slave & Master.",
       "created_at": "2026-11-24 15:05:00",
       "fixed_at": "",
       "approval": "pending"
@@ -5224,6 +5326,22 @@ window.QA_TRACKER_DATA = {
       "batch": "Đợt 10 — Vá UI In Hóa Đơn/Router QoS & Kết nối EdgeRouter SSH / UniFi Controller",
       "details": "Xử lý UI-01 (CSS Grid 2 cột In Hóa Đơn + Live Preview sticky, lưới Router 6/5 ô, fix autofill trắng), NET-01 (kiểm tra res.ok & báo lỗi thật khi lưu/test Router), NET-02 (EdgeRouter SSH hỗ trợ mật khẩu qua SSH_ASKPASS + stderr thật; UniFi dùng --data-binary @file tạm + hỗ trợ cả /api/login 8443/11443 & /api/auth/login 443 + timeout).",
       "verify": "Build mod_network_qos.dll OK, ký ECDSA v2 OK, gói OTA v2026.11.23.02 (88 file) & verify_regression_v1 PASS.",
+      "owner": "Dev / AI"
+    },
+    {
+      "date": "29/11/2026 10:20",
+      "ota": "v2.9.0 (Kiến trúc)",
+      "batch": "Hoạch định Kiến trúc Dual-Master (Local Kỹ Thuật/DR <-> VPS Chính Thức) & Sửa lỗi Local",
+      "details": "1) Nạp 4 hạng mục CLU-ARCH-01, CLU-SYNC-02, CLU-OTA-03, CLU-UI-04 + Sơ đồ SVG tương tác vào Tab 4.\n2) Vá đồng bộ cnx_vol_anchor trên Slave (slave_license.cpp), bổ sung OpenSSL ECDSA P-256 cho Linux VPS (license_crypto.hpp), chuẩn hóa 1 chữ số thập phân đơn vị kho (%.1f) và sửa popup thông báo quản trị đóng dứt điểm không lặp lại (admin.js).",
+      "verify": "Build cybernexus_slave.exe OK, Cross-test OpenSSL <-> Windows BCrypt TRUE, web_integrity.json ký ECDSA OK.",
+      "owner": "Dev / AI"
+    },
+    {
+      "date": "29/11/2026 11:16",
+      "ota": "v2026.11.29.01",
+      "batch": "Hoàn tất 5/5 Todo: Dual-Master Cluster Control (Local <-> VPS) & Cân đối UI Jukebox DSP",
+      "details": "1) UI-JUKE-01: Cố định chiều cao 2 cột bằng nhau trên pos-jukebox.js & liquid-glass.css.\n2) CLU-ARCH-01..CLU-UI-04: Tách Multi-Profile DB (tech_lab / dr_vault / prod_live) + khóa chống Split-Brain (403 DR_STANDBY_READ_ONLY), triển khai Cluster Sync API (/api/cluster/* ký ECDSA P-256), Đồng bộ Backup 100% (DB + backups/ + packages/ + uploads/), Phát hành & Rollback OTA 1-Click trên super_admin.html & CyberNexus_Control_Center.exe.",
+      "verify": "node --check JS OK; Build cybernexus_master.exe & CyberNexus_Control_Center.exe OK; E2E 10/10 bước Dual-Master PASS 100%.",
       "owner": "Dev / AI"
     }
   ]
