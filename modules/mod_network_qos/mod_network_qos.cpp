@@ -236,15 +236,54 @@ class NetworkQosPlugin : public IModulePlugin {
         if (!pass.empty()) {
             fs::create_directories("config");
 #ifdef _WIN32
-            fs::path askPath = fs::absolute("config/edr_askpass.cmd");
+            // Direct CreateProcessA to ssh.exe with Win32 environment variables (0% cmd.exe, 0% PowerShell)
+            fs::path askPath = fs::absolute("config/edr_askpass.py");
             {
                 std::ofstream af(askPath, std::ios::binary | std::ios::trunc);
-                af << "@echo off\r\necho " << escapeCmdBatchVal(pass) << "\r\n";
+                af << "import sys; sys.stdout.write(" << json(pass).dump() << " + '\\n')\n";
             }
-            std::string cmd = "cmd /c \"set SSH_ASKPASS=" + askPath.string()
-                + "& set SSH_ASKPASS_REQUIRE=force& set DISPLAY=1& ssh -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password,keyboard-interactive "
-                + baseArgs + " 2>&1\"";
-            out = execCapture(cmd, &rc);
+            SetEnvironmentVariableA("SSH_ASKPASS", askPath.string().c_str());
+            SetEnvironmentVariableA("SSH_ASKPASS_REQUIRE", "force");
+            SetEnvironmentVariableA("DISPLAY", "1");
+            std::string sshCmd = "ssh.exe -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password,keyboard-interactive " + baseArgs;
+            SECURITY_ATTRIBUTES sa{};
+            sa.nLength = sizeof(sa);
+            sa.bInheritHandle = TRUE;
+            HANDLE hRead = nullptr, hWrite = nullptr;
+            if (CreatePipe(&hRead, &hWrite, &sa, 0)) {
+                SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+                STARTUPINFOA si{};
+                si.cb = sizeof(si);
+                si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+                si.wShowWindow = SW_HIDE;
+                si.hStdOutput = hWrite;
+                si.hStdError = hWrite;
+                PROCESS_INFORMATION pi{};
+                std::vector<char> mutCmd(sshCmd.begin(), sshCmd.end());
+                mutCmd.push_back('\0');
+                if (CreateProcessA(nullptr, mutCmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                    CloseHandle(hWrite);
+                    hWrite = nullptr;
+                    char rbuf[512];
+                    DWORD nRead = 0;
+                    out.clear();
+                    while (ReadFile(hRead, rbuf, sizeof(rbuf) - 1, &nRead, nullptr) && nRead > 0) {
+                        rbuf[nRead] = '\0';
+                        out += rbuf;
+                    }
+                    WaitForSingleObject(pi.hProcess, 15000);
+                    DWORD dwRc = 1;
+                    GetExitCodeProcess(pi.hProcess, &dwRc);
+                    rc = static_cast<int>(dwRc);
+                    CloseHandle(pi.hProcess);
+                    CloseHandle(pi.hThread);
+                }
+                if (hWrite) CloseHandle(hWrite);
+                CloseHandle(hRead);
+            }
+            SetEnvironmentVariableA("SSH_ASKPASS", nullptr);
+            SetEnvironmentVariableA("SSH_ASKPASS_REQUIRE", nullptr);
+            SetEnvironmentVariableA("DISPLAY", nullptr);
             std::error_code ec;
             fs::remove(askPath, ec);
 #else
@@ -940,7 +979,7 @@ public:
         m.author = "SuperAdmin";
         m.category = "Network";
         m.description = "Quản lý WiFi theo thời gian (Free/VIP), tự động giảm tốc mềm sau 70%/90% thời gian VIP, Whitelist thiết bị quán, hỗ trợ UniFi Controller / EdgeRouter X / MikroTik.";
-        m.monthly_price_vnd = 199000.0;
+        m.monthly_price_vnd = 0.0;
         m.is_core_required = false;
         m.dependencies = {};
         return m;

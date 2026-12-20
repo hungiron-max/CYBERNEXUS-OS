@@ -1,0 +1,476 @@
+/* ==========================================================================
+   CyberNexus Phục Vụ — Mobile-ONLY CS Theme (<= 768px)
+   Desktop (>= 769px) GIỮ NGUYÊN 100% giao diện gốc, KHÔNG can thiệp!
+   ========================================================================== */
+
+/* Embedded inside /staff HTTPS shell: ẩn topbar, bnav & banner vàng lặp lại */
+body.cn-embedded #cs-mobile-topbar,
+body.cn-embedded #cs-mobile-bnav,
+body.cn-embedded #cs-ios-install-banner,
+body.cn-embedded #audio-activate-banner,
+body.cn-embedded header.cn-top-nav {
+    display: none !important;
+}
+body.cn-embedded #view-tables {
+    padding-bottom: 24px !important;
+}
+body.cn-embedded #view-order .fixed.bottom-0 {
+    bottom: 0 !important;
+}
+
+/* Desktop (>= 769px): ẩn hoàn toàn mọi thành phần CS mobile */
+.cs-mobile-only,
+#cs-mobile-topbar,
+#cs-mobile-bnav,
+#cs-ios-install-banner,
+#cs-mobile-alerts-sheet,
+#cs-mobile-account-sheet,
+#cs-mobile-search-wrap {
+    display: none !important;
+}
+
+/* ==========================================================================
+   MOBILE ONLY (<= 768px) — Giao diện CS chuyên nghiệp
+   ========================================================================== */
+@media (max-width: 768px) {
+    :root {
+        --cs-bg: #081211;
+        --cs-panel: #0f1f1d;
+        --cs-card: #132825;
+        --cs-line: rgba(148, 197, 189, .18);
+        --cs-ink: #eef7f5;
+        --cs-muted: #94b3ad;
+        --cs-accent: #14b8a6;
+        --cs-accent-dk: #0f766e;
+        --cs-copper: #c98a5b;
+        --cs-danger: #ef4444;
+        --sat: env(safe-area-inset-top, 0px);
+        --sab: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+        background: var(--cs-bg) !important;
+        color: var(--cs-ink) !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    }
+
+    /* Ẩn header desktop & hiệu ứng orb desktop trên điện thoại */
+    header.cn-top-nav,
+    .liquid-blob-1,
+    .liquid-blob-2 {
+        display: none !important;
+    }
+
+    /* Hiện topbar & bottom nav CS trên mobile */
+    #cs-mobile-topbar {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: calc(10px + var(--sat)) 12px 10px;
+        background: rgba(8, 18, 17, .96);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom: 1px solid var(--cs-line);
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        flex-shrink: 0;
+    }
+
+    .cs-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .cs-brand-logo {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        overflow: hidden;
+        flex-shrink: 0;
+        border: 1px solid rgba(20, 184, 166, .35);
+        background: var(--cs-card);
+    }
+
+    .cs-brand-logo img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .cs-brand-text {
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
+    }
+
+    .cs-brand-title {
+        font-size: 14px;
+        font-weight: 800;
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.2;
+    }
+
+    .cs-brand-sub {
+        font-size: 11px;
+        color: var(--cs-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+    }
+
+    .cs-brand-sub b {
+        color: #5eead4;
+        font-weight: 700;
+    }
+
+    .cs-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .cs-bell-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid var(--cs-line);
+        background: var(--cs-card);
+        color: var(--cs-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+    .cs-bell-pill.on {
+        background: rgba(20, 184, 166, .18);
+        border-color: rgba(20, 184, 166, .55);
+        color: #5eead4;
+    }
+
+    .cs-icon-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        border: 1px solid var(--cs-line);
+        background: var(--cs-card);
+        color: var(--cs-ink);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+
+    /* Banner hướng dẫn ghim màn hình chính iPhone (chỉ hiện khi JS bật trên iOS Safari chưa ghim) */
+    #cs-ios-install-banner.show {
+        display: flex !important;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 10px 12px 2px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgba(201, 138, 91, .14);
+        border: 1px solid rgba(201, 138, 91, .42);
+        color: #fde68a;
+        font-size: 12px;
+        line-height: 1.45;
+        flex-shrink: 0;
+    }
+
+    /* Ô tìm kiếm bàn trên mobile */
+    #cs-mobile-search-wrap {
+        display: block !important;
+        position: relative;
+    }
+
+    #cs-mobile-table-search {
+        width: 100%;
+        padding: 10px 14px 10px 36px;
+        border-radius: 12px;
+        background: var(--cs-panel);
+        border: 1px solid var(--cs-line);
+        color: var(--cs-ink);
+        font-size: 13px;
+        outline: none;
+    }
+
+    #cs-mobile-table-search:focus {
+        border-color: var(--cs-accent);
+    }
+
+    /* Tinh chỉnh khu vực Sơ đồ bàn theo style CS */
+    #view-tables {
+        background: var(--cs-bg) !important;
+        padding: 10px 12px calc(80px + var(--sab)) !important;
+    }
+
+    #view-tables > .flex.rounded-xl {
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        gap: 5px;
+    }
+
+    #btn-tab-all, #btn-tab-tq, #btn-tab-mv, #btn-tab-ol {
+        border-radius: 999px !important;
+        padding: 7px 6px !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 2px !important;
+        min-width: 0 !important;
+        border: 1px solid var(--cs-line) !important;
+        background: var(--cs-panel) !important;
+        color: var(--cs-muted) !important;
+        box-shadow: none !important;
+    }
+
+    #btn-tab-all.bg-sky-500,
+    #btn-tab-tq.bg-sky-500,
+    #btn-tab-mv.bg-sky-500,
+    #btn-tab-ol.bg-sky-500 {
+        background: rgba(20, 184, 166, .24) !important;
+        border-color: var(--cs-accent) !important;
+        color: #fff !important;
+    }
+
+    /* Card bàn theo style CS */
+    #waiter-tables-grid {
+        gap: 10px !important;
+    }
+
+    #waiter-tables-grid > div,
+    #waiter-tables-grid > button {
+        background: var(--cs-card) !important;
+        border: 1px solid var(--cs-line) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, .25) !important;
+    }
+
+    /* Màn hình Chọn món trên mobile */
+    #view-order {
+        background: var(--cs-bg) !important;
+    }
+
+    #view-order .fixed.bottom-0 {
+        bottom: calc(62px + var(--sab)) !important;
+        background: rgba(8, 18, 17, .96) !important;
+        border-top: 1px solid var(--cs-line) !important;
+        padding: 8px 10px !important;
+    }
+
+    /* Thanh giỏ món & VietQR gọn 1 dòng trên điện thoại (chỉ mobile <= 768px) */
+    #view-order .fixed.bottom-0 > div {
+        gap: 8px !important;
+        align-items: center !important;
+    }
+
+    #view-order .fixed.bottom-0 button[onclick="openCartBottomSheet()"] {
+        height: 44px !important;
+        padding: 0 12px !important;
+        border-radius: 12px !important;
+        background: var(--cs-card) !important;
+        border-color: rgba(20, 184, 166, .35) !important;
+        min-width: 0 !important;
+    }
+
+    #view-order .fixed.bottom-0 button[onclick="openCartBottomSheet()"] .text-left {
+        display: none !important;
+    }
+
+    #cart-bottom-total {
+        white-space: nowrap !important;
+        font-size: 14px !important;
+    }
+
+    #btn-float-vietqr {
+        height: 44px !important;
+        padding: 0 12px !important;
+        border-radius: 12px !important;
+        justify-content: center !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        font-size: 12.5px !important;
+    }
+
+    #btn-float-send-kitchen {
+        width: 48px !important;
+        height: 44px !important;
+        padding: 0 !important;
+        border-radius: 12px !important;
+        justify-content: center !important;
+        flex-shrink: 0 !important;
+    }
+
+    #btn-float-send-kitchen i {
+        font-size: 17px !important;
+        margin: 0 !important;
+    }
+
+    #btn-float-send-text {
+        display: none !important;
+    }
+
+    /* Thanh điều hướng 5 tab dưới cùng chuẩn CS */
+    #cs-mobile-bnav {
+        display: grid !important;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 45;
+        background: rgba(8, 18, 17, .97);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid var(--cs-line);
+        padding: 6px 6px calc(6px + var(--sab));
+        gap: 2px;
+    }
+
+    .cs-bnav-btn {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 6px 2px;
+        border-radius: 12px;
+        border: none;
+        background: transparent;
+        color: var(--cs-muted);
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .cs-bnav-btn i {
+        font-size: 16px;
+    }
+
+    .cs-bnav-btn.active {
+        background: rgba(20, 184, 166, .16);
+        color: #5eead4;
+    }
+
+    .cs-bnav-badge {
+        position: absolute;
+        top: 2px;
+        right: 14%;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--cs-danger);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .cs-bnav-badge.hidden {
+        display: none !important;
+    }
+
+    /* Sheet Chuông & Tài khoản trên mobile */
+    #cs-mobile-alerts-sheet.open,
+    #cs-mobile-account-sheet.open {
+        display: flex !important;
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(0, 0, 0, .68);
+        backdrop-filter: blur(6px);
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    .cs-sheet-box {
+        width: 100%;
+        max-height: 82vh;
+        background: var(--cs-panel);
+        border-top: 1px solid var(--cs-line);
+        border-radius: 22px 22px 0 0;
+        padding: 16px 16px calc(20px + var(--sab));
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        color: var(--cs-ink);
+        overflow-y: auto;
+    }
+
+    .cs-sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--cs-line);
+    }
+
+    .cs-sheet-head h3 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 800;
+        color: #5eead4;
+    }
+
+    .cs-sheet-card {
+        background: var(--cs-card);
+        border: 1px solid var(--cs-line);
+        border-radius: 14px;
+        padding: 12px;
+        font-size: 13px;
+    }
+
+    .cs-sheet-btn {
+        width: 100%;
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid var(--cs-line);
+        background: var(--cs-card);
+        color: var(--cs-ink);
+        font-size: 13px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+    }
+
+    .cs-sheet-btn.primary {
+        background: rgba(20, 184, 166, .2);
+        border-color: var(--cs-accent);
+        color: #5eead4;
+    }
+
+    .cs-sheet-btn.danger {
+        background: rgba(239, 68, 68, .15);
+        border-color: rgba(239, 68, 68, .45);
+        color: #fca5a5;
+    }
+}

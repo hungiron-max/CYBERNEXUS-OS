@@ -1,218 +1,479 @@
+/* CyberNexus POS — Unified Login Styles (Apple Moss-Green + Theme Studio Compatible) */
+:root {
+    --lg-bg: var(--cn-bg-end, #0c1714);
+    --lg-surface: var(--cn-card-bg, #13241f);
+    --lg-surface-2: #1a3029;
+    --lg-border: var(--cn-card-border, rgba(167, 243, 208, 0.16));
+    --lg-text: var(--cn-text, #f2fbf7);
+    --lg-muted: #96b8ab;
+    --lg-accent: var(--cn-primary, #10b981);
+    --lg-accent-solid: #059669;
+    --lg-accent-soft: rgba(52, 211, 153, 0.18);
+    --lg-green: #34d399;
+    --lg-green-soft: rgba(52, 211, 153, 0.18);
+    --lg-red: #fb7185;
+    --lg-red-soft: rgba(251, 113, 133, 0.16);
+    --lg-amber: #fbbf24;
+    --lg-amber-soft: rgba(251, 191, 36, 0.16);
+    --lg-radius: var(--cn-radius, 24px);
+}
+
+html[data-theme="light"] {
+    --lg-bg: var(--cn-light-bg-end, #f2f7f4);
+    --lg-surface: var(--cn-light-card-bg, #ffffff);
+    --lg-surface-2: #e9f2ed;
+    --lg-border: var(--cn-light-card-border, rgba(6, 78, 59, 0.12));
+    --lg-text: var(--cn-light-text, #0f172a);
+    --lg-muted: #3f5a50;
+    --lg-accent: var(--cn-light-primary, #059669);
+    --lg-accent-solid: #047857;
+    --lg-accent-soft: rgba(5, 150, 105, 0.12);
+    --lg-green: #047857;
+    --lg-green-soft: rgba(5, 150, 105, 0.12);
+    --lg-red: #b91c1c;
+    --lg-red-soft: rgba(185, 28, 28, 0.12);
+    --lg-amber: #b45309;
+    --lg-amber-soft: rgba(180, 83, 9, 0.12);
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    -webkit-tap-highlight-color: transparent;
 }
+
 html, body {
     width: 100%;
-    height: 100%;
+    min-height: 100%;
     overflow-x: hidden;
 }
+
 body {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 100vh;
-    background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #0f172a 50%, #020617 100%);
-    color: #f8fafc;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100dvh;
+    background: var(--lg-bg);
+    color: var(--lg-text);
+    font-family: var(--cn-font, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif);
     padding: 16px;
-    position: relative;
+    -webkit-font-smoothing: antialiased;
 }
 
-/* Ambient Glow Blobs */
-.ambient-glow-1 {
-    position: fixed;
-    width: 320px;
-    height: 320px;
-    border-radius: 50%;
-    background: #6366f1;
-    filter: blur(120px);
-    opacity: 0.15;
-    top: 5%;
-    left: 10%;
-    pointer-events: none;
-}
-.ambient-glow-2 {
-    position: fixed;
-    width: 340px;
-    height: 340px;
-    border-radius: 50%;
-    background: #0ea5e9;
-    filter: blur(130px);
-    opacity: 0.15;
-    bottom: 5%;
-    right: 10%;
-    pointer-events: none;
-}
-
-/* Compact Centered Container (Strictly 380px, NEVER stretches) */
-.login-wrapper {
+.cn-login-wrap {
     width: 100%;
-    max-width: 380px;
+    max-width: 390px;
     margin: auto;
-    position: relative;
-    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
 
-/* Luxury Frosted Glass Card */
-.login-card {
-    background: rgba(15, 23, 42, 0.78);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 28px;
-    padding: 24px 20px;
-    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+/* Kích thước cố định (min/max) — không co giãn khi đổi tab */
+.cn-login-card {
+    width: 100%;
+    min-width: 320px;
+    max-width: 390px;
+    min-height: 616px;
+    background: var(--lg-surface);
+    border: 1px solid var(--lg-border);
+    border-radius: var(--lg-radius);
+    padding: 20px 20px 18px;
+    box-shadow: 0 20px 52px rgba(0, 0, 0, 0.28);
+    display: flex;
+    flex-direction: column;
 }
 
-/* Customer Menu Link Banner */
-.customer-pill {
+html[data-theme="light"] .cn-login-card {
+    box-shadow: 0 16px 42px rgba(6, 78, 59, 0.10);
+}
+
+@media (max-width: 440px) {
+    body { padding: 10px; }
+    .cn-login-card {
+        min-height: 590px;
+        max-height: 590px;
+        padding: 18px 16px 16px;
+    }
+}
+
+.cn-login-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 11px 14px;
-    border-radius: 18px;
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(6, 182, 212, 0.15));
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    color: #6ee7b7;
-    text-decoration: none;
-    transition: all 0.25s ease;
-    margin-bottom: 14px;
-    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.1);
-}
-.customer-pill:hover {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.25));
-    border-color: rgba(16, 185, 129, 0.6);
-    transform: translateY(-2px);
-    color: #ffffff;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-bottom: 6px;
+    flex-shrink: 0;
 }
 
-/* PIN Display Dots */
-.pin-dots-container {
+.cn-lang-pill {
+    display: inline-flex;
+    gap: 2px;
+    background: var(--lg-surface-2);
+    padding: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--lg-border);
+}
+
+.cn-lang-pill button {
+    border: 0;
+    background: transparent;
+    color: var(--lg-muted);
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.cn-lang-pill button.bg-sky-500,
+.cn-lang-pill button.active {
+    background: var(--lg-accent-solid);
+    color: #fff;
+}
+
+.cn-theme-btn,
+.saleapp-theme-toggle {
+    border: 1px solid var(--lg-border);
+    background: var(--lg-surface-2);
+    color: var(--lg-text);
+    padding: 4px 10px;
+    height: 28px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.cn-brand-hd {
+    text-align: center;
+    margin-bottom: 14px;
+    flex-shrink: 0;
+}
+
+.cn-brand-logo {
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+    margin: 0 auto 8px;
+    overflow: hidden;
+    border: 1px solid var(--lg-border);
+    background: var(--lg-surface-2);
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    margin: 14px 0 18px 0;
-}
-.pin-dot {
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    border: 2px solid rgba(56, 189, 248, 0.4);
-    background: rgba(15, 23, 42, 0.8);
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.pin-dot.filled {
-    background: #38bdf8;
-    border-color: #7dd3fc;
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.95);
-    transform: scale(1.25);
 }
 
-/* Compact Numpad */
-.numpad-grid {
+.cn-brand-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cn-brand-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    color: var(--lg-text);
+    line-height: 1.25;
+}
+
+.cn-brand-sub {
+    font-size: 12px;
+    color: var(--lg-muted);
+    margin-top: 2px;
+}
+
+.cn-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3.5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-top: 7px;
+    background: var(--lg-green-soft);
+    color: var(--lg-green);
+}
+
+.cn-status-badge.warn {
+    background: var(--lg-amber-soft);
+    color: var(--lg-amber);
+}
+
+/* Segmented Tabs */
+.cn-seg {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    max-width: 290px;
+    gap: 3px;
+    background: var(--lg-surface-2);
+    padding: 4px;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+}
+
+.cn-seg button {
+    border: 0;
+    background: transparent;
+    color: var(--lg-muted);
+    padding: 8px 4px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+}
+
+.cn-seg button.active {
+    background: var(--lg-surface);
+    color: var(--lg-text);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.cn-err-banner {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 11px;
+    border-radius: 12px;
+    background: var(--lg-red-soft);
+    border: 1px solid rgba(251, 113, 133, 0.35);
+    color: var(--lg-red);
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+/* Khung nội dung cố định chiều cao */
+.cn-pane-stage {
+    flex: 1;
+    min-height: 280px;
+    max-height: 280px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.cn-pane {
+    display: none !important;
+    width: 100%;
+}
+
+.cn-pane.active {
+    display: block !important;
+}
+
+.cn-pane.cn-pass-form.active {
+    display: flex !important;
+}
+
+/* PIN Pad */
+.cn-pin-hint {
+    text-align: center;
+    font-size: 12px;
+    color: var(--lg-muted);
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.cn-pin-dots {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.cn-pin-dot {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid var(--lg-border);
+    background: transparent;
+    transition: all 0.14s ease;
+}
+
+.cn-pin-dot.filled {
+    background: var(--lg-accent);
+    border-color: var(--lg-accent);
+    transform: scale(1.12);
+}
+
+.cn-pin-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    max-width: 264px;
     margin: 0 auto;
 }
-.numpad-key {
-    background: rgba(30, 41, 59, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: #f8fafc;
-    font-weight: 800;
-    font-size: 1.35rem;
-    border-radius: 16px;
-    height: 56px;
+
+.cn-pin-key {
+    height: 49px;
+    border-radius: 14px;
+    border: 1px solid var(--lg-border);
+    background: var(--lg-surface-2);
+    color: var(--lg-text);
+    font-size: 20px;
+    font-weight: 700;
+    cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
-    user-select: none;
-    transition: all 0.15s ease;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-}
-.numpad-key:hover {
-    background: rgba(56, 189, 248, 0.2);
-    border-color: rgba(56, 189, 248, 0.5);
-    color: #38bdf8;
-    transform: translateY(-2px);
-}
-.numpad-key:active {
-    transform: scale(0.92);
-    background: rgba(56, 189, 248, 0.35);
+    font-variant-numeric: tabular-nums;
+    transition: transform 0.08s, background 0.12s;
 }
 
-/* Tabs Navigation */
-.tab-btn {
-    padding: 6px 14px;
-    border-radius: 12px;
+.cn-pin-key:active {
+    transform: scale(0.94);
+    background: var(--lg-accent-soft);
+    border-color: var(--lg-accent);
+}
+
+.cn-pin-key.util {
+    font-size: 12.5px;
+    color: var(--lg-muted);
+    background: transparent;
+}
+
+/* FaceID */
+.cn-face-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+}
+
+.cn-face-ring {
+    width: 150px;
+    height: 150px;
+    border-radius: 34px;
+    border: 2px solid var(--lg-accent);
+    background: var(--lg-surface-2);
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cn-face-ring video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+}
+
+.cn-face-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 36px;
+}
+
+.cn-face-status {
     font-size: 12px;
     font-weight: 700;
-    border: none;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-.tab-btn.active {
-    background: #0ea5e9;
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(14, 165, 233, 0.4);
-}
-.tab-btn.inactive {
-    background: transparent;
-    color: #94a3b8;
-}
-.tab-btn.inactive:hover {
-    color: #ffffff;
+    color: var(--lg-accent);
+    min-height: 18px;
 }
 
-/* Custom Dark Form Inputs */
-.dark-field {
+.cn-face-status.err {
+    color: var(--lg-red);
+}
+
+/* Password Form */
+.cn-pass-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.cn-field label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--lg-muted);
+    margin-bottom: 5px;
+}
+
+.cn-field input {
     width: 100%;
-    padding: 11px 14px 11px 40px;
-    border-radius: 14px;
-    background: rgba(2, 6, 23, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 500;
+    padding: 11px 13px;
+    border-radius: 12px;
+    border: 1px solid var(--lg-border);
+    background: var(--lg-surface-2);
+    color: var(--lg-text);
+    font-size: 14px;
     outline: none;
-    transition: all 0.2s ease;
-}
-.dark-field:focus {
-    border-color: #38bdf8;
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
-    background: rgba(2, 6, 23, 0.95);
-}
-.dark-field::placeholder {
-    color: #64748b;
 }
 
-.submit-btn {
+.cn-field input:focus {
+    border-color: var(--lg-accent);
+}
+
+.cn-btn-primary {
     width: 100%;
     padding: 12px;
     border-radius: 14px;
-    background: linear-gradient(135deg, #0284c7, #4f46e5);
-    color: #ffffff;
-    font-weight: 800;
-    font-size: 13px;
-    border: none;
+    border: 0;
+    background: var(--lg-accent-solid);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 750;
     cursor: pointer;
+}
+
+.cn-btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cn-btn-ghost {
+    width: 100%;
+    padding: 9px;
+    border-radius: 12px;
+    border: 1px solid var(--lg-border);
+    background: transparent;
+    color: var(--lg-muted);
+    font-size: 12.5px;
+    font-weight: 650;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    text-align: center;
+}
+
+/* Footer inside card */
+.cn-login-foot {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--lg-border);
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    box-shadow: 0 8px 20px -3px rgba(14, 165, 233, 0.45);
-    transition: all 0.2s ease;
+    font-size: 11.5px;
+    color: var(--lg-muted);
+    flex-shrink: 0;
 }
-.submit-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 25px -3px rgba(14, 165, 233, 0.55);
+
+.cn-login-foot a {
+    color: var(--lg-accent);
+    text-decoration: none;
+    font-weight: 700;
 }
-.submit-btn:active {
-    transform: scale(0.97);
+
+.hidden {
+    display: none !important;
 }

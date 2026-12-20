@@ -9,18 +9,26 @@
 #include "license_crypto.hpp"
 #include "master_handlers.hpp"
 #include "master_tunnel.h"
+#include "master_local_ssl.hpp"
 #include "ConfigManager.hpp"
+#include <thread>
 
 namespace fs = std::filesystem;
 using namespace SaleApp::Backend;
 using namespace SaleApp::Config;
 
 static httplib::Server* g_server = nullptr;
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+static httplib::SSLServer* g_https_server = nullptr;
+#endif
 
 void signalHandler(int signum) {
     std::cout << "\n[Master] Nhan tin hieu dung (" << signum << "), dang dong may chu an toan..." << std::endl;
     StoreTunnelManager::instance().requestShutdown();
     if (g_server) g_server->stop();
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    if (g_https_server) g_https_server->stop();
+#endif
     Database::instance().close();
     std::cout << "[Master] May chu Master da dung hoan toan." << std::endl;
     exit(0);
@@ -239,6 +247,19 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
+        // Đảm bảo bảng saas_resellers và saas_staff_users có cột hỗ trợ Reseller Portal
+        {
+            auto addColIfMissing = [](const std::string& table, const std::string& col, const std::string& def) {
+                auto cols = Database::instance().query("PRAGMA table_info(" + table + ")");
+                for (const auto& c : cols) {
+                    if (c.value("name", "") == col) return;
+                }
+                try { Database::instance().execute("ALTER TABLE " + table + " ADD COLUMN " + col + " " + def); } catch (...) {}
+            };
+            addColIfMissing("saas_resellers", "city", "TEXT DEFAULT ''");
+            addColIfMissing("saas_resellers", "login_username", "TEXT DEFAULT ''");
+            addColIfMissing("saas_staff_users", "reseller_id", "INTEGER DEFAULT 0");
+        }
 
         // Đảm bảo cửa hàng mặc định GP001 (id=1) có kích hoạt sẵn mod_card_payment nếu chưa có trong enabled_modules / blocked_modules
         try {
@@ -259,20 +280,40 @@ int main(int argc, char* argv[]) {
         std::cerr << "[DB Master Init Resellers Warning] " << e.what() << std::endl;
     }
 
-    // 4. Khoi tao HTTP Server (ThreadPool 128 workers cho Reverse Long-Polling dien rong WAN)
+    // 4. Khoi tao Master Local Root CA (RIENG BIET voi Slave) & HTTPS :8443 (chi tren Master Local)
+    std::string masterNodeRole = config.getNodeRole();
+    bool enableMasterLocalHttps = (masterNodeRole != "prod_primary" && masterNodeRole != "prod_edge");
+    int masterHttpsPort = 8442;
+    SaleApp::MasterSsl::LocalSslPaths masterSsl;
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    if (enableMasterLocalHttps) {
+        masterSsl = SaleApp::MasterSsl::LocalSslManager::ensureReady(config.getBaseDir(), masterHttpsPort, false);
+        if (masterSsl.ready) {
+            std::cout << "[Master SSL] Local Root CA rieng san sang cho IP: " << masterSsl.primaryLanIp
+                      << " (HTTPS :" << masterHttpsPort << ", dir=" << (config.getBaseDir() / "ssl").string() << ")" << std::endl;
+        } else {
+            std::cerr << "[Master SSL] Khong the tao Local Root CA: " << masterSsl.error << std::endl;
+        }
+    }
+#endif
+
+    // 5. Khoi tao HTTP Server (ThreadPool 128 workers cho Reverse Long-Polling dien rong WAN)
     httplib::Server svr;
     svr.new_task_queue = [] { return new httplib::ThreadPool(128); };
     g_server = &svr;
 
-    svr.set_default_headers({
-        {"X-Content-Type-Options", "nosniff"},
-        {"X-Frame-Options", "SAMEORIGIN"},
-        {"Referrer-Policy", "strict-origin-when-cross-origin"},
-        {"Access-Control-Allow-Origin", "*"},
-        {"Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"},
-        {"Access-Control-Allow-Headers", "Content-Type, Authorization, X-Idempotency-Key"},
-        {"Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://img.vietqr.io https://api.vietqr.io https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https://api.vietqr.io https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"}
-    });
+    auto configureServer = [&](httplib::Server& s) {
+        s.set_default_headers({
+            {"X-Content-Type-Options", "nosniff"},
+            {"X-Frame-Options", "SAMEORIGIN"},
+            {"Referrer-Policy", "strict-origin-when-cross-origin"},
+            {"Access-Control-Allow-Origin", "*"},
+            {"Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"},
+            {"Access-Control-Allow-Headers", "Content-Type, Authorization, X-Idempotency-Key"},
+            {"Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https://img.vietqr.io https://api.vietqr.io https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https://api.vietqr.io https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"}
+        });
+    };
+    configureServer(svr);
 
     svr.Options(".*", [](const httplib::Request&, httplib::Response& res) {
         res.status = 204;
@@ -374,40 +415,176 @@ int main(int argc, char* argv[]) {
             res.status = 404;
         };
     };
-    svr.Get("/favicon.ico", serveFavicon("favicon.ico", "image/x-icon"));
-    svr.Get("/favicon.png", serveFavicon("favicon.png", "image/png"));
-    svr.Get("/", serveMasterView);
-    svr.Get("/super_admin", serveMasterView);
-    svr.Get("/super_admin.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
-    svr.Get("/super_admin.php", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
-    svr.Get("/master", serveMasterView);
-    svr.Get("/master.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
-    svr.Get("/licensing", serveMasterView);
-    svr.Get("/platform", serveMasterView);
+    auto servePartnerView = [webDir](const httplib::Request&, httplib::Response& res) {
+        fs::path htmlPath = webDir / "partner.html";
+        if (fs::exists(htmlPath)) {
+            std::ifstream file(htmlPath, std::ios::binary);
+            if (file) {
+                std::stringstream buffer;
+                buffer << file.rdbuf();
+                res.status = 200;
+                res.set_content(buffer.str(), "text/html; charset=utf-8");
+                return;
+            }
+        }
+        res.status = 404;
+        res.set_content("<h1>404 Not Found - partner.html</h1>", "text/html; charset=utf-8");
+    };
+    auto registerMasterWebRoutes = [&](httplib::Server& s) {
+        s.Get("/favicon.ico", serveFavicon("favicon.ico", "image/x-icon"));
+        s.Get("/favicon.png", serveFavicon("favicon.png", "image/png"));
+        s.Get("/favicon-partner.ico", serveFavicon("favicon-partner.ico", "image/x-icon"));
+        s.Get("/favicon-partner.png", serveFavicon("favicon-partner.png", "image/png"));
+        s.Get("/", serveMasterView);
+        s.Get("/super_admin", serveMasterView);
+        s.Get("/super_admin.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/super_admin.php", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/master", serveMasterView);
+        s.Get("/master.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/licensing", serveMasterView);
+        s.Get("/platform", serveMasterView);
+        s.Get("/login", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/login.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/partner", servePartnerView);
+        s.Get("/partner.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/partner"); });
+        s.Get("/reseller", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/partner"); });
+        s.Get("/super_admin_mobile.html", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/super_admin_mobile", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+        s.Get("/m", [](const httplib::Request&, httplib::Response& res) { res.set_redirect("/super_admin"); });
+    };
+    registerMasterWebRoutes(svr);
 
-    // Chuyển hướng an toàn nếu truy cập login.html cũ trên cổng Master
-    svr.Get("/login", [](const httplib::Request&, httplib::Response& res) {
-        res.set_redirect("/super_admin");
-    });
-    svr.Get("/login.html", [](const httplib::Request&, httplib::Response& res) {
-        res.set_redirect("/super_admin");
+    // SEC-INFRA-3TIER-01: Trên VPS (prod_primary/prod_edge), chặn tuyệt đối truy cập trực tiếp cổng :8500 vào SuperAdmin / Partner Portal
+    // Chỉ cho phép đi qua Reverse Proxy HTTPS (:443) trên localhost (ops.cybernexus.cloud / partner.cybernexus.cloud)
+    svr.set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
+        std::string nRole = SaleApp::Config::AppConfig::instance().getNodeRole();
+        if (nRole == "prod_primary" || nRole == "prod_edge") {
+            const std::string& p = req.path;
+            auto startsWith = [&](const char* pref) { return p.rfind(pref, 0) == 0; };
+            bool isPortalOrAdmin = (p == "/" || p == "/m" ||
+                                    startsWith("/super_admin") || startsWith("/master") ||
+                                    startsWith("/licensing") || startsWith("/platform") ||
+                                    startsWith("/login") || startsWith("/partner") ||
+                                    startsWith("/reseller") || startsWith("/theme_studio") ||
+                                    startsWith("/i18n_studio") ||
+                                    startsWith("/api/super_admin") || startsWith("/api/partner/"));
+            if (isPortalOrAdmin) {
+                const std::string& rip = req.remote_addr;
+                bool isLoopback = (rip == "127.0.0.1" || rip == "::1" || rip == "::ffff:127.0.0.1" || rip == "localhost");
+                if (!isLoopback) {
+                    res.status = 403;
+                    res.set_content("403 Forbidden", "text/plain; charset=utf-8");
+                    return httplib::Server::HandlerResponse::Handled;
+                }
+            }
+        }
+        return httplib::Server::HandlerResponse::Unhandled;
     });
 
     // Register all Master API routes
     MasterHandlers::registerRoutes(svr);
+
+    // Master Local SSL/CA endpoints (RIENG cho SuperAdmin Local, chi kich hoat khi khong phai VPS)
+    auto registerMasterSslRoutes = [&](httplib::Server& s) {
+        if (!enableMasterLocalHttps) return;
+        s.Get("/api/ssl/info", [masterSsl, &config, masterHttpsPort](const httplib::Request&, httplib::Response& res) {
+            std::string ip = masterSsl.primaryLanIp.empty() ? "127.0.0.1" : masterSsl.primaryLanIp;
+            std::string httpBase = "http://" + ip + ":" + std::to_string(config.getBindPort());
+            std::string httpsBase = "https://" + ip + ":" + std::to_string(masterHttpsPort);
+            nlohmann::json j = {
+                {"success", true},
+                {"ready", masterSsl.ready},
+                {"lan_ip", ip},
+                {"http_port", config.getBindPort()},
+                {"https_port", masterHttpsPort},
+                {"https_mobile_url", httpsBase + "/m"},
+                {"mobileconfig_url", httpBase + "/api/ssl/cybernexus-master-ca.mobileconfig"},
+                {"ca_crt_url", httpBase + "/api/ssl/cybernexus-master-ca.crt"},
+                {"fingerprint", masterSsl.caFingerprint}
+            };
+            res.set_content(j.dump(), "application/json; charset=utf-8");
+        });
+        s.Get("/api/ssl/cybernexus-master-ca.mobileconfig", [masterSsl](const httplib::Request&, httplib::Response& res) {
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+            std::string xml = SaleApp::MasterSsl::LocalSslManager::buildIosMobileConfig(masterSsl.caCertPath, "CyberNexus Master Local");
+            if (!xml.empty()) {
+                res.set_header("Content-Disposition", "attachment; filename=\"cybernexus-master-ca.mobileconfig\"");
+                res.set_content(xml, "application/x-apple-aspen-config");
+                return;
+            }
+#endif
+            res.status = 404;
+            res.set_content("Master Local CA unavailable", "text/plain");
+        });
+        s.Get("/api/ssl/cybernexus-master-ca.crt", [masterSsl](const httplib::Request&, httplib::Response& res) {
+            std::ifstream f(masterSsl.caCertPath, std::ios::binary);
+            if (f) {
+                std::stringstream ss; ss << f.rdbuf();
+                res.set_header("Content-Disposition", "attachment; filename=\"cybernexus-master-ca.crt\"");
+                res.set_content(ss.str(), "application/x-x509-ca-cert");
+                return;
+            }
+            res.status = 404;
+            res.set_content("Master Local CA cert unavailable", "text/plain");
+        });
+    };
+    registerMasterSslRoutes(svr);
 
     // Health check
     svr.Get("/api/health", [](const httplib::Request&, httplib::Response& res) {
         res.set_content("{\"status\":\"healthy\",\"role\":\"master\",\"time\":" + std::to_string(std::time(nullptr)) + "}", "application/json");
     });
 
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    std::unique_ptr<httplib::SSLServer> httpsSvr;
+    std::thread httpsThread;
+    if (enableMasterLocalHttps && masterSsl.ready) {
+        httpsSvr = std::make_unique<httplib::SSLServer>(masterSsl.serverCertPath.c_str(), masterSsl.serverKeyPath.c_str());
+        if (httpsSvr && httpsSvr->is_valid()) {
+            httpsSvr->new_task_queue = [] { return new httplib::ThreadPool(64); };
+            httpsSvr->set_payload_max_length(105ULL * 1024ULL * 1024ULL);
+            configureServer(*httpsSvr);
+            // Re-mount static assets & all Master routes onto HTTPS server
+            if (fs::exists(assetsDir)) httpsSvr->set_mount_point("/assets", assetsDir.string());
+            if (fs::exists(uploadsDir)) httpsSvr->set_mount_point("/uploads", uploadsDir.string());
+            if (fs::exists(webDir / "locales")) httpsSvr->set_mount_point("/locales", (webDir / "locales").string());
+            if (fs::exists(packagesDir)) httpsSvr->set_mount_point("/packages", packagesDir.string());
+            registerMasterWebRoutes(*httpsSvr);
+            httpsSvr->Get("/api/health", [](const httplib::Request&, httplib::Response& res) {
+                res.set_content("{\"status\":\"healthy\",\"role\":\"master\",\"https\":true,\"time\":" + std::to_string(std::time(nullptr)) + "}", "application/json");
+            });
+            MasterHandlers::registerRoutes(*httpsSvr);
+            registerMasterSslRoutes(*httpsSvr);
+            g_https_server = httpsSvr.get();
+            httpsThread = std::thread([&httpsSvr, masterHttpsPort]() {
+                if (!httpsSvr->listen("0.0.0.0", masterHttpsPort)) {
+                    std::cerr << "[Master HTTPS] Khong the bind port " << masterHttpsPort << " (co the Slave dang giu 8443)." << std::endl;
+                }
+            });
+        } else {
+            std::cerr << "[Master HTTPS] SSLServer khong hop le (kiem tra master/ssl/server.crt & server.key)." << std::endl;
+        }
+    }
+#endif
+
     std::cout << "==========================================================" << std::endl;
     std::cout << "  🚀 MAY CHU CYBERNEXUS MASTER SAN SANG:" << std::endl;
     std::cout << "     -> Cổng Quản Trị: http://" << config.getBindHost() << ":" << config.getBindPort() << "/super_admin" << std::endl;
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    if (enableMasterLocalHttps && masterSsl.ready) {
+        std::cout << "     -> HTTPS LAN Mobile: https://" << masterSsl.primaryLanIp << ":" << masterHttpsPort << "/m" << std::endl;
+        std::cout << "     -> Tai CA iPhone:    http://" << masterSsl.primaryLanIp << ":" << config.getBindPort() << "/api/ssl/cybernexus-master-ca.mobileconfig" << std::endl;
+    }
+#endif
     std::cout << "==========================================================" << std::endl;
 
     svr.set_payload_max_length(105ULL * 1024ULL * 1024ULL);
     bool ok = svr.listen(config.getBindHost().c_str(), config.getBindPort());
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    if (httpsSvr) httpsSvr->stop();
+    if (httpsThread.joinable()) httpsThread.join();
+    g_https_server = nullptr;
+#endif
     if (!ok) {
         std::cerr << "[Master Error] Khong the lang nghe tren port " << config.getBindPort() << std::endl;
         return 1;

@@ -1,7 +1,7 @@
 window.onlineOrderPermissions = { payment: true, delivery: true };
 async function handleOnlineLogout() {
     if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_onl_p.cb29f859','Bạn có chắc muốn đăng xuất khỏi hệ thống?'):'Bạn có chắc muốn đăng xuất khỏi hệ thống?')))) return;
-    try { await fetch('api/auth.php?action=logout'); } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('online_orders_page.js', e) : console.debug('online_orders_page.js', e)); }
+    try { await fetch('api/auth?action=logout'); } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('online_orders_page.js', e) : console.debug('online_orders_page.js', e)); }
     localStorage.removeItem('pos_user');
     localStorage.removeItem('pos_token');
     sessionStorage.clear();

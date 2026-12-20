@@ -1,4 +1,5 @@
 #include "master_handlers.hpp"
+#include "master_handler_ctx.hpp"
 #include "master_tunnel.h"
 #include "master_cluster.hpp"
 #include "license.hpp"
@@ -13,6 +14,7 @@
 #include "sqlite3.h"
 #include <iostream>
 #include <fstream>
+#include <sstream>
 #include <filesystem>
 #include <chrono>
 #include <algorithm>
@@ -20,22 +22,369 @@
 #include <mutex>
 #include <random>
 #include <unordered_map>
+#include <unordered_set>
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+#include <openssl/rand.h>
+#endif
 
 namespace SaleApp::Backend {
+using namespace SaleApp::Backend::MasterDetail;
 
 namespace fs = std::filesystem;
 
 static std::mutex g_saSessionMtx;
 static std::unordered_map<std::string, json> g_saSessions;
 
-static std::string normalizeSaRole(std::string role) {
+static void ensureSaSessionTable(Database& db) {
+    static std::once_flag once;
+    std::call_once(once, [&]() {
+        try {
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS sa_sessions ("
+                "token TEXT PRIMARY KEY, "
+                "user_id INTEGER NOT NULL DEFAULT 0, "
+                "username TEXT NOT NULL DEFAULT '', "
+                "user_json TEXT NOT NULL, "
+                "login_ip TEXT DEFAULT '', "
+                "created_at TEXT DEFAULT (datetime('now','localtime')), "
+                "expires_at TEXT DEFAULT (datetime('now','localtime','+30 days'))"
+                ")"
+            );
+        } catch (...) {}
+    });
+}
+
+static std::string generateSaToken() {
+    unsigned char buf[32] = {0};
+    bool ok = false;
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    if (RAND_bytes(buf, sizeof(buf)) == 1) ok = true;
+#endif
+    if (!ok) {
+        std::random_device rd;
+        for (size_t i = 0; i < sizeof(buf); ++i) buf[i] = static_cast<unsigned char>(rd() & 0xFF);
+    }
+    static const char hex[] = "0123456789abcdef";
+    std::string tok = "sa_";
+    tok.reserve(3 + sizeof(buf) * 2);
+    for (unsigned char b : buf) {
+        tok.push_back(hex[(b >> 4) & 0xF]);
+        tok.push_back(hex[b & 0xF]);
+    }
+    return tok;
+}
+
+static std::string buildSaCookieHeader(const httplib::Request& req, const std::string& token, int maxAgeSec) {
+    std::string ck = "sa_token=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + std::to_string(maxAgeSec);
+    std::string proto = req.has_header("X-Forwarded-Proto") ? req.get_header_value("X-Forwarded-Proto") : "";
+    if (proto == "https" || proto == "HTTPS") ck += "; Secure";
+    return ck;
+}
+
+static std::mutex g_vpsTelMtx;
+static std::unordered_map<std::string, int64_t> g_vpsOnlineSeen;
+
+void MasterDetail::setVpsOnlineCached(std::string tc, bool online) {
+    std::transform(tc.begin(), tc.end(), tc.begin(), ::tolower);
+    if (tc.empty()) return;
+    std::lock_guard<std::mutex> lk(g_vpsTelMtx);
+    if (online) g_vpsOnlineSeen[tc] = static_cast<int64_t>(std::time(nullptr));
+    else g_vpsOnlineSeen.erase(tc);
+}
+
+static bool isVpsOnlineCached(std::string tc) {
+    std::transform(tc.begin(), tc.end(), tc.begin(), ::tolower);
+    if (tc.empty()) return false;
+    std::lock_guard<std::mutex> lk(g_vpsTelMtx);
+    auto it = g_vpsOnlineSeen.find(tc);
+    if (it == g_vpsOnlineSeen.end()) return false;
+    return (static_cast<int64_t>(std::time(nullptr)) - it->second) <= 300;
+}
+
+bool MasterDetail::isTrialPlanRow(const json& pRow) {
+    if (pRow.is_null()) return false;
+    std::string pc = pRow.value("plan_code", "");
+    std::transform(pc.begin(), pc.end(), pc.begin(), ::tolower);
+    if (pc.find("trial") != std::string::npos) return true;
+    double pm = (pRow.contains("price_month") && pRow["price_month"].is_number()) ? pRow["price_month"].get<double>() : 0.0;
+    double py = (pRow.contains("price_year") && pRow["price_year"].is_number()) ? pRow["price_year"].get<double>() : 0.0;
+    return (pm <= 0.0 && py <= 0.0);
+}
+
+ResellerPeriodPricing MasterDetail::resolveResellerPeriodPricing(const std::string& reqPeriod, const json& pRow, bool allowTrialFixed) {
+    if (allowTrialFixed && isTrialPlanRow(pRow)) {
+        return {"14d", "trial", 0.0, 14};
+    }
+    double pMonth = (!pRow.is_null() && pRow.contains("price_month") && pRow["price_month"].is_number() && pRow["price_month"].get<double>() > 0.0)
+        ? pRow["price_month"].get<double>() : 399000.0;
+    double pYear = (!pRow.is_null() && pRow.contains("price_year") && pRow["price_year"].is_number() && pRow["price_year"].get<double>() > 0.0)
+        ? pRow["price_year"].get<double>() : 3990000.0;
+    if (reqPeriod == "1m") return {"1m", "monthly", pMonth, 31};
+    if (reqPeriod == "3m") return {"3m", "quarterly", pMonth * 3.0, 92};
+    if (reqPeriod == "6m") return {"6m", "semiannual", pMonth * 6.0, 183};
+    return {"1y", "yearly", pYear, 365};
+}
+
+std::string MasterDetail::normalizeSaRole(std::string role) {
     std::transform(role.begin(), role.end(), role.begin(), ::tolower);
     if (role == "kythuat" || role == "technical") return "technical";
     if (role == "ketoan" || role == "finance") return "finance";
     if (role == "kinhdoanh" || role == "sales") return "sales";
     if (role == "kiemtoan" || role == "auditor") return "auditor";
+    if (role == "daily" || role == "dai_ly" || role == "reseller") return "reseller";
     if (role == "superadmin" || role == "super_admin") return "super_admin";
     return role;
+}
+
+std::string MasterDetail::hashSaBcrypt(const std::string& password) {
+    unsigned char csalt[16];
+    std::random_device rd;
+    for (int i = 0; i < 16; ++i) csalt[i] = static_cast<unsigned char>(rd() & 0xFF);
+    char salt[64] = {0};
+    char hash[128] = {0};
+    if (pos_bcrypt_gensalt(10, csalt, salt, sizeof(salt)) == 0 &&
+        pos_bcrypt_hashpass(password.c_str(), salt, hash, sizeof(hash)) == 0) {
+        return std::string(hash);
+    }
+    return password;
+}
+
+void MasterDetail::loadMysqlCfgStatic(Database& db, std::string& host, std::string& port, std::string& user, std::string& pass) {
+    host = "127.0.0.1";
+    port = "3306";
+    user = "root";
+    pass = "";
+    auto rows = db.query("SELECT setting_key, setting_value FROM saas_settings WHERE setting_key LIKE 'mysql_backup_%'");
+    for (const auto& r : rows) {
+        std::string k = r.value("setting_key", "");
+        std::string v = r.value("setting_value", "");
+        if (k == "mysql_backup_host" && !v.empty()) host = v;
+        else if (k == "mysql_backup_port" && !v.empty()) port = v;
+        else if (k == "mysql_backup_user" && !v.empty()) user = v;
+        else if (k == "mysql_backup_pass_enc" && !v.empty()) {
+            pass = CyberNexus::PinVault::decryptSecret(v, "CYBERNEXUS_MYSQL_MASTER_KEY");
+        }
+    }
+}
+
+json MasterDetail::runMysqlWorkerStatic(const std::vector<std::string>& args) {
+    fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
+    std::vector<fs::path> candidates = {
+        baseDir / "tools" / "mysql_backup_sync.py",
+        baseDir.parent_path() / "tools" / "mysql_backup_sync.py",
+        baseDir.parent_path().parent_path() / "tools" / "mysql_backup_sync.py",
+        fs::current_path() / "tools" / "mysql_backup_sync.py"
+    };
+    fs::path scriptPath;
+    std::error_code ec;
+    for (const auto& c : candidates) {
+        if (fs::exists(c, ec)) { scriptPath = c; break; }
+    }
+    if (scriptPath.empty()) {
+        return {{"success", false}, {"message", "Không tìm thấy worker tools/mysql_backup_sync.py trên Master!"}};
+    }
+    auto qArg = [](const std::string& s) {
+        std::string out = "\"";
+        for (char c : s) {
+            if (c == '"') out += "\\\"";
+            else if (c != '\r' && c != '\n') out += c;
+        }
+        out += "\"";
+        return out;
+    };
+    std::string cmd = "python " + qArg(scriptPath.string());
+    for (const auto& a : args) cmd += " " + qArg(a);
+    cmd += " 2>&1";
+#ifdef _WIN32
+    FILE* pipe = _popen(cmd.c_str(), "r");
+#else
+    FILE* pipe = popen(cmd.c_str(), "r");
+#endif
+    if (!pipe) return {{"success", false}, {"message", "Không thể khởi chạy Python worker MySQL!"}};
+    std::string out;
+    char buf[1024];
+    while (fgets(buf, sizeof(buf), pipe)) out += buf;
+#ifdef _WIN32
+    _pclose(pipe);
+#else
+    pclose(pipe);
+#endif
+    {
+        std::istringstream iss(out);
+        std::string line, lastJsonLine;
+        while (std::getline(iss, line)) {
+            size_t b = line.find_first_not_of(" \t\r");
+            if (b != std::string::npos && line[b] == '{') lastJsonLine = line.substr(b);
+        }
+        if (!lastJsonLine.empty()) {
+            try { return json::parse(lastJsonLine); } catch (...) {}
+        }
+    }
+    size_t jpos = out.find('{');
+    while (jpos != std::string::npos) {
+        try { return json::parse(out.substr(jpos)); } catch (...) {}
+        jpos = out.find('{', jpos + 1);
+    }
+    return {{"success", false}, {"message", out.empty() ? "Worker không trả dữ liệu" : out.substr(0, 300)}};
+}
+
+json MasterDetail::autoProvisionMysqlForTenant(Database& db, int64_t tid, const std::string& tCode, const std::string& pin6) {
+    if (tid <= 0 || tCode.empty()) return {{"success", false}, {"message", "Thiếu thông tin quán"}};
+    std::string host, port, user, pass;
+    loadMysqlCfgStatic(db, host, port, user, pass);
+    std::string codeLower = tCode;
+    std::transform(codeLower.begin(), codeLower.end(), codeLower.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    std::string schemaName = SaleApp::Config::AppConfig::instance().getMysqlSchemaPrefix() + codeLower;
+    std::string storeUser = codeLower;
+    std::string storePass = pin6.empty() ? "123456" : pin6;
+    json prov = runMysqlWorkerStatic({"provision", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--store-user", storeUser, "--store-pass", storePass});
+    if (prov.value("success", false)) {
+        db.execute("UPDATE saas_tenants SET mysql_backup_enabled = 1, mysql_schema = :sc, mysql_user = :su WHERE id = :id",
+            {{":sc", prov.value("schema", schemaName)}, {":su", prov.value("mysql_user", storeUser + "@localhost")}, {":id", tid}});
+    }
+    return prov;
+}
+
+void MasterDetail::pushTenantPolicyToVps(Database& db, int64_t tid) {
+    auto& cfg = SaleApp::Config::AppConfig::instance();
+    if (tid <= 0 || cfg.isSandboxLab()) return;
+    std::string role = cfg.getNodeRole();
+    if (role == "prod_primary" || role == "prod_edge") return;
+    std::string vpsUrl = cfg.getVpsMasterUrl();
+    if (vpsUrl.empty()) return;
+
+    try {
+        db.execute("UPDATE saas_tenants SET policy_rev = COALESCE(policy_rev, 0) + 1 WHERE id = :id", {{":id", tid}});
+        auto row = db.queryRow(
+            "SELECT id, tenant_code, store_name, owner_name, COALESCE(representative_role,'Chủ hộ kinh doanh') AS representative_role, "
+            "COALESCE(legal_entity_name,'') AS legal_entity_name, COALESCE(tax_id_or_cccd,'') AS tax_id_or_cccd, "
+            "phone, email, address, COALESCE(billing_address,'') AS billing_address, COALESCE(logo_path,'') AS logo_path, "
+            "plan_id, plan_name, billing_cycle, "
+            "subscription_status, COALESCE(approval_status,'approved') AS approval_status, COALESCE(env_tag,'production') AS env_tag, "
+            "start_date, expire_date, enabled_modules, COALESCE(blocked_modules,'[]') AS blocked_modules, "
+            "COALESCE(card_fee_percent,0.0) AS card_fee_percent, COALESCE(ai_monthly_quota,0) AS ai_monthly_quota, "
+            "license_key, COALESCE(policy_rev,1) AS policy_rev, COALESCE(default_pin_sha256,'') AS default_pin_sha256, "
+            "COALESCE(default_pin_enc,'') AS default_pin_enc, COALESCE(note,'') AS note, "
+            "COALESCE(workflow_stage,'pending_contract') AS workflow_stage, COALESCE(payment_confirmed,0) AS payment_confirmed, "
+            "COALESCE(trial_started_at,'') AS trial_started_at, COALESCE(handover_at,'') AS handover_at, "
+            "COALESCE(warranty_until,'') AS warranty_until, COALESCE(workflow_override,0) AS workflow_override, "
+            "COALESCE(theme_json,'') AS theme_json, "
+            "COALESCE(package_download_url,'') AS package_download_url, COALESCE(package_sha256,'') AS package_sha256, "
+            "COALESCE(legal_package_url,'') AS legal_package_url, COALESCE(legal_package_sha256,'') AS legal_package_sha256, COALESCE(reseller_id,0) AS reseller_id "
+            "FROM saas_tenants WHERE id = :id LIMIT 1",
+            {{":id", tid}});
+        if (row.is_null() || !row.is_object()) return;
+        std::string tCode = row.value("tenant_code", "");
+        if (tCode.empty()) return;
+        int64_t pushRid = (row.contains("reseller_id") && row["reseller_id"].is_number()) ? row["reseller_id"].get<int64_t>() : 0;
+        if (pushRid > 0) {
+            auto rRow = db.queryRow("SELECT reseller_code FROM saas_resellers WHERE id = :rid LIMIT 1", {{":rid", pushRid}});
+            if (!rRow.is_null() && rRow.is_object()) row["reseller_code"] = rRow.value("reseller_code", "");
+        } else {
+            row["reseller_code"] = "";
+        }
+        // CLU-MIRROR-01: Attach tenant logo bytes (base64) so VPS receives logo immediately on push
+        std::string logoPath = row.value("logo_path", "");
+        if (!logoPath.empty() && logoPath.rfind("uploads/tenant-logos/", 0) == 0 && logoPath.find("..") == std::string::npos) {
+            std::error_code ec;
+            fs::path localLogo = cfg.getBaseDir() / logoPath;
+            if (fs::exists(localLogo, ec) && fs::is_regular_file(localLogo, ec) && fs::file_size(localLogo, ec) <= 1024 * 1024) {
+                std::ifstream lifs(localLogo, std::ios::binary);
+                if (lifs) {
+                    std::string lbytes((std::istreambuf_iterator<char>(lifs)), std::istreambuf_iterator<char>());
+                    if (!lbytes.empty()) row["logo_b64"] = SaleApp::AI::base64Encode(lbytes);
+                }
+            }
+        }
+        std::string legalRel = "packages/" + tCode + "/legal/Ho_So_Phap_Ly_" + tCode + ".zip";
+        {
+            std::error_code ec;
+            fs::path localLegal = cfg.getBaseDir() / legalRel;
+            if (fs::exists(localLegal, ec) && fs::is_regular_file(localLegal, ec) && fs::file_size(localLegal, ec) <= 5 * 1024 * 1024) {
+                std::ifstream lifs(localLegal, std::ios::binary);
+                if (lifs) {
+                    std::string lbytes((std::istreambuf_iterator<char>(lifs)), std::istreambuf_iterator<char>());
+                    if (!lbytes.empty()) row["legal_zip_b64"] = SaleApp::AI::base64Encode(lbytes);
+                }
+            }
+        }
+        std::string payloadStr = row.dump();
+
+        std::thread([vpsUrl, tCode, payloadStr]() {
+            bool pushed = false;
+            std::string errMsg;
+            try {
+                httplib::Client cli(vpsUrl);
+                cli.set_connection_timeout(6, 0);
+                cli.set_read_timeout(12, 0);
+                auto hdrs = MasterCluster::buildSignedHeaders("POST", "/api/cluster/push_tenant_policy", payloadStr);
+                auto r = cli.Post("/api/cluster/push_tenant_policy", hdrs, payloadStr, "application/json");
+                if (r && r->status == 200) {
+                    pushed = true;
+                } else {
+                    errMsg = r ? ("HTTP " + std::to_string(r->status) + ": " + r->body.substr(0, 120)) : "TIMEOUT";
+                }
+            } catch (const std::exception& e) {
+                errMsg = e.what();
+            }
+            if (!pushed) {
+                try {
+                    Database::instance().execute(
+                        "INSERT INTO cluster_outbox (tenant_code, endpoint, payload_json, status, attempts, last_error) "
+                        "VALUES (:tc, '/api/cluster/push_tenant_policy', :pl, 'pending', 1, :err)",
+                        {{":tc", tCode}, {":pl", payloadStr}, {":err", errMsg}});
+                } catch (...) {}
+            }
+        }).detach();
+    } catch (...) {}
+}
+
+void MasterDetail::pushResellerToVps(Database& db, int64_t rId) {
+    auto& cfg = SaleApp::Config::AppConfig::instance();
+    if (rId <= 0 || cfg.isSandboxLab()) return;
+    std::string role = cfg.getNodeRole();
+    if (role == "prod_primary" || role == "prod_edge") return;
+    std::string vpsUrl = cfg.getVpsMasterUrl();
+    if (vpsUrl.empty()) return;
+
+    try {
+        auto rRow = db.queryRow("SELECT * FROM saas_resellers WHERE id = :id LIMIT 1", {{":id", rId}});
+        if (rRow.is_null() || !rRow.is_object()) return;
+        std::string rCode = rRow.value("reseller_code", "");
+        if (rCode.empty()) return;
+        auto staffRow = db.queryRow(
+            "SELECT username, password_hash, fullname, email, phone, department, permissions, status, "
+            "COALESCE(totp_secret,'') AS totp_secret, COALESCE(totp_enabled,0) AS totp_enabled, "
+            "COALESCE(totp_recovery_codes,'[]') AS totp_recovery_codes "
+            "FROM saas_staff_users WHERE reseller_id = :rid AND role = 'reseller' LIMIT 1",
+            {{":rid", rId}});
+        json payload = {{"reseller", rRow}, {"staff", staffRow.is_null() ? json() : staffRow}};
+        std::string payloadStr = payload.dump();
+
+        std::thread([vpsUrl, rCode, payloadStr]() {
+            bool pushed = false;
+            std::string errMsg;
+            try {
+                httplib::Client cli(vpsUrl);
+                cli.set_connection_timeout(6, 0);
+                cli.set_read_timeout(12, 0);
+                auto hdrs = MasterCluster::buildSignedHeaders("POST", "/api/cluster/push_reseller", payloadStr);
+                auto r = cli.Post("/api/cluster/push_reseller", hdrs, payloadStr, "application/json");
+                if (r && r->status == 200) pushed = true;
+                else errMsg = r ? ("HTTP " + std::to_string(r->status)) : "TIMEOUT";
+            } catch (const std::exception& e) {
+                errMsg = e.what();
+            }
+            if (!pushed) {
+                try {
+                    Database::instance().execute(
+                        "INSERT INTO cluster_outbox (tenant_code, endpoint, payload_json, status, attempts, last_error) "
+                        "VALUES (:tc, '/api/cluster/push_reseller', :pl, 'pending', 1, :err)",
+                        {{":tc", rCode}, {":pl", payloadStr}, {":err", errMsg}});
+                } catch (...) {}
+            }
+        }).detach();
+    } catch (...) {}
 }
 
 static std::string extractSaToken(const httplib::Request& req) {
@@ -50,13 +399,894 @@ static std::string extractSaToken(const httplib::Request& req) {
     return tok;
 }
 
-static json getSaSessionUser(const httplib::Request& req) {
+json MasterDetail::getSaSessionUser(const httplib::Request& req) {
     std::string tok = extractSaToken(req);
     if (tok.empty()) return json();
-    std::lock_guard<std::mutex> lk(g_saSessionMtx);
-    auto it = g_saSessions.find(tok);
-    if (it == g_saSessions.end()) return json();
-    return it->second;
+    {
+        std::lock_guard<std::mutex> lk(g_saSessionMtx);
+        auto it = g_saSessions.find(tok);
+        if (it != g_saSessions.end()) return it->second;
+    }
+    try {
+        auto& db = Database::instance();
+        ensureSaSessionTable(db);
+        auto row = db.queryRow(
+            "SELECT user_json FROM sa_sessions WHERE token = :t AND (expires_at IS NULL OR expires_at > datetime('now','localtime')) LIMIT 1",
+            {{":t", tok}}
+        );
+        if (!row.is_null() && row.contains("user_json")) {
+            json u = json::parse(row.value("user_json", "{}"), nullptr, false);
+            if (u.is_object() && u.value("id", int64_t(0)) > 0) {
+                std::lock_guard<std::mutex> lk(g_saSessionMtx);
+                g_saSessions[tok] = u;
+                return u;
+            }
+        }
+    } catch (...) {}
+    return json();
+}
+
+std::mutex MasterDetail::g_partnerSessionMtx;
+std::unordered_map<std::string, json> MasterDetail::g_partnerSessions;
+std::unordered_map<std::string, std::string> MasterDetail::g_partnerKickedReasons;
+
+std::string MasterDetail::extractPartnerToken(const httplib::Request& req) {
+    if (req.has_header("Authorization")) {
+        std::string auth = req.get_header_value("Authorization");
+        if (auth.size() > 7 && (auth.rfind("Bearer ", 0) == 0 || auth.rfind("bearer ", 0) == 0)) {
+            std::string t = auth.substr(7);
+            while (!t.empty() && (t.front() == ' ' || t.back() == ' ' || t.back() == '\r' || t.back() == '\n')) {
+                if (t.front() == ' ') t.erase(t.begin());
+                else t.pop_back();
+            }
+            if (!t.empty()) return t;
+        }
+    }
+    if (req.has_header("X-Partner-Token")) {
+        std::string xt = req.get_header_value("X-Partner-Token");
+        while (!xt.empty() && (xt.back() == ' ' || xt.back() == '\r' || xt.back() == '\n')) xt.pop_back();
+        if (!xt.empty()) return xt;
+    }
+    if (!req.has_header("Cookie")) return "";
+    std::string ck = req.get_header_value("Cookie");
+    size_t pos = ck.find("cn_partner_token=");
+    if (pos == std::string::npos) return "";
+    pos += 17;
+    size_t end = ck.find(';', pos);
+    std::string tok = (end == std::string::npos) ? ck.substr(pos) : ck.substr(pos, end - pos);
+    while (!tok.empty() && (tok.back() == ' ' || tok.back() == '\r' || tok.back() == '\n')) tok.pop_back();
+    return tok;
+}
+
+void MasterDetail::ensurePartnerSessionTable(Database& db) {
+    static std::once_flag s_once;
+    std::call_once(s_once, [&]() {
+        try {
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS partner_sessions ("
+                "token TEXT PRIMARY KEY, "
+                "reseller_id INTEGER NOT NULL DEFAULT 0, "
+                "staff_id INTEGER NOT NULL DEFAULT 0, "
+                "user_json TEXT NOT NULL DEFAULT '{}', "
+                "login_ip TEXT DEFAULT '', "
+                "device_id TEXT DEFAULT '', "
+                "created_at TEXT DEFAULT (datetime('now','localtime')), "
+                "last_seen_at TEXT DEFAULT (datetime('now','localtime'))"
+                ")"
+            );
+            try { db.execute("ALTER TABLE partner_sessions ADD COLUMN device_id TEXT DEFAULT ''"); } catch (...) {}
+        } catch (...) {}
+    });
+}
+
+void MasterDetail::ensurePartnerPushTable(Database& db) {
+    static std::once_flag s_once;
+    std::call_once(s_once, [&]() {
+        try {
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS partner_push_subs ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "reseller_id INTEGER NOT NULL DEFAULT 0, "
+                "staff_id INTEGER NOT NULL DEFAULT 0, "
+                "endpoint TEXT UNIQUE NOT NULL, "
+                "p256dh TEXT NOT NULL, "
+                "auth TEXT NOT NULL, "
+                "device_label TEXT DEFAULT '', "
+                "created_at TEXT DEFAULT (datetime('now','localtime'))"
+                ")"
+            );
+        } catch (...) {}
+    });
+}
+
+json MasterDetail::getPartnerSessionUser(const httplib::Request& req) {
+    std::string tok = extractPartnerToken(req);
+    if (tok.empty()) return json();
+    {
+        std::lock_guard<std::mutex> lk(g_partnerSessionMtx);
+        auto it = g_partnerSessions.find(tok);
+        if (it != g_partnerSessions.end()) return it->second;
+    }
+    try {
+        auto& db = Database::instance();
+        ensurePartnerSessionTable(db);
+        auto row = db.queryRow("SELECT user_json FROM partner_sessions WHERE token = :t LIMIT 1", {{":t", tok}});
+        if (!row.is_null() && row.contains("user_json")) {
+            json u = json::parse(row.value("user_json", "{}"), nullptr, false);
+            if (u.is_object() && u.value("reseller_id", int64_t(0)) > 0) {
+                std::lock_guard<std::mutex> lk(g_partnerSessionMtx);
+                g_partnerSessions[tok] = u;
+                return u;
+            }
+        }
+    } catch (...) {}
+    return json();
+}
+
+std::string MasterDetail::consumePartnerKickedReason(const httplib::Request& req) {
+    std::string tok = extractPartnerToken(req);
+    if (tok.empty()) return "";
+    std::lock_guard<std::mutex> lk(g_partnerSessionMtx);
+    auto it = g_partnerKickedReasons.find(tok);
+    if (it == g_partnerKickedReasons.end()) return "";
+    std::string msg = it->second;
+    g_partnerKickedReasons.erase(it);
+    return msg;
+}
+
+struct PendingRestoreToken {
+    std::string filePath;
+    std::string targetLicenseKey;
+    std::time_t expiresAt = 0;
+};
+static std::mutex g_restoreTokMtx;
+static std::map<std::string, PendingRestoreToken> g_restoreTokens;
+
+static void rotateBackupFiles(const fs::path& dir, size_t keepCount) {
+    std::error_code ec;
+    if (!fs::exists(dir, ec)) return;
+    std::vector<fs::path> files;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (e.is_regular_file(ec) && e.path().extension() == ".db") {
+            files.push_back(e.path());
+        }
+    }
+    if (files.size() <= keepCount) return;
+    std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) {
+        return a.filename().string() < b.filename().string();
+    });
+    for (size_t i = 0; i + keepCount < files.size(); ++i) {
+        fs::remove(files[i], ec);
+    }
+}
+
+std::string MasterDetail::getRealClientIp(const httplib::Request& req) {
+    if (req.has_header("X-Forwarded-For")) {
+        std::string xff = req.get_header_value("X-Forwarded-For");
+        auto comma = xff.find(',');
+        std::string first = (comma == std::string::npos) ? xff : xff.substr(0, comma);
+        while (!first.empty() && first.front() == ' ') first.erase(first.begin());
+        while (!first.empty() && first.back() == ' ') first.pop_back();
+        if (!first.empty()) return first;
+    }
+    if (req.has_header("X-Real-IP")) {
+        std::string rip = req.get_header_value("X-Real-IP");
+        if (!rip.empty()) return rip;
+    }
+    return req.remote_addr;
+}
+
+bool MasterDetail::isTwoUpperLetters(const std::string& s) {
+    return s.size() == 2 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'A' && s[1] <= 'Z';
+}
+
+static bool isTwoDigits(const std::string& s) {
+    return s.size() == 2 && s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9';
+}
+
+std::string MasterDetail::normalizeResellerCode2Digit(const std::string& raw) {
+    std::string digits;
+    for (unsigned char c : raw) if (std::isdigit(c)) digits.push_back(static_cast<char>(c));
+    int n = digits.empty() ? 0 : std::atoi(digits.c_str());
+    if (n <= 0 || n > 99) n = (n % 99) + 1;
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "DL%02d", n);
+    return std::string(buf);
+}
+
+std::string MasterDetail::nextTwoDigitCode(Database& db, const std::string& table, const std::string& col, const std::string& prefix) {
+    for (int i = 1; i <= 99; ++i) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%s%02d", prefix.c_str(), i);
+        std::string cand(buf);
+        if (db.queryRow("SELECT 1 FROM " + table + " WHERE LOWER(" + col + ") = LOWER(:c) LIMIT 1", {{":c", cand}}).is_null()) {
+            return cand;
+        }
+    }
+    return "";
+}
+
+void MasterDetail::updateResellerPresence(Database& db, int64_t resellerId, const std::string& ip) {
+    if (resellerId <= 0 || ip.empty()) return;
+    auto prev = db.queryRow("SELECT COALESCE(last_login_ip,'') AS ip, COALESCE(geo_city,'') AS city FROM saas_resellers WHERE id = :id LIMIT 1", {{":id", resellerId}});
+    std::string oldIp = prev.is_null() ? "" : prev.value("ip", "");
+    std::string oldCity = prev.is_null() ? "" : prev.value("city", "");
+    db.execute("UPDATE saas_resellers SET last_login_ip = :ip, last_seen_at = datetime('now') WHERE id = :id",
+        {{":ip", ip}, {":id", resellerId}});
+    bool isLocal = (ip == "127.0.0.1" || ip == "::1" || ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0);
+    if (!isLocal && (ip != oldIp || oldCity.empty())) {
+        std::thread([resellerId, ip]() {
+            try {
+                httplib::Client cli("http://ip-api.com");
+                cli.set_connection_timeout(4, 0);
+                cli.set_read_timeout(5, 0);
+                auto r = cli.Get(("/json/" + ip + "?fields=status,city,isp").c_str());
+                if (r && r->status == 200) {
+                    json j = json::parse(r->body, nullptr, false);
+                    if (j.is_object() && j.value("status", "") == "success") {
+                        std::string city = j.value("city", "");
+                        std::string isp = j.value("isp", "");
+                        Database::instance().execute("UPDATE saas_resellers SET geo_city = :c, geo_isp = :i WHERE id = :id",
+                            {{":c", city}, {":i", isp}, {":id", resellerId}});
+                    }
+                }
+            } catch (...) {}
+        }).detach();
+    }
+}
+
+bool MasterDetail::isRealSuperAdmin(const httplib::Request& req) {
+    json su = MasterDetail::getSaSessionUser(req);
+    return su.is_object() && !su.empty() && su.value("role", "") != "reseller";
+}
+
+void MasterDetail::ensurePartnerSchemaColumns(Database& db) {
+    static std::once_flag s_once;
+    std::call_once(s_once, [&db]() {
+        const char* cols[] = {
+            "package_download_url TEXT DEFAULT ''",
+            "package_sha256 TEXT DEFAULT ''",
+            "package_gdrive_file_id TEXT DEFAULT ''",
+            "legal_package_url TEXT DEFAULT ''",
+            "legal_package_sha256 TEXT DEFAULT ''",
+            "chain_id INTEGER DEFAULT 0"
+        };
+        for (const char* def : cols) {
+            std::string d(def);
+            std::string colName = d.substr(0, d.find(' '));
+            try {
+                if (db.queryRow("SELECT 1 FROM pragma_table_info('saas_tenants') WHERE name=:c LIMIT 1", {{":c", colName}}).is_null()) {
+                    db.execute("ALTER TABLE saas_tenants ADD COLUMN " + d);
+                }
+            } catch (...) {}
+        }
+        try {
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS saas_chains ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "chain_code TEXT UNIQUE NOT NULL,"
+                "chain_name TEXT NOT NULL,"
+                "owner_name TEXT NOT NULL DEFAULT '',"
+                "owner_phone TEXT NOT NULL DEFAULT '',"
+                "note TEXT NOT NULL DEFAULT '',"
+                "created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))"
+                ")"
+            );
+        } catch (...) {}
+        const char* staffCols[] = {
+            "totp_secret TEXT DEFAULT ''",
+            "totp_enabled INTEGER DEFAULT 0",
+            "totp_recovery_codes TEXT DEFAULT '[]'"
+        };
+        for (const char* def : staffCols) {
+            std::string d(def);
+            std::string colName = d.substr(0, d.find(' '));
+            try {
+                if (db.queryRow("SELECT 1 FROM pragma_table_info('saas_staff_users') WHERE name=:c LIMIT 1", {{":c", colName}}).is_null()) {
+                    db.execute("ALTER TABLE saas_staff_users ADD COLUMN " + d);
+                }
+            } catch (...) {}
+        }
+        const char* resellerCols[] = {
+            "last_login_ip TEXT DEFAULT ''",
+            "last_seen_at TEXT DEFAULT ''",
+            "geo_city TEXT DEFAULT ''",
+            "geo_isp TEXT DEFAULT ''",
+            "allow_haas_quote INTEGER DEFAULT 0",
+            "allow_theme_studio INTEGER DEFAULT 0"
+        };
+        for (const char* def : resellerCols) {
+            std::string d(def);
+            std::string colName = d.substr(0, d.find(' '));
+            try {
+                if (db.queryRow("SELECT 1 FROM pragma_table_info('saas_resellers') WHERE name=:c LIMIT 1", {{":c", colName}}).is_null()) {
+                    db.execute("ALTER TABLE saas_resellers ADD COLUMN " + d);
+                }
+            } catch (...) {}
+        }
+        try {
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS saas_haas_devices ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "device_code TEXT UNIQUE NOT NULL,"
+                "category TEXT NOT NULL DEFAULT 'network',"
+                "public_name TEXT NOT NULL,"
+                "model_code TEXT DEFAULT '',"
+                "brand TEXT DEFAULT '',"
+                "public_specs TEXT DEFAULT '',"
+                "image_url TEXT DEFAULT '',"
+                "source_note TEXT DEFAULT '',"
+                "cost_vnd REAL DEFAULT 0,"
+                "payback_months REAL DEFAULT 6.0,"
+                "margin_pct REAL DEFAULT 15.0,"
+                "rent_price_vnd REAL DEFAULT 0,"
+                "active INTEGER DEFAULT 1,"
+                "sort_order INTEGER DEFAULT 100,"
+                "updated_at TEXT DEFAULT (datetime('now','localtime'))"
+                ")"
+            );
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS saas_haas_quotes ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "quote_code TEXT UNIQUE NOT NULL,"
+                "created_by_role TEXT DEFAULT 'super_admin',"
+                "reseller_id INTEGER DEFAULT 0,"
+                "created_by_name TEXT DEFAULT '',"
+                "customer_name TEXT DEFAULT '',"
+                "customer_phone TEXT DEFAULT '',"
+                "store_name TEXT DEFAULT '',"
+                "package_tier TEXT DEFAULT 'custom',"
+                "payback_months REAL DEFAULT 6.0,"
+                "margin_pct REAL DEFAULT 15.0,"
+                "discount_pct REAL DEFAULT 0.0,"
+                "deposit_months REAL DEFAULT 2.0,"
+                "software_fee_vnd REAL DEFAULT 0.0,"
+                "total_cost_vnd REAL DEFAULT 0.0,"
+                "total_rent_vnd REAL DEFAULT 0.0,"
+                "items_json TEXT DEFAULT '[]',"
+                "notes TEXT DEFAULT '',"
+                "created_at TEXT DEFAULT (datetime('now','localtime'))"
+                ")"
+            );
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS saas_cms_blocks ("
+                "block_key TEXT PRIMARY KEY,"
+                "title TEXT DEFAULT '',"
+                "payload_json TEXT NOT NULL DEFAULT '{}',"
+                "updated_by TEXT DEFAULT '',"
+                "updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))"
+                ")"
+            );
+            auto cntRow = db.queryRow("SELECT COUNT(*) AS c FROM saas_haas_devices");
+            if (cntRow.is_null() || cntRow.value("c", 0) == 0) {
+                struct SeedDev {
+                    const char* code; const char* cat; const char* pubName; const char* model;
+                    const char* brand; const char* specs; const char* src; double cost; int sortOrder;
+                };
+                const SeedDev seeds[] = {
+                    {"RT-ER605", "router", "Router Cân Bằng Tải Tiêu Chuẩn", "TP-Link Omada ER605", "TP-Link", "Cân bằng tải đa WAN Gigabit, chịu tải 40-60 thiết bị đồng thời", "NPP VN chính hãng", 1150000, 10},
+                    {"RT-HEXGR3", "router", "Router Chịu Tải WiFi Marketing Pro", "MikroTik hEX GR3 (RB750Gr3)", "MikroTik", "Chịu tải 80-120 thiết bị, tích hợp API WiFi Marketing 1:1 CyberNexus", "NPP MikroTik VN", 1850000, 11},
+                    {"RT-L009", "router", "Router Chịu Tải Nhà Hàng / Lounge", "MikroTik L009UiGS-RM", "MikroTik", "8 cổng Gigabit + SFP, chịu tải 150-250 thiết bị đồng thời", "NPP MikroTik VN", 3200000, 12},
+                    {"RT-RB5009", "router", "Router Doanh Nghiệp Flagship / Sân Vườn", "MikroTik RB5009UG+S+IN", "MikroTik", "CPU 4 nhân ARM64, cổng 2.5G + 10G SFP+, chịu tải 500-800 thiết bị", "NPP MikroTik VN", 6500000, 13},
+                    {"AP-EAP225", "wifi_ap", "Bộ Phát WiFi 5 Gắn Trần Chuyên Dụng", "TP-Link Omada EAP225 AC1350", "TP-Link", "Băng tần kép AC1350, cấp nguồn PoE, phủ sóng 40-60 khách/điểm", "NPP TP-Link VN", 1400000, 20},
+                    {"AP-EAP610", "wifi_ap", "Bộ Phát WiFi 6 Gắn Trần Tốc Độ Cao", "TP-Link Omada EAP610 AX1800", "TP-Link", "Chuẩn WiFi 6 AX1800, Roaming mượt, chịu tải 80-120 khách/điểm", "NPP TP-Link VN", 2200000, 21},
+                    {"AP-U6PLUS", "wifi_ap", "Bộ Phát WiFi 6 Cao Cấp (Dòng Lounge)", "Ubiquiti UniFi U6+ (U6 Plus)", "UniFi", "Chuẩn WiFi 6 AX3000 thiết kế sang trọng, chịu tải 150-250 khách/điểm", "NPP UniFi VN", 3100000, 22},
+                    {"AP-U6PRO", "wifi_ap", "Bộ Phát WiFi 6 Enterprise (Mật Độ Cao)", "Ubiquiti UniFi U6-Pro", "UniFi", "Chuẩn WiFi 6 công suất cao 4x4 MIMO, chịu tải 300+ khách/điểm", "NPP UniFi VN", 4500000, 23},
+                    {"SW-SG1008P", "switch_poe", "Switch Cấp Nguồn PoE 8 Cổng Gigabit", "TP-Link TL-SG1008P (4 PoE+)", "TP-Link", "8 cổng Gigabit vỏ kim loại, 4 cổng PoE+ cấp nguồn WiFi & Camera", "NPP TP-Link VN", 1100000, 30},
+                    {"SW-USW8P", "switch_poe", "Switch Quản Trị PoE+ 8 Cổng Cao Cấp", "UniFi USW-Lite-8-PoE / Cisco CBS110-8PP", "UniFi / Cisco", "8 cổng Gigabit Layer 2, 4 cổng PoE+ công suất 52W vận hành 24/7", "NPP Chính hãng VN", 3900000, 31},
+                    {"SW-USW16P", "switch_poe", "Switch Quản Trị PoE+ 16 Cổng Doanh Nghiệp", "UniFi USW-Lite-16-PoE / Cisco CBS220-16P", "UniFi / Cisco", "16 cổng Gigabit, 8 cổng PoE+, hỗ trợ VLAN tách mạng POS & WiFi khách", "NPP Chính hãng VN", 6200000, 32},
+                    {"POS-J6412", "pos_terminal", "Máy POS Cảm Ứng 2 Màn Hình Windows (Tiêu Chuẩn)", "OEM Sunany/Aonpos 15.6+11.6 Intel J6412 8G/128G", "OEM Windows", "Màn hình chính 15.6\" cảm ứng + màn hình phụ 11.6\" hiện QR thanh toán, chạy Windows", "Alibaba/1688 DDP (~$215)", 5400000, 40},
+                    {"POS-N97", "pos_terminal", "Máy POS Cảm Ứng 2 Màn Hình Windows (Tốc Độ Cao)", "OEM Sunany/Aonpos 15.6+11.6 Intel N97 8G/256G", "OEM Windows", "Màn hình Full HD 15.6\" + 11.6\" khách hàng, SSD NVMe 256GB, chạy mượt Windows 11", "Alibaba/1688 DDP (~$240)", 6000000, 41},
+                    {"POS-I5-DUAL15", "pos_terminal", "Máy POS Cảm Ứng 2 Màn Hình Lớn Vỏ Nhôm (Pro)", "OEM Dual 15.6+15.6 Intel Core i5 16G/256G", "OEM Windows", "2 màn hình lớn 15.6\" Full HD vỏ nhôm nguyên khối không quạt, RAM 16GB chạy Windows 11", "Alibaba/1688 DDP (~$310)", 7800000, 42},
+                    {"PRT-N160", "printer", "Máy In Hóa Đơn Nhiệt Khổ K80 (Cắt Tự Động)", "Xprinter XP-N160II (USB/LAN)", "Xprinter", "Khổ giấy 80mm, tốc độ 160mm/s, tự cắt giấy, kết nối ngăn kéo tiền", "NPP Xprinter VN", 1050000, 50},
+                    {"PRT-Q260", "printer", "Máy In Hóa Đơn / Bếp Mạng LAN Tốc Độ Cao", "Xprinter XP-Q260 (USB+LAN+RS232)", "Xprinter", "Khổ K80, tốc độ 260mm/s, đèn báo + còi báo đơn bếp/bar chuyên dụng", "NPP Xprinter VN", 1950000, 51},
+                    {"PRT-365B", "printer", "Máy In Tem Nhãn Ly Đồ Uống (Nhiệt Trực Tiếp)", "Xprinter XP-365B (USB/LAN)", "Xprinter", "In tem dán ly trà sữa/cafe không cần mực, tự căn chỉnh khổ giấy", "NPP Xprinter VN", 1350000, 52},
+                    {"ATT-K321", "attendance", "Máy Chấm Công Khuôn Mặt AI (Tiêu Chuẩn)", "Hikvision DS-K1T321MFWX", "Hikvision", "Nhận diện khuôn mặt <0.2s + vân tay + thẻ, kết nối WiFi/LAN đồng bộ tự động", "NPP Hikvision VN", 2450000, 60},
+                    {"ATT-K342", "attendance", "Máy Chấm Công Khuôn Mặt AI Màn Cảm Ứng IP65", "Hikvision DS-K1T342MFX (4.3 inch)", "Hikvision", "Màn cảm ứng 4.3\", chống nước nhẹ IP65, đồng bộ tự động vào bảng công CyberNexus", "NPP Hikvision VN", 3950000, 61},
+                    {"PC-N100", "pc_server", "Máy Chủ Nội Bộ Quán Mini PC 24/7", "Mini PC Intel N100 16GB/512GB NVMe", "GMKtec / MSI", "Siêu tiết kiệm điện, chạy nền máy chủ POS + Auto-DJ + WiFi Portal 24/7", "NPP Mini PC VN", 4000000, 70},
+                    {"PC-SRV-UPS", "pc_server", "Bộ Máy Chủ Quán Cao Cấp + Bộ Lưu Điện UPS", "MSI Cubi N100/i5 16G/512G + UPS Santak 1000VA", "MSI / Santak", "Máy chủ chuyên dụng kèm UPS chống mất điện đột ngột bảo vệ dữ liệu quán", "NPP Chính hãng VN", 7500000, 71},
+                    {"MON-22FHD", "monitor", "Màn Hình Phụ Hiển Thị Bếp / Quầy Bar 22 inch", "Màn hình 22\" Full HD 100Hz", "ViewSonic / VSP", "Hiển thị danh sách món bếp (KDS) hoặc màn hình yêu cầu nhạc Auto-DJ", "NPP VN", 1950000, 80},
+                    {"MON-24FHD", "monitor", "Màn Hình Phụ Hiển Thị KDS / Auto-DJ 24 inch", "Màn hình 24\" Full HD IPS", "Dell / Samsung", "Tấm nền IPS góc nhìn rộng 24 inch sắc nét cho quầy bar và khu bếp lớn", "NPP VN", 2500000, 81},
+                    {"ACC-JJ330", "accessory", "Ngăn Kéo Đựng Tiền Thu Ngân Tự Động", "Két tiền thép sơn tĩnh điện JJ330/M405", "OEM", "Tự động bật mở khi in hóa đơn, vỏ thép chắc chắn kèm khóa cơ an toàn", "NPP Thiết bị POS", 750000, 90}
+                };
+                for (const auto& s : seeds) {
+                    db.execute(
+                        "INSERT OR IGNORE INTO saas_haas_devices (device_code, category, public_name, model_code, brand, public_specs, source_note, cost_vnd, payback_months, margin_pct, rent_price_vnd, active, sort_order) "
+                        "VALUES (:dc, :cat, :pn, :mc, :br, :sp, :sn, :cost, 6.0, 15.0, 0, 1, :so)",
+                        {{":dc", s.code}, {":cat", s.cat}, {":pn", s.pubName}, {":mc", s.model}, {":br", s.brand},
+                         {":sp", s.specs}, {":sn", s.src}, {":cost", s.cost}, {":so", s.sortOrder}}
+                    );
+                }
+            }
+        } catch (...) {}
+    });
+}
+
+// =========================================================================
+// SEC-AUTH-2FA-TOTP-01: RFC 6238 TOTP (Microsoft Authenticator compatible)
+// =========================================================================
+static std::array<uint8_t, 20> sha1Raw(const std::string& msg) {
+    auto rol = [](uint32_t v, int bits) { return (v << bits) | (v >> (32 - bits)); };
+    uint32_t h0 = 0x67452301u, h1 = 0xEFCDAB89u, h2 = 0x98BADCFEu, h3 = 0x10325476u, h4 = 0xC3D2E1F0u;
+    std::vector<uint8_t> data(msg.begin(), msg.end());
+    uint64_t bitLen = static_cast<uint64_t>(data.size()) * 8ULL;
+    data.push_back(0x80);
+    while (data.size() % 64 != 56) data.push_back(0x00);
+    for (int i = 7; i >= 0; --i) data.push_back(static_cast<uint8_t>((bitLen >> (i * 8)) & 0xFF));
+    for (size_t chunk = 0; chunk < data.size(); chunk += 64) {
+        uint32_t w[80]{};
+        for (int i = 0; i < 16; ++i) {
+            w[i] = (static_cast<uint32_t>(data[chunk + i * 4]) << 24) |
+                   (static_cast<uint32_t>(data[chunk + i * 4 + 1]) << 16) |
+                   (static_cast<uint32_t>(data[chunk + i * 4 + 2]) << 8) |
+                   static_cast<uint32_t>(data[chunk + i * 4 + 3]);
+        }
+        for (int i = 16; i < 80; ++i) w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        uint32_t a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (int i = 0; i < 80; ++i) {
+            uint32_t f = 0, k = 0;
+            if (i < 20)      { f = (b & c) | ((~b) & d); k = 0x5A827999u; }
+            else if (i < 40) { f = b ^ c ^ d;            k = 0x6ED9EBA1u; }
+            else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDCu; }
+            else             { f = b ^ c ^ d;            k = 0xCA62C1D6u; }
+            uint32_t temp = rol(a, 5) + f + e + k + w[i];
+            e = d; d = c; c = rol(b, 30); b = a; a = temp;
+        }
+        h0 += a; h1 += b; h2 += c; h3 += d; h4 += e;
+    }
+    std::array<uint8_t, 20> out{};
+    uint32_t hs[5] = {h0, h1, h2, h3, h4};
+    for (int i = 0; i < 5; ++i) {
+        out[i * 4]     = static_cast<uint8_t>((hs[i] >> 24) & 0xFF);
+        out[i * 4 + 1] = static_cast<uint8_t>((hs[i] >> 16) & 0xFF);
+        out[i * 4 + 2] = static_cast<uint8_t>((hs[i] >> 8) & 0xFF);
+        out[i * 4 + 3] = static_cast<uint8_t>(hs[i] & 0xFF);
+    }
+    return out;
+}
+
+static std::array<uint8_t, 20> hmacSha1(const std::string& keyRaw, const uint8_t* msg, size_t msgLen) {
+    std::string key = keyRaw;
+    if (key.size() > 64) {
+        auto h = sha1Raw(key);
+        key.assign(reinterpret_cast<const char*>(h.data()), h.size());
+    }
+    key.resize(64, '\0');
+    std::string oPad(64, '\0'), iPad(64, '\0');
+    for (size_t i = 0; i < 64; ++i) {
+        oPad[i] = static_cast<char>(static_cast<uint8_t>(key[i]) ^ 0x5c);
+        iPad[i] = static_cast<char>(static_cast<uint8_t>(key[i]) ^ 0x36);
+    }
+    std::string inner = iPad;
+    inner.append(reinterpret_cast<const char*>(msg), msgLen);
+    auto ih = sha1Raw(inner);
+    std::string outer = oPad;
+    outer.append(reinterpret_cast<const char*>(ih.data()), ih.size());
+    return sha1Raw(outer);
+}
+
+static std::string base32Encode(const uint8_t* data, size_t len) {
+    static const char* alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    std::string out;
+    int buf = 0, bits = 0;
+    for (size_t i = 0; i < len; ++i) {
+        buf = (buf << 8) | data[i];
+        bits += 8;
+        while (bits >= 5) {
+            out.push_back(alpha[(buf >> (bits - 5)) & 31]);
+            bits -= 5;
+        }
+    }
+    if (bits > 0) out.push_back(alpha[(buf << (5 - bits)) & 31]);
+    return out;
+}
+
+static std::string base32Decode(const std::string& b32) {
+    std::string out;
+    int buf = 0, bits = 0;
+    for (unsigned char c : b32) {
+        if (c == '=' || c == ' ' || c == '-') continue;
+        int val = -1;
+        if (c >= 'A' && c <= 'Z') val = c - 'A';
+        else if (c >= 'a' && c <= 'z') val = c - 'a';
+        else if (c >= '2' && c <= '7') val = 26 + (c - '2');
+        if (val < 0) continue;
+        buf = (buf << 5) | val;
+        bits += 5;
+        if (bits >= 8) {
+            out.push_back(static_cast<char>((buf >> (bits - 8)) & 0xFF));
+            bits -= 8;
+        }
+    }
+    return out;
+}
+
+static std::string generateTotpSecret() {
+    std::random_device rd;
+    uint8_t raw[20];
+    for (int i = 0; i < 20; ++i) raw[i] = static_cast<uint8_t>(rd() & 0xFF);
+    return base32Encode(raw, 20);
+}
+
+static std::string computeTotpAtStep(const std::string& secretB32, int64_t step) {
+    std::string key = base32Decode(secretB32);
+    if (key.empty()) return "";
+    uint8_t counter[8];
+    uint64_t u = static_cast<uint64_t>(step);
+    for (int i = 7; i >= 0; --i) { counter[i] = static_cast<uint8_t>(u & 0xFF); u >>= 8; }
+    auto mac = hmacSha1(key, counter, 8);
+    int offset = mac[19] & 0x0F;
+    uint32_t bin = ((mac[offset] & 0x7F) << 24) |
+                   ((mac[offset + 1] & 0xFF) << 16) |
+                   ((mac[offset + 2] & 0xFF) << 8) |
+                   (mac[offset + 3] & 0xFF);
+    uint32_t otp = bin % 1000000u;
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "%06u", otp);
+    return std::string(buf);
+}
+
+static bool verifyTotpCode(const std::string& secretB32, const std::string& code, int window = 1) {
+    std::string clean;
+    for (char c : code) if (c >= '0' && c <= '9') clean.push_back(c);
+    if (clean.size() != 6 || secretB32.empty()) return false;
+    int64_t nowStep = static_cast<int64_t>(std::time(nullptr)) / 30;
+    for (int d = -window; d <= window; ++d) {
+        if (computeTotpAtStep(secretB32, nowStep + d) == clean) return true;
+    }
+    return false;
+}
+
+bool MasterDetail::verifyTotpOrRecovery(Database& db, int64_t staffId, const std::string& secretB32,
+                                 const std::string& recJsonStr, const std::string& inputCode) {
+    if (verifyTotpCode(secretB32, inputCode, 1)) return true;
+    std::string clean = inputCode;
+    clean.erase(std::remove_if(clean.begin(), clean.end(), [](unsigned char c){ return std::isspace(c); }), clean.end());
+    if (clean.empty()) return false;
+    json rec = json::array();
+    try { rec = json::parse(recJsonStr); } catch (...) {}
+    if (!rec.is_array()) return false;
+    std::string shaIn = AuthService::sha256(clean);
+    json remaining = json::array();
+    bool matched = false;
+    for (const auto& item : rec) {
+        if (!matched && item.is_string() && item.get<std::string>() == shaIn) {
+            matched = true;
+        } else {
+            remaining.push_back(item);
+        }
+    }
+    if (matched && staffId > 0) {
+        db.execute("UPDATE saas_staff_users SET totp_recovery_codes = :rc WHERE id = :id",
+            {{":rc", remaining.dump()}, {":id", staffId}});
+    }
+    return matched;
+}
+
+bool MasterDetail::handle2faAction(Database& db, int64_t staffId, const std::string& username,
+                            const std::string& action, const json& body, httplib::Response& res) {
+    if (action != "get_2fa_status" && action != "setup_2fa" && action != "confirm_2fa" && action != "disable_2fa") {
+        return false;
+    }
+    auto reply = [&res](const json& j, int code = 200) {
+        res.status = code;
+        res.set_content(j.dump(), "application/json; charset=utf-8");
+    };
+    if (staffId <= 0) {
+        reply({{"success", false}, {"message", "Chỉ tài khoản trong hệ thống nhân sự/đối tác mới hỗ trợ 2FA!"}}, 400);
+        return true;
+    }
+    auto row = db.queryRow("SELECT id, username, COALESCE(totp_secret,'') AS sec, COALESCE(totp_enabled,0) AS en, COALESCE(totp_recovery_codes,'[]') AS rec FROM saas_staff_users WHERE id = :id LIMIT 1", {{":id", staffId}});
+    if (row.is_null()) {
+        reply({{"success", false}, {"message", "Không tìm thấy tài khoản!"}}, 404);
+        return true;
+    }
+    if (action == "get_2fa_status") {
+        bool enabled = (row.contains("en") && row["en"].is_number() && row["en"].get<int>() == 1);
+        reply({{"success", true}, {"enabled", enabled}, {"username", row.value("username", username)}});
+        return true;
+    }
+    if (action == "setup_2fa") {
+        std::string sec = generateTotpSecret();
+        db.execute("UPDATE saas_staff_users SET totp_secret = :s, totp_enabled = 0 WHERE id = :id", {{":s", sec}, {":id", staffId}});
+        std::string label = httplib::detail::encode_url("CyberNexus:" + row.value("username", username));
+        std::string uri = "otpauth://totp/" + label + "?secret=" + sec + "&issuer=CyberNexus&digits=6&period=30";
+        reply({{"success", true}, {"secret", sec}, {"otpauth_uri", uri}});
+        return true;
+    }
+    if (action == "confirm_2fa") {
+        std::string code = body.is_object() && body.contains("totp_code") && body["totp_code"].is_string() ? body["totp_code"].get<std::string>() : "";
+        std::string sec = row.value("sec", "");
+        if (sec.empty() || !verifyTotpCode(sec, code, 1)) {
+            reply({{"success", false}, {"message", "Mã 6 số từ Microsoft Authenticator không khớp!"}}, 400);
+            return true;
+        }
+        static constexpr char kRecChars[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+        std::random_device rd;
+        json plainCodes = json::array();
+        json hashedCodes = json::array();
+        for (int i = 0; i < 6; ++i) {
+            std::string rc = "REC-";
+            for (int j = 0; j < 8; ++j) rc.push_back(kRecChars[rd() % (sizeof(kRecChars) - 1)]);
+            plainCodes.push_back(rc);
+            hashedCodes.push_back(AuthService::sha256(rc));
+        }
+        db.execute("UPDATE saas_staff_users SET totp_enabled = 1, totp_recovery_codes = :rc WHERE id = :id",
+            {{":rc", hashedCodes.dump()}, {":id", staffId}});
+        reply({{"success", true}, {"message", "Đã bật bảo mật 2 lớp 2FA (Microsoft Authenticator) thành công!"}, {"recovery_codes", plainCodes}});
+        return true;
+    }
+    if (action == "disable_2fa") {
+        std::string code = body.is_object() && body.contains("totp_code") && body["totp_code"].is_string() ? body["totp_code"].get<std::string>() : "";
+        if (!verifyTotpOrRecovery(db, staffId, row.value("sec", ""), row.value("rec", "[]"), code)) {
+            reply({{"success", false}, {"message", "Mã xác thực 2FA không đúng!"}}, 400);
+            return true;
+        }
+        db.execute("UPDATE saas_staff_users SET totp_enabled = 0, totp_secret = '', totp_recovery_codes = '[]' WHERE id = :id", {{":id", staffId}});
+        reply({{"success", true}, {"message", "Đã tắt bảo mật 2FA!"}});
+        return true;
+    }
+    return true;
+}
+
+static std::string computeFileSha256Hex(const fs::path& filePath) {
+    std::ifstream ifs(filePath, std::ios::binary);
+    if (!ifs.is_open()) return "";
+    std::string bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    return AuthService::sha256(bytes);
+}
+
+bool MasterDetail::runCurlPipe(const std::string& cmd, std::string& out) {
+    out.clear();
+#ifdef _WIN32
+    FILE* pipe = _popen(cmd.c_str(), "r");
+#else
+    FILE* pipe = popen(cmd.c_str(), "r");
+#endif
+    if (!pipe) return false;
+    char buf[4096];
+    while (fgets(buf, sizeof(buf), pipe) != nullptr) {
+        out += buf;
+    }
+#ifdef _WIN32
+    int rc = _pclose(pipe);
+#else
+    int rc = pclose(pipe);
+#endif
+    return rc == 0;
+}
+
+static bool encryptSingleEntryZipCrypto(const fs::path& zipPath, const std::string& password) {
+    if (password.empty()) return true;
+    std::ifstream ifs(zipPath, std::ios::binary);
+    if (!ifs) return false;
+    std::vector<uint8_t> data((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+    ifs.close();
+    if (data.size() < 64) return false;
+
+    auto rd16 = [&](size_t o) -> uint16_t {
+        return static_cast<uint16_t>(data[o]) | (static_cast<uint16_t>(data[o + 1]) << 8);
+    };
+    auto rd32 = [&](size_t o) -> uint32_t {
+        return static_cast<uint32_t>(data[o]) | (static_cast<uint32_t>(data[o + 1]) << 8) |
+               (static_cast<uint32_t>(data[o + 2]) << 16) | (static_cast<uint32_t>(data[o + 3]) << 24);
+    };
+    auto wr16 = [](std::vector<uint8_t>& v, size_t o, uint16_t val) {
+        v[o] = static_cast<uint8_t>(val & 0xFF);
+        v[o + 1] = static_cast<uint8_t>((val >> 8) & 0xFF);
+    };
+    auto wr32 = [](std::vector<uint8_t>& v, size_t o, uint32_t val) {
+        v[o] = static_cast<uint8_t>(val & 0xFF);
+        v[o + 1] = static_cast<uint8_t>((val >> 8) & 0xFF);
+        v[o + 2] = static_cast<uint8_t>((val >> 16) & 0xFF);
+        v[o + 3] = static_cast<uint8_t>((val >> 24) & 0xFF);
+    };
+
+    // Locate EOCD
+    size_t eocdPos = std::string::npos;
+    size_t minSearch = (data.size() > 65557) ? (data.size() - 65557) : 0;
+    for (size_t i = data.size() - 22; ; --i) {
+        if (data[i] == 0x50 && data[i+1] == 0x4B && data[i+2] == 0x05 && data[i+3] == 0x06) {
+            eocdPos = i;
+            break;
+        }
+        if (i <= minSearch) break;
+    }
+    if (eocdPos == std::string::npos) return false;
+    uint16_t totalEntries = rd16(eocdPos + 10);
+    uint32_t cdSize = rd32(eocdPos + 12);
+    uint32_t cdOffset = rd32(eocdPos + 16);
+    if (totalEntries != 1 || cdOffset + cdSize > eocdPos) return false;
+    if (data[cdOffset] != 0x50 || data[cdOffset+1] != 0x4B || data[cdOffset+2] != 0x01 || data[cdOffset+3] != 0x02) return false;
+
+    uint16_t cdFlags = rd16(cdOffset + 8);
+    uint32_t crc32Val = rd32(cdOffset + 16);
+    uint32_t compSize = rd32(cdOffset + 20);
+    uint32_t uncompSize = rd32(cdOffset + 24);
+    uint32_t lfhOff = rd32(cdOffset + 42);
+    if (lfhOff + 30 > cdOffset) return false;
+    if (data[lfhOff] != 0x50 || data[lfhOff+1] != 0x4B || data[lfhOff+2] != 0x03 || data[lfhOff+3] != 0x04) return false;
+
+    uint16_t lfhFlags = rd16(lfhOff + 6);
+    uint16_t lfhNameLen = rd16(lfhOff + 26);
+    uint16_t lfhExtraLen = rd16(lfhOff + 28);
+    size_t payOff = lfhOff + 30 + lfhNameLen + lfhExtraLen;
+    if (payOff + compSize > cdOffset) return false;
+
+    // Build CRC32 table for ZipCrypto
+    uint32_t crcTab[256];
+    for (uint32_t i = 0; i < 256; ++i) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; ++k) c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+        crcTab[i] = c;
+    }
+    auto crcUpdate = [&](uint32_t c, uint8_t b) -> uint32_t {
+        return crcTab[(c ^ b) & 0xFFu] ^ (c >> 8);
+    };
+    uint32_t k0 = 0x12345678u, k1 = 0x23456789u, k2 = 0x34567890u;
+    auto updateKeys = [&](uint8_t b) {
+        k0 = crcUpdate(k0, b);
+        k1 = (k1 + (k0 & 0xFFu)) * 134775813u + 1u;
+        k2 = crcUpdate(k2, static_cast<uint8_t>(k1 >> 24));
+    };
+    auto decryptByte = [&]() -> uint8_t {
+        uint16_t t = static_cast<uint16_t>((k2 & 0xFFFFu) | 2u);
+        return static_cast<uint8_t>((t * (t ^ 1u)) >> 8);
+    };
+    auto zencode = [&](uint8_t p) -> uint8_t {
+        uint8_t t = decryptByte();
+        updateKeys(p);
+        return p ^ t;
+    };
+    for (unsigned char ch : password) updateKeys(ch);
+
+    // Build 12-byte encryption header
+    uint8_t encHdr[12];
+    uint32_t seed = static_cast<uint32_t>(std::time(nullptr)) ^ crc32Val ^ 0xA55A1337u;
+    for (int i = 0; i < 11; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        encHdr[i] = zencode(static_cast<uint8_t>((seed >> 16) & 0xFFu));
+    }
+    encHdr[11] = zencode(static_cast<uint8_t>((crc32Val >> 24) & 0xFFu));
+
+    std::vector<uint8_t> out;
+    out.reserve(payOff + 12 + compSize + (data.size() - cdOffset));
+    // 1. LFH
+    out.insert(out.end(), data.begin(), data.begin() + payOff);
+    wr16(out, lfhOff + 6, static_cast<uint16_t>((lfhFlags & ~0x0008u) | 0x0001u));
+    wr32(out, lfhOff + 14, crc32Val);
+    wr32(out, lfhOff + 18, compSize + 12u);
+    wr32(out, lfhOff + 22, uncompSize);
+    // 2. Encrypted header + encrypted payload
+    out.insert(out.end(), encHdr, encHdr + 12);
+    size_t encPayStart = out.size();
+    out.insert(out.end(), data.begin() + payOff, data.begin() + payOff + compSize);
+    for (size_t i = 0; i < compSize; ++i) {
+        out[encPayStart + i] = zencode(out[encPayStart + i]);
+    }
+    // 3. CDH + EOCD
+    uint32_t newCdOff = static_cast<uint32_t>(out.size());
+    out.insert(out.end(), data.begin() + cdOffset, data.end());
+    wr16(out, newCdOff + 8, static_cast<uint16_t>((cdFlags & ~0x0008u) | 0x0001u));
+    wr32(out, newCdOff + 20, compSize + 12u);
+    size_t newEocd = newCdOff + (eocdPos - cdOffset);
+    wr32(out, newEocd + 16, newCdOff);
+
+    std::ofstream ofs(zipPath, std::ios::binary | std::ios::trunc);
+    if (!ofs) return false;
+    ofs.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+    return ofs.good();
+}
+
+static std::string getGoogleDriveAccessToken(Database& db) {
+    auto getSet = [&db](const std::string& k) -> std::string {
+        auto r = db.queryRow("SELECT setting_value FROM saas_settings WHERE setting_key = :k LIMIT 1", {{":k", k}});
+        return r.is_null() ? "" : r.value("setting_value", "");
+    };
+    std::string clientId = getSet("gdrive_client_id");
+    std::string clientSecret = getSet("gdrive_client_secret");
+    std::string refreshTok = getSet("gdrive_refresh_token");
+    if (clientId.empty() || clientSecret.empty() || refreshTok.empty()) return "";
+    std::error_code ec;
+    fs::path tmpForm = fs::temp_directory_path() / ("cn_gdtok_" + std::to_string(std::time(nullptr)) + ".txt");
+    {
+        std::ofstream tf(tmpForm, std::ios::binary | std::ios::trunc);
+        tf << "client_id=" << httplib::detail::encode_url(clientId)
+           << "&client_secret=" << httplib::detail::encode_url(clientSecret)
+           << "&refresh_token=" << httplib::detail::encode_url(refreshTok)
+           << "&grant_type=refresh_token";
+    }
+    std::string tokResp;
+    std::string tokCmd = "curl -sS --max-time 15 -X POST -H \"Content-Type: application/x-www-form-urlencoded\" --data-binary \"@" +
+                         tmpForm.string() + "\" \"https://oauth2.googleapis.com/token\"";
+    bool ok = runCurlPipe(tokCmd, tokResp);
+    fs::remove(tmpForm, ec);
+    if (!ok) return "";
+    json tokJson = json::parse(tokResp, nullptr, false);
+    return (tokJson.is_object() && tokJson.contains("access_token")) ? tokJson.value("access_token", "") : "";
+}
+
+static bool uploadReleaseToGoogleDrive(Database& db, const fs::path& zipPath, const std::string& zipFileName,
+                                       const std::string& tenantCode, std::string& outUrl, std::string& outFileId, std::string& outErr) {
+    outUrl.clear(); outFileId.clear(); outErr.clear();
+    auto getSet = [&db](const std::string& k) -> std::string {
+        auto r = db.queryRow("SELECT setting_value FROM saas_settings WHERE setting_key = :k LIMIT 1", {{":k", k}});
+        return r.is_null() ? "" : r.value("setting_value", "");
+    };
+    std::string clientId = getSet("gdrive_client_id");
+    std::string clientSecret = getSet("gdrive_client_secret");
+    std::string refreshTok = getSet("gdrive_refresh_token");
+    std::string folderId = getSet("gdrive_folder_id");
+    if (clientId.empty() || clientSecret.empty() || refreshTok.empty()) {
+        outErr = "Chưa cấu hình Google Drive API (gdrive_client_id / gdrive_client_secret / gdrive_refresh_token)";
+        return false;
+    }
+
+    std::error_code ec;
+    fs::path tmpDir = fs::temp_directory_path() / ("cn_gdrive_" + tenantCode);
+    fs::create_directories(tmpDir, ec);
+    fs::path tokenFormFile = tmpDir / "token_req.txt";
+    fs::path metaJsonFile = tmpDir / "meta.json";
+
+    auto urlEnc = [](const std::string& v) { return httplib::detail::encode_url(v); };
+    {
+        std::ofstream tf(tokenFormFile, std::ios::binary | std::ios::trunc);
+        tf << "client_id=" << urlEnc(clientId)
+           << "&client_secret=" << urlEnc(clientSecret)
+           << "&refresh_token=" << urlEnc(refreshTok)
+           << "&grant_type=refresh_token";
+    }
+    std::string tokResp;
+    std::string tokCmd = "curl -sS -X POST -H \"Content-Type: application/x-www-form-urlencoded\" --data-binary \"@" +
+                         tokenFormFile.string() + "\" \"https://oauth2.googleapis.com/token\"";
+    if (!runCurlPipe(tokCmd, tokResp)) {
+        fs::remove_all(tmpDir, ec);
+        outErr = "Không thể kết nối oauth2.googleapis.com";
+        return false;
+    }
+    json tokJson = json::parse(tokResp, nullptr, false);
+    std::string accessTok = (tokJson.is_object() && tokJson.contains("access_token")) ? tokJson.value("access_token", "") : "";
+    if (accessTok.empty()) {
+        fs::remove_all(tmpDir, ec);
+        outErr = "Google Drive OAuth2 lỗi: " + tokResp.substr(0, 180);
+        return false;
+    }
+
+    json meta = {{"name", zipFileName}};
+    if (!folderId.empty()) meta["parents"] = json::array({folderId});
+    {
+        std::ofstream mf(metaJsonFile, std::ios::binary | std::ios::trunc);
+        mf << meta.dump();
+    }
+    std::string upResp;
+    std::string upCmd = "curl -sS -X POST -H \"Authorization: Bearer " + accessTok + "\" "
+                        "-F \"metadata=@" + metaJsonFile.string() + ";type=application/json;charset=UTF-8\" "
+                        "-F \"file=@" + zipPath.string() + ";type=application/zip\" "
+                        "\"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webContentLink,webViewLink\"";
+    if (!runCurlPipe(upCmd, upResp)) {
+        fs::remove_all(tmpDir, ec);
+        outErr = "Upload Google Drive thất bại";
+        return false;
+    }
+    json upJson = json::parse(upResp, nullptr, false);
+    outFileId = (upJson.is_object() && upJson.contains("id")) ? upJson.value("id", "") : "";
+    if (outFileId.empty()) {
+        fs::remove_all(tmpDir, ec);
+        outErr = "Google Drive không trả về file id: " + upResp.substr(0, 180);
+        return false;
+    }
+
+    std::string permResp;
+    std::string permCmd = "curl -sS -X POST -H \"Authorization: Bearer " + accessTok + "\" "
+                          "-H \"Content-Type: application/json\" "
+                          "-d \"{\\\"role\\\":\\\"reader\\\",\\\"type\\\":\\\"anyone\\\"}\" "
+                          "\"https://www.googleapis.com/drive/v3/files/" + outFileId + "/permissions\"";
+    runCurlPipe(permCmd, permResp);
+
+    outUrl = upJson.value("webContentLink", "");
+    if (outUrl.empty()) outUrl = "https://drive.google.com/uc?export=download&id=" + outFileId;
+    fs::remove_all(tmpDir, ec);
+    return true;
 }
 
 static std::string replaceAllStr(std::string s, const std::string& from, const std::string& to) {
@@ -107,10 +1337,10 @@ static std::string formatModuleNames(const std::string& enabledModsJson) {
     return out.empty() ? "POS Bán Hàng & In Nhiệt" : out;
 }
 
-static void generateTenantLegalForms(Database& db, const fs::path& baseDir, int64_t tenantId, const fs::path* extraCopyDir = nullptr) {
+void MasterDetail::generateTenantLegalForms(Database& db, const fs::path& baseDir, int64_t tenantId, const fs::path* extraCopyDir) {
     auto tRow = db.queryRow(
-        "SELECT t.*, COALESCE(p.price_year, 0) AS plan_price_year "
-        "FROM saas_tenants t LEFT JOIN saas_plans p ON p.id = t.plan_id "
+        "SELECT t.*, COALESCE(p.price_year, 0) AS plan_price_year, COALESCE(p.price_month, 0) AS plan_price_month "
+        "FROM saas_tenants t LEFT JOIN saas_plans p ON (p.id = t.plan_id OR (COALESCE(t.plan_id,0) = 0 AND (p.name = t.plan_name OR p.plan_code = t.plan_name))) "
         "WHERE t.id = :id LIMIT 1",
         {{":id", tenantId}}
     );
@@ -231,7 +1461,7 @@ static void generateTenantLegalForms(Database& db, const fs::path& baseDir, int6
     }
 }
 
-static std::string generateRandomLicenseKey(const std::string& prefix, const char* charset, size_t charsetLen) {
+std::string MasterDetail::generateRandomLicenseKey(const std::string& prefix, const char* charset, size_t charsetLen) {
     thread_local std::mt19937 rng(std::random_device{}());
     std::uniform_int_distribution<size_t> dist(0, charsetLen - 1);
     auto chunk = [&](int len) {
@@ -516,8 +1746,7 @@ static bool checkTenantModuleAllowed(const json& tenant, const std::string& modC
 static void syncLocalSlaveLicenseCache(const std::string& enabledModsStr, const std::string& blockedModsStr, double cardFeePct) {
     fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir(); // master dir
     std::vector<fs::path> slaveDbs = {
-        baseDir.parent_path() / "slave" / "database" / "store_local.db",
-        baseDir / "packages" / "GP001" / "release" / "CyberNexus_POS_Release_GP001" / "database" / "store_local.db"
+        baseDir.parent_path() / "slave" / "database" / "store_local.db"
     };
     for (const auto& dbPath : slaveDbs) {
         if (!fs::exists(dbPath)) continue;
@@ -598,7 +1827,7 @@ int64_t MasterHandlers::getInt(const json& j, const std::string& key, int64_t de
     return def;
 }
 
-static void recordAuditLog(Database& db, int64_t staffId, const std::string& username, const std::string& role,
+void MasterDetail::recordAuditLog(Database& db, int64_t staffId, const std::string& username, const std::string& role,
                            const std::string& action, const std::string& targetTenant,
                            const std::string& description, const std::string& metaJson,
                            const std::string& ipAddress) {
@@ -622,6 +1851,7 @@ static void recordAuditLog(Database& db, int64_t staffId, const std::string& use
 void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Response& res) {
     try {
         auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
         json body = parseBody(req);
         std::string action = getAction(req, body);
 
@@ -660,6 +1890,25 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 sendJson(res, {{"success", false}, {"message", "Phiên đăng nhập SuperAdmin đã hết hạn hoặc không hợp lệ!"}}, 401);
                 return;
             }
+            if (req.method == "GET" && su.value("role", "") == "reseller") {
+                bool allowedGet = (
+                    action == "session_check" ||
+                    action == "get_resellers" ||
+                    action == "get_reseller_wallet_logs" ||
+                    action == "get_tenants" || action == "tenants" ||
+                    action == "get_plans" || action == "plans" ||
+                    action == "get_tenant_packages" || action == "get_tenant_documents" ||
+                    action == "check_store_online"
+                );
+                if (!allowedGet) {
+                    sendJson(res, {{"success", false}, {"message", "Tài khoản Đại lý không có quyền truy cập thông tin quản trị nội bộ!"}}, 403);
+                    return;
+                }
+            }
+            if (su.value("role", "") != "reseller" &&
+                handle2faAction(db, su.value("id", int64_t(0)), su.value("username", ""), action, body, res)) {
+                return;
+            }
         }
 
         // [CLU-ARCH-01] Anti-Split-Brain Guard: block writes on DR Vault Standby unless Emergency Takeover is enabled
@@ -677,21 +1926,105 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
 
         // Reseller data queries (accessible via both GET & POST)
         if (action == "get_resellers") {
-            auto rows = db.query(R"(
+            json su = getSaSessionUser(req);
+            std::string sRole = su.is_object() ? su.value("role", "") : "";
+            int64_t sessRid = su.is_object() ? su.value("reseller_id", int64_t(0)) : 0;
+
+            // Pull live reseller presence (IP, last_seen_at, geo_city, geo_isp, wallet_balance) from VPS on Master Local
+            try {
+                auto& cfgR = SaleApp::Config::AppConfig::instance();
+                std::string roleR = cfgR.getNodeRole();
+                std::string vpsUrlR = cfgR.getVpsMasterUrl();
+                if (!cfgR.isSandboxLab() && roleR != "prod_primary" && roleR != "prod_edge" && !vpsUrlR.empty()) {
+                    static std::mutex s_rpMtx;
+                    static std::chrono::steady_clock::time_point s_rpLast{};
+                    bool doPull = false;
+                    {
+                        std::lock_guard<std::mutex> lk(s_rpMtx);
+                        auto nowTp = std::chrono::steady_clock::now();
+                        if (s_rpLast.time_since_epoch().count() == 0 ||
+                            std::chrono::duration_cast<std::chrono::seconds>(nowTp - s_rpLast).count() >= 5) {
+                            s_rpLast = nowTp;
+                            doPull = true;
+                        }
+                    }
+                    if (doPull) {
+                        httplib::Client rcli(vpsUrlR);
+                        rcli.set_connection_timeout(2, 0);
+                        rcli.set_read_timeout(3, 0);
+                        auto hdrs = MasterCluster::buildSignedHeaders("GET", "/api/cluster/all_tenants_mirror", "");
+                        auto rres = rcli.Get("/api/cluster/all_tenants_mirror", hdrs);
+                        if (rres && rres->status == 200) {
+                            json mj = json::parse(rres->body, nullptr, false);
+                            if (mj.is_object() && mj.contains("resellers") && mj["resellers"].is_array()) {
+                                for (const auto& rr : mj["resellers"]) {
+                                    std::string rcode = rr.value("reseller_code", "");
+                                    if (rcode.empty()) continue;
+                                    std::string vIp = rr.value("last_login_ip", "");
+                                    std::string vSeen = rr.value("last_seen_at", "");
+                                    std::string vCity = rr.value("geo_city", "");
+                                    std::string vIsp = rr.value("geo_isp", "");
+                                    double vBal = rr.contains("wallet_balance") && rr["wallet_balance"].is_number()
+                                        ? rr["wallet_balance"].get<double>() : -1.0;
+                                    if (!vSeen.empty()) {
+                                        db.execute(
+                                            "UPDATE saas_resellers SET "
+                                            "last_login_ip = CASE WHEN :seen >= COALESCE(last_seen_at,'') AND :ip != '' THEN :ip ELSE last_login_ip END, "
+                                            "last_seen_at = CASE WHEN :seen >= COALESCE(last_seen_at,'') THEN :seen ELSE last_seen_at END, "
+                                            "geo_city = CASE WHEN :city != '' THEN :city ELSE geo_city END, "
+                                            "geo_isp = CASE WHEN :isp != '' THEN :isp ELSE geo_isp END "
+                                            "WHERE LOWER(reseller_code) = LOWER(:rc)",
+                                            {{":ip", vIp}, {":seen", vSeen}, {":city", vCity}, {":isp", vIsp}, {":rc", rcode}}
+                                        );
+                                    }
+                                    if (vBal >= 0.0) {
+                                        db.execute(
+                                            "UPDATE saas_resellers SET wallet_balance = :b WHERE LOWER(reseller_code) = LOWER(:rc)",
+                                            {{":b", vBal}, {":rc", rcode}}
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (...) {}
+
+            std::string sql = R"(
                 SELECT r.*,
-                       (SELECT COUNT(*) FROM saas_tenants t WHERE t.reseller_id = r.id) as total_tenants,
-                       (SELECT COALESCE(SUM(t.price_charged), 0) FROM saas_tenants t WHERE t.reseller_id = r.id) as total_revenue
+                       COALESCE(NULLIF(r.login_username,''), (SELECT username FROM saas_staff_users u WHERE u.reseller_id = r.id AND u.role = 'reseller' ORDER BY u.id ASC LIMIT 1), '') as login_username,
+                       (SELECT COUNT(*) FROM saas_tenants t WHERE t.reseller_id = r.id AND t.subscription_status != 'deleted') as total_tenants,
+                       MAX(
+                           COALESCE((SELECT SUM(l.amount) FROM saas_reseller_wallet_logs l WHERE l.reseller_id = r.id AND l.trans_type IN ('license_deduct','module_unlock','renew_license')), 0),
+                           COALESCE((SELECT SUM(t.price_charged) FROM saas_tenants t WHERE t.reseller_id = r.id), 0)
+                       ) as total_revenue,
+                       CASE WHEN COALESCE(r.last_seen_at,'') != '' AND r.last_seen_at >= datetime('now', '-120 seconds') THEN 1 ELSE 0 END as is_online
                 FROM saas_resellers r
-                ORDER BY r.id DESC
-            )");
+                WHERE 1=1
+            )";
+            std::vector<std::pair<std::string, json>> params;
+            if (sRole == "reseller") {
+                sql += " AND r.id = :rid";
+                params.push_back({":rid", sessRid});
+            }
+            sql += " ORDER BY r.id DESC";
+            auto rows = params.empty() ? db.query(sql) : db.query(sql, params);
             sendJson(res, {{"success", true}, {"data", rows}, {"resellers", rows}});
             return;
         }
 
         if (action == "get_reseller_wallet_logs") {
+            json su = getSaSessionUser(req);
+            std::string sRole = su.is_object() ? su.value("role", "") : "";
+            int64_t sessRid = su.is_object() ? su.value("reseller_id", int64_t(0)) : 0;
             int64_t rId = getValInt("reseller_id", 0);
+            if (sRole == "reseller") rId = sessRid;
             std::string sql = "SELECT * FROM saas_reseller_wallet_logs WHERE 1=1";
             std::vector<std::pair<std::string, json>> params;
+            if (sRole == "reseller" && rId <= 0) {
+                sendJson(res, {{"success", true}, {"data", json::array()}, {"logs", json::array()}});
+                return;
+            }
             if (rId > 0) {
                 sql += " AND reseller_id = :rid";
                 params.push_back({":rid", rId});
@@ -735,17 +2068,28 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 std::string status = req.get_param_value("status");
 
                 std::string sql = R"(
-                    SELECT id, tenant_code, store_name, owner_name, representative_role, legal_entity_name, tax_id_or_cccd, phone, email, address, billing_address, note,
+                    SELECT id, tenant_code, COALESCE(reseller_id, 0) as reseller_id, COALESCE((SELECT r.reseller_code FROM saas_resellers r WHERE r.id = saas_tenants.reseller_id LIMIT 1), '') as reseller_code, COALESCE((SELECT COALESCE(NULLIF(r.company_name,''), r.contact_name) FROM saas_resellers r WHERE r.id = saas_tenants.reseller_id LIMIT 1), '') as reseller_name, store_name, owner_name, representative_role, legal_entity_name, tax_id_or_cccd, phone, email, address, billing_address, note,
                            plan_id, plan_name, billing_cycle, subscription_status, start_date, expire_date,
                            workflow_stage, payment_confirmed, payment_confirmed_by, payment_confirmed_at,
                            trial_started_at, handover_at, warranty_until, workflow_override, deleted_at, deleted_reason,
                            enabled_modules, license_key, machine_id, machine_name, logo_path, created_at, updated_at,
                            last_check_at, last_check_ip, lan_ip, wan_ip, geo_lat, geo_lng, geo_label, geo_source,
+                           mysql_backup_enabled, mysql_schema, mysql_user, last_mysql_sync_at, last_mysql_sync_status, last_mysql_sync_summary,
+                           COALESCE(approval_status,'approved') as approval_status, COALESCE(env_tag,'production') as env_tag, COALESCE(policy_rev,1) as policy_rev,
+                           COALESCE(package_download_url,'') as package_download_url, COALESCE(package_sha256,'') as package_sha256,
+                           COALESCE(legal_package_url,'') as legal_package_url, COALESCE(legal_package_sha256,'') as legal_package_sha256,
                            CAST((julianday(expire_date) - julianday('now')) AS INTEGER) as days_left
                     FROM saas_tenants
                     WHERE 1=1
                 )";
                 std::vector<std::pair<std::string, json>> params;
+                json suTenants = getSaSessionUser(req);
+                std::string tRole = suTenants.is_object() ? suTenants.value("role", "") : "";
+                int64_t tResellerId = suTenants.is_object() ? suTenants.value("reseller_id", int64_t(0)) : 0;
+                if (tRole == "reseller") {
+                    sql += " AND reseller_id = :sess_rid";
+                    params.push_back({":sess_rid", tResellerId});
+                }
                 if (status == "deleted") {
                     sql += " AND subscription_status = 'deleted'";
                 } else {
@@ -771,7 +2115,25 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     } catch (...) {}
                     t["active_module_count"] = count;
                     t["total_catalog_count"] = LicenseService::instance().getCatalog().size();
-                    t["package_state"] = "ready";
+                    std::string tcVal = t.value("tenant_code", "");
+                    bool hasReleasePkg = false;
+                    if (!tcVal.empty()) {
+                        fs::path relDir = SaleApp::Config::AppConfig::instance().getBaseDir() / "packages" / tcVal / "release";
+                        std::error_code ecPkg;
+                        if (fs::exists(relDir, ecPkg) && fs::is_directory(relDir, ecPkg)) {
+                            for (const auto& entry : fs::directory_iterator(relDir, ecPkg)) {
+                                if (!entry.is_regular_file(ecPkg)) continue;
+                                std::string ext = entry.path().extension().string();
+                                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
+                                if (ext == ".zip" || ext == ".exe") { hasReleasePkg = true; break; }
+                            }
+                        }
+                    }
+                    bool hasDriveLink = !t.value("package_download_url", "").empty();
+                    t["has_release_package"] = (hasDriveLink || hasReleasePkg);
+                    t["has_legal_package"] = !t.value("legal_package_url", "").empty() ||
+                        (!tcVal.empty() && fs::exists(SaleApp::Config::AppConfig::instance().getBaseDir() / "packages" / tcVal / "legal" / ("Ho_So_Phap_Ly_" + tcVal + ".zip")));
+                    t["package_state"] = (hasDriveLink || hasReleasePkg) ? "ready" : "pending_package";
                     t["provision_state"] = "ready";
 
                     int daysLeft = t.value("days_left", 0);
@@ -798,11 +2160,16 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
 
                     int64_t tid = 0;
                     if (t.contains("id") && t["id"].is_number()) tid = t["id"].get<int64_t>();
-                    t["is_tunnel_online"] = StoreTunnelManager::instance().isStoreOnline(tid);
+                    bool localOnline = StoreTunnelManager::instance().isStoreOnline(tid);
+                    bool vpsOnline = isVpsOnlineCached(t.value("tenant_code", ""));
+                    t["is_tunnel_online"] = (localOnline || vpsOnline);
+                    t["is_online_vps"] = vpsOnline;
                     t["last_ping_latency_ms"] = StoreTunnelManager::instance().getLastLatencyMs(tid);
                     t["last_runtime"] = StoreTunnelManager::instance().getLastRuntime(tid);
                 }
-                auto delRow = db.queryRow("SELECT COUNT(*) as cnt FROM saas_tenants WHERE subscription_status = 'deleted'");
+                auto delRow = (tRole == "reseller")
+                    ? db.queryRow("SELECT COUNT(*) as cnt FROM saas_tenants WHERE subscription_status = 'deleted' AND reseller_id = :rid", {{":rid", tResellerId}})
+                    : db.queryRow("SELECT COUNT(*) as cnt FROM saas_tenants WHERE subscription_status = 'deleted'");
                 int64_t deletedCount = delRow.is_null() ? 0 : delRow.value("cnt", int64_t(0));
                 sendJson(res, {{"success", true}, {"data", tenants}, {"deleted_count", deletedCount}});
                 return;
@@ -960,7 +2327,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 double revYear = revYearRow.is_null() ? 0.0 : revYearRow.value("total", 0.0);
 
                 json urgent = db.query(R"(
-                    SELECT id, tenant_code, store_name, owner_name, phone, plan_name, expire_date,
+                    SELECT id, tenant_code, COALESCE(reseller_id, 0) as reseller_id, COALESCE((SELECT r.reseller_code FROM saas_resellers r WHERE r.id = saas_tenants.reseller_id LIMIT 1), '') as reseller_code, COALESCE((SELECT COALESCE(NULLIF(r.company_name,''), r.contact_name) FROM saas_resellers r WHERE r.id = saas_tenants.reseller_id LIMIT 1), '') as reseller_name, store_name, owner_name, phone, plan_name, expire_date,
                            CAST((julianday(expire_date) - julianday('now')) AS INTEGER) as days_left
                     FROM saas_tenants
                     WHERE subscription_status != 'deleted' AND expire_date <= date('now', '+7 days')
@@ -1036,7 +2403,14 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 json settings = json::object();
                 for (const auto& r : rows) {
                     std::string k = r.value("setting_key", "");
-                    if (!k.empty()) settings[k] = r.value("setting_value", "");
+                    std::string v = r.value("setting_value", "");
+                    if (k == "gdrive_client_secret") {
+                        settings["gdrive_client_secret_set"] = !v.empty();
+                    } else if (k == "gdrive_refresh_token") {
+                        settings["gdrive_refresh_token_set"] = !v.empty();
+                    } else if (!k.empty()) {
+                        settings[k] = v;
+                    }
                 }
                 sendJson(res, {{"success", true}, {"data", settings}});
                 return;
@@ -1062,17 +2436,37 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     sendJson(res, {{"success", false}, {"message", "Không tìm thấy thông tin cửa hàng!"}}, 404);
                     return;
                 }
+                json suRel = getSaSessionUser(req);
+                if (suRel.is_object() && suRel.value("role", "") == "reseller") {
+                    if (getInt(tenant, "reseller_id", 0) != suRel.value("reseller_id", int64_t(0))) {
+                        sendJson(res, {{"success", false}, {"message", "Đại lý chỉ được tải/đóng gói bộ cài cho quán do mình quản lý!"}}, 403);
+                        return;
+                    }
+                }
 
                 int64_t realTid = getInt(tenant, "id", 0);
                 std::string realTcode = getString(tenant, "tenant_code", "");
 
-                fs::path basePackages = SaleApp::Config::AppConfig::instance().getBaseDir() / "packages" / realTcode;
+                fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
+                fs::path basePackages = baseDir / "packages" / realTcode;
                 try {
                     fs::create_directories(basePackages / "contracts");
                     fs::create_directories(basePackages / "invoices");
                     fs::create_directories(basePackages / "handover");
                     fs::create_directories(basePackages / "release");
                 } catch (...) {}
+
+                // Tự động sinh đủ 5 bộ hồ sơ mẫu theo đúng thông tin/pháp nhân/gói nếu quán chưa có
+                {
+                    auto tplCnt = db.queryScalar(
+                        "SELECT COUNT(*) FROM saas_tenant_documents WHERE (tenant_id = :tid OR tenant_code = :tc) AND file_ext = 'html'",
+                        {{":tid", realTid}, {":tc", realTcode}}
+                    );
+                    int64_t existingTplCount = tplCnt.is_number() ? tplCnt.get<int64_t>() : 0;
+                    if (existingTplCount < 5 || !fs::exists(basePackages / "Ho_So_Mau")) {
+                        generateTenantLegalForms(db, baseDir, realTid);
+                    }
+                }
 
                 json docs = db.query(
                     "SELECT * FROM saas_tenant_documents WHERE tenant_id = :tid OR tenant_code = :tc ORDER BY id DESC",
@@ -1145,8 +2539,20 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
 
             if (action == "catalog") {
                 const auto& catalog = LicenseService::instance().getCatalog();
+                json addonPrices = json::object();
+                try {
+                    auto apRow = db.queryRow("SELECT setting_value FROM saas_settings WHERE setting_key = 'addon_prices_json' LIMIT 1");
+                    if (!apRow.is_null() && !apRow.value("setting_value", "").empty()) {
+                        json parsed = json::parse(apRow.value("setting_value", "{}"), nullptr, false);
+                        if (parsed.is_object()) addonPrices = parsed;
+                    }
+                } catch (...) {}
                 json arr = json::array();
                 for (const auto& mod : catalog) {
+                    double dynPrice = mod.price_month;
+                    if (addonPrices.contains(mod.code) && addonPrices[mod.code].is_number()) {
+                        dynPrice = addonPrices[mod.code].get<double>();
+                    }
                     arr.push_back({
                         {"code", mod.code},
                         {"name", mod.name},
@@ -1157,7 +2563,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         {"category", mod.category},
                         {"required", mod.required},
                         {"addon", mod.addon},
-                        {"price_month", mod.price_month},
+                        {"price_month", dynPrice},
                         {"requires", mod.requires}
                     });
                 }
@@ -1207,7 +2613,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         {"machine_bound_at", getString(row, "machine_bound_at")},
                         {"last_check_at", getString(row, "last_check_at")},
                         {"last_check_ip", getString(row, "last_check_ip")},
-                        {"last_app_version", getString(row, "last_app_version", "2.1.8")}
+                        {"last_app_version", getString(row, "last_app_version", "")}
                     }}
                 });
                 return;
@@ -1266,10 +2672,17 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
             if (action == "logout") {
                 std::string tok = extractSaToken(req);
                 if (!tok.empty()) {
-                    std::lock_guard<std::mutex> lk(g_saSessionMtx);
-                    g_saSessions.erase(tok);
+                    {
+                        std::lock_guard<std::mutex> lk(g_saSessionMtx);
+                        g_saSessions.erase(tok);
+                    }
+                    try {
+                        auto& db = Database::instance();
+                        ensureSaSessionTable(db);
+                        db.execute("DELETE FROM sa_sessions WHERE token = :t", {{":t", tok}});
+                    } catch (...) {}
                 }
-                res.set_header("Set-Cookie", "sa_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+                res.set_header("Set-Cookie", buildSaCookieHeader(req, "", 0));
                 sendJson(res, {{"success", true}, {"message", "Đã đăng xuất Super Admin!"}});
                 return;
             }
@@ -1320,10 +2733,27 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         sendJson(res, {{"success", false}, {"message", "Ban Kiểm Toán chỉ có quyền xem (Read-only), không được phép thay đổi dữ liệu!"}}, 403);
                         return;
                     }
+                    if (sRole == "reseller") {
+                        bool allowedForReseller = (
+                            action == "reseller_issue_license" ||
+                            action == "get_resellers" ||
+                            action == "get_reseller_wallet_logs" ||
+                            action == "generate_tenant_release" ||
+                            action == "reset_hardware_lock" ||
+                            action == "reset_store_owner_pin" ||
+                            action == "logout"
+                        );
+                        if (!allowedForReseller) {
+                            sendJson(res, {{"success", false}, {"message", "Tài khoản Đại lý chỉ được phép quản lý quán của mình và cấp bản quyền từ ví ký quỹ!"}}, 403);
+                            return;
+                        }
+                    }
                     if (sRole != "super_admin") {
                         if (action == "save_staff_user" || action == "delete_staff_user" ||
                             action == "grant_workflow_override" || action == "save_settings" ||
-                            action == "save_ai_vault" || action == "save_legal_template") {
+                            action == "save_ai_vault" || action == "save_legal_template" ||
+                            action == "save_reseller" || action == "deposit_reseller_wallet" ||
+                            action == "reset_reseller_2fa") {
                             sendJson(res, {{"success", false}, {"message", "Chỉ Ban Giám Đốc (SuperAdmin) mới có quyền thực hiện thao tác này!"}}, 403);
                             return;
                         }
@@ -1335,7 +2765,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                             sendJson(res, {{"success", false}, {"message", "Chỉ Phòng Kinh Doanh (Sales) hoặc SuperAdmin mới có quyền cấp Trial 07 ngày!"}}, 403);
                             return;
                         }
-                        if ((action == "generate_tenant_release" || action == "reset_hardware_lock") && sRole != "technical") {
+                        if ((action == "generate_tenant_release" || action == "reset_hardware_lock") && sRole != "technical" && sRole != "reseller") {
                             sendJson(res, {{"success", false}, {"message", "Chỉ Phòng Kỹ Thuật hoặc SuperAdmin mới có quyền đóng gói bộ cài / mở khóa phần cứng!"}}, 403);
                             return;
                         }
@@ -1379,7 +2809,27 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
 
                     if (valid) {
                         SaleApp::Security::RateLimiter::instance().clearFailures("master_auth", rlKey);
+                        std::string sRoleCheck = normalizeSaRole(getString(staffRow, "role", "staff"));
+                        if (sRoleCheck == "reseller") {
+                            sendJson(res, {{"success", false}, {"message", "Tên đăng nhập hoặc mật khẩu không chính xác!"}}, 401);
+                            return;
+                        }
                         int64_t sId = getInt(staffRow, "id", 0);
+                        int totpEnabled = static_cast<int>(getInt(staffRow, "totp_enabled", 0));
+                        std::string totpSecret = getString(staffRow, "totp_secret", "");
+                        if (totpEnabled == 1 && !totpSecret.empty()) {
+                            std::string totpCode = getString(body, "totp_code");
+                            if (totpCode.empty()) {
+                                sendJson(res, {{"success", true}, {"requires_2fa", true}, {"message", "Vui lòng nhập mã 6 số từ Microsoft Authenticator!"}});
+                                return;
+                            }
+                            if (!verifyTotpOrRecovery(db, sId, totpSecret, getString(staffRow, "totp_recovery_codes", "[]"), totpCode)) {
+                                SaleApp::Security::RateLimiter::instance().recordFailure("master_auth", rlKey, 5, 300, 300);
+                                sendJson(res, {{"success", false}, {"requires_2fa", true}, {"message", "Mã 2FA không đúng hoặc đã hết hạn!"}}, 401);
+                                return;
+                            }
+                        }
+                        int64_t sResellerId = getInt(staffRow, "reseller_id", 0);
                         std::string sUser = getString(staffRow, "username", user);
                         std::string sRole = normalizeSaRole(getString(staffRow, "role", "staff"));
                         std::string sDept = getString(staffRow, "department", "Bộ Phận");
@@ -1389,13 +2839,14 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         db.execute("UPDATE saas_staff_users SET last_login_at = datetime('now') WHERE id = :id", {{":id", sId}});
                         recordAuditLog(db, sId, sUser, sRole, "AUTH_LOGIN", "SYSTEM", "Đăng nhập thành công vào Trung Tâm Chỉ Huy SuperAdmin (" + sDept + ")", "{}", req.remote_addr);
 
-                        std::string token = "sa_master_session_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
-                        res.set_header("Set-Cookie", "sa_token=" + token + "; Path=/; HttpOnly");
+                        std::string token = generateSaToken();
+                        res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 2592000));
 
                         json permsJson = json::array();
                         try { permsJson = json::parse(sPerms); } catch (...) {}
                         json userObj = {
                             {"id", sId},
+                            {"reseller_id", sResellerId},
                             {"username", sUser},
                             {"fullname", sFull},
                             {"role", sRole},
@@ -1406,6 +2857,14 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                             std::lock_guard<std::mutex> lk(g_saSessionMtx);
                             g_saSessions[token] = userObj;
                         }
+                        try {
+                            ensureSaSessionTable(db);
+                            db.execute(
+                                "INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip) "
+                                "VALUES (:t, :uid, :un, :uj, :ip)",
+                                {{":t", token}, {":uid", sId}, {":un", sUser}, {":uj", userObj.dump()}, {":ip", req.remote_addr}}
+                            );
+                        } catch (...) {}
 
                         sendJson(res, {
                             {"success", true},
@@ -1448,8 +2907,8 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 if (valid) {
                     SaleApp::Security::RateLimiter::instance().clearFailures("master_auth", rlKey);
                     recordAuditLog(db, 1, user, "super_admin", "AUTH_LOGIN", "SYSTEM", "Đăng nhập thành công SuperAdmin Quản Trị Tối Cao", "{}", req.remote_addr);
-                    std::string token = "sa_master_session_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
-                    res.set_header("Set-Cookie", "sa_token=" + token + "; Path=/; HttpOnly");
+                    std::string token = generateSaToken();
+                    res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 2592000));
                     json userObj = {
                         {"id", 1},
                         {"username", user},
@@ -1462,6 +2921,14 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         std::lock_guard<std::mutex> lk(g_saSessionMtx);
                         g_saSessions[token] = userObj;
                     }
+                    try {
+                        ensureSaSessionTable(db);
+                        db.execute(
+                            "INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip) "
+                            "VALUES (:t, 1, :un, :uj, :ip)",
+                            {{":t", token}, {":un", user}, {":uj", userObj.dump()}, {":ip", req.remote_addr}}
+                        );
+                    } catch (...) {}
                     sendJson(res, {
                         {"success", true},
                         {"message", "Đăng nhập Super Admin thành công!"},
@@ -1478,7 +2945,19 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
             }
 
             if (action == "logout") {
-                res.set_header("Set-Cookie", "sa_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+                std::string tok = extractSaToken(req);
+                if (!tok.empty()) {
+                    {
+                        std::lock_guard<std::mutex> lk(g_saSessionMtx);
+                        g_saSessions.erase(tok);
+                    }
+                    try {
+                        auto& db = Database::instance();
+                        ensureSaSessionTable(db);
+                        db.execute("DELETE FROM sa_sessions WHERE token = :t", {{":t", tok}});
+                    } catch (...) {}
+                }
+                res.set_header("Set-Cookie", buildSaCookieHeader(req, "", 0));
                 sendJson(res, {{"success", true}, {"message", "Đã đăng xuất Super Admin!"}});
                 return;
             }
@@ -1549,6 +3028,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     std::string bmStr = bmJson.dump();
                     db.execute("UPDATE saas_tenants SET blocked_modules = :bm, card_fee_percent = :cfp, updated_at = datetime('now') WHERE id = :id",
                                {{":bm", bmStr}, {":cfp", cardFeePct}, {":id", tid}});
+                    pushTenantPolicyToVps(db, tid);
 
                     std::string emStr = result.contains("enabled_modules") ? result["enabled_modules"].dump() : "[]";
                     if (tid == 1) {
@@ -1611,6 +3091,14 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 if (action == "reset_hardware_lock") {
                 std::string tcode = getVal("tenant_code", "");
                 int64_t tid = getValInt("tenant_id", 0);
+                json suLock = getSaSessionUser(req);
+                if (suLock.is_object() && suLock.value("role", "") == "reseller") {
+                    auto tOwn = db.queryRow("SELECT reseller_id FROM saas_tenants WHERE tenant_code = :tc OR id = :id LIMIT 1", {{":tc", tcode}, {":id", tid}});
+                    if (tOwn.is_null() || getInt(tOwn, "reseller_id", 0) != suLock.value("reseller_id", int64_t(0))) {
+                        sendJson(res, {{"success", false}, {"message", "Đại lý chỉ được mở khóa phần cứng cho quán do mình quản lý!"}}, 403);
+                        return;
+                    }
+                }
                 try { if (db.queryRow("SELECT 1 FROM pragma_table_info('saas_tenants') WHERE name='machine_reset_pending' LIMIT 1").is_null()) db.execute("ALTER TABLE saas_tenants ADD COLUMN machine_reset_pending INTEGER DEFAULT 0"); } catch (...) {}
                 db.execute(R"(
                     UPDATE saas_tenants 
@@ -1632,6 +3120,14 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     return;
                 }
                 int64_t realTid = getInt(tRow, "id", 0);
+                json suPin = getSaSessionUser(req);
+                if (suPin.is_object() && suPin.value("role", "") == "reseller") {
+                    auto tOwn = db.queryRow("SELECT reseller_id FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", realTid}});
+                    if (tOwn.is_null() || getInt(tOwn, "reseller_id", 0) != suPin.value("reseller_id", int64_t(0))) {
+                        sendJson(res, {{"success", false}, {"message", "Đại lý chỉ được cấp lại PIN cho quán do mình quản lý!"}}, 403);
+                        return;
+                    }
+                }
                 std::string realTc = getString(tRow, "tenant_code", tcode);
                 std::string sName = getString(tRow, "store_name", realTc);
                 std::string lk = getString(tRow, "license_key", "");
@@ -1754,6 +3250,21 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 int64_t plan_id = getValInt("plan_id", 1);
                 std::string expire_date = getVal("expire_date");
                 std::string note = getVal("note");
+                int64_t reseller_id = getValInt("reseller_id", 0);
+                if (reseller_id < 0) reseller_id = 0;
+                if (reseller_id > 0) {
+                    auto rInfo = db.queryRow("SELECT company_name, contact_name, reseller_code FROM saas_resellers WHERE id = :rid LIMIT 1", {{":rid", reseller_id}});
+                    if (!rInfo.is_null() && rInfo.is_object()) {
+                        std::string rName = rInfo.value("company_name", "");
+                        if (rName.empty()) rName = rInfo.value("contact_name", "");
+                        std::string rCode = rInfo.value("reseller_code", "");
+                        note = "Đại lý " + rName + (rCode.empty() ? "" : " (" + rCode + ")") + " cấp bản quyền";
+                    }
+                } else {
+                    if (note.empty() || note.rfind("Đại lý ", 0) == 0 || note.rfind("CyberNexus OS", 0) == 0) {
+                        note = "CyberNexus OS cấp bản quyền";
+                    }
+                }
                 std::string start_mode = getVal("start_mode", "standard");
 
                 if (store_name.empty() || owner_name.empty() || representative_role.empty() ||
@@ -1797,8 +3308,44 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 bool removeLogo = (getVal("remove_logo") == "1");
 
                 if (id <= 0) {
-                    if (tenant_code.empty()) {
-                        tenant_code = "TN" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()).substr(8, 6);
+                    std::string codeMode = getVal("code_mode", "");
+                    std::string chainPrefix = getVal("chain_prefix", "");
+                    std::transform(chainPrefix.begin(), chainPrefix.end(), chainPrefix.begin(), [](unsigned char c) { return (char)std::toupper(c); });
+                    std::transform(tenant_code.begin(), tenant_code.end(), tenant_code.begin(), [](unsigned char c) { return (char)std::toupper(c); });
+
+                    if (!chainPrefix.empty()) {
+                        if (!isTwoUpperLetters(chainPrefix)) {
+                            sendJson(res, {{"success", false}, {"message", "Mã chuỗi AA phải gồm đúng 2 chữ cái IN HOA (A-Z)!"}}, 400);
+                            return;
+                        }
+                        if (codeMode == "chain_dl") {
+                            tenant_code = nextTwoDigitCode(db, "saas_tenants", "tenant_code", "DL" + chainPrefix + "-");
+                        } else {
+                            if (chainPrefix == "DL" || chainPrefix == "CN") {
+                                sendJson(res, {{"success", false}, {"message", "Mã chuỗi CyberNexus (AA) không được trùng DL hoặc CN!"}}, 400);
+                                return;
+                            }
+                            tenant_code = nextTwoDigitCode(db, "saas_tenants", "tenant_code", chainPrefix + "-");
+                        }
+                        if (tenant_code.empty()) {
+                            sendJson(res, {{"success", false}, {"message", "Chuỗi đã đầy 99 chi nhánh!"}}, 400);
+                            return;
+                        }
+                    } else if (!tenant_code.empty()) {
+                        bool okFmt = false;
+                        if (tenant_code.size() == 5 && tenant_code[2] == '-' && isTwoUpperLetters(tenant_code.substr(0, 2)) && isTwoDigits(tenant_code.substr(3, 2))) okFmt = true;
+                        else if (tenant_code.size() == 7 && tenant_code.rfind("DL", 0) == 0 && tenant_code[4] == '-' && (isTwoDigits(tenant_code.substr(2, 2)) || isTwoUpperLetters(tenant_code.substr(2, 2))) && isTwoDigits(tenant_code.substr(5, 2))) okFmt = true;
+                        if (!okFmt) {
+                            sendJson(res, {{"success", false}, {"message", "Mã quán phải đúng mẫu: CN-xx, DLxx-xx, AA-xx hoặc DLAA-xx (x là 0-9, A là A-Z)!"}}, 400);
+                            return;
+                        }
+                        if (!db.queryRow("SELECT 1 FROM saas_tenants WHERE LOWER(tenant_code) = LOWER(:tc) LIMIT 1", {{":tc", tenant_code}}).is_null()) {
+                            sendJson(res, {{"success", false}, {"message", "Mã quán " + tenant_code + " đã tồn tại, vui lòng chọn mã khác!"}}, 400);
+                            return;
+                        }
+                    } else {
+                        tenant_code = nextTwoDigitCode(db, "saas_tenants", "tenant_code", "CN-");
+                        if (tenant_code.empty()) tenant_code = "CN-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()).substr(8, 2);
                     }
                     static constexpr char kHexChars[] = "0123456789ABCDEF";
                     std::string newKey = generateRandomLicenseKey("LIC", kHexChars, sizeof(kHexChars) - 1);
@@ -1806,26 +3353,29 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     std::string pinSha = AuthService::sha256(pin6);
                     std::string pinEnc = CyberNexus::PinVault::encryptPinForLicense(pin6, newKey);
 
-                    std::string initSubStatus = (start_mode == "trial") ? "trial" : "active";
-                    std::string initWfStage = (start_mode == "trial") ? "trial" : "pending_contract";
+                    auto selPlanRow = db.queryRow("SELECT id, plan_code, name FROM saas_plans WHERE id = :pid LIMIT 1", {{":pid", plan_id}});
+                    bool isTrialSelected = (start_mode == "trial") || isTrialPlanRow(selPlanRow);
+                    std::string initSubStatus = isTrialSelected ? "trial" : "active";
+                    std::string initWfStage = isTrialSelected ? "trial" : "pending_contract";
+                    std::string initBillingCycle = isTrialSelected ? "trial" : "yearly";
                     std::string initTrialAt = "";
-                    if (start_mode == "trial") {
-                        auto trExp = db.queryRow("SELECT date('now', '+7 days') as d, datetime('now') as ts");
+                    if (isTrialSelected) {
+                        auto trExp = db.queryRow("SELECT date('now', '+14 days') as d, datetime('now') as ts");
                         if (!trExp.is_null()) {
                             expire_date = trExp.value("d", expire_date);
                             initTrialAt = trExp.value("ts", "");
                         }
                     }
                     int64_t newId = db.execute(
-                        "INSERT INTO saas_tenants (tenant_code, store_name, owner_name, representative_role, legal_entity_name, tax_id_or_cccd, phone, email, address, billing_address, "
+                        "INSERT INTO saas_tenants (tenant_code, reseller_id, store_name, owner_name, representative_role, legal_entity_name, tax_id_or_cccd, phone, email, address, billing_address, "
                         "plan_id, plan_name, billing_cycle, subscription_status, workflow_stage, trial_started_at, start_date, expire_date, "
                         "enabled_modules, license_key, note, logo_path, default_pin_sha256, default_pin_enc) "
-                        "VALUES (:tc, :sn, :on, :rep, :leg, :tax, :ph, :em, :ad, :bad, :pid, :pn, 'yearly', :sub, :wfs, :tsa, date('now'), :ed, :emods, :lk, :note, :logo, :psha, :penc)",
+                        "VALUES (:tc, :rid, :sn, :on, :rep, :leg, :tax, :ph, :em, :ad, :bad, :pid, :pn, :bcy, :sub, :wfs, :tsa, date('now'), :ed, :emods, :lk, :note, :logo, :psha, :penc)",
                         {
-                            {":tc", tenant_code}, {":sn", store_name}, {":on", owner_name},
+                            {":tc", tenant_code}, {":rid", reseller_id}, {":sn", store_name}, {":on", owner_name},
                             {":rep", representative_role}, {":leg", legal_entity_name}, {":tax", tax_id_or_cccd},
                             {":ph", phone}, {":em", email}, {":ad", address}, {":bad", billing_address},
-                            {":pid", plan_id}, {":pn", plan_name},
+                            {":pid", plan_id}, {":pn", plan_name}, {":bcy", initBillingCycle},
                             {":sub", initSubStatus}, {":wfs", initWfStage}, {":tsa", initTrialAt},
                             {":ed", expire_date}, {":emods", default_mods}, {":lk", newKey}, {":note", note},
                             {":logo", savedLogoPath}, {":psha", pinSha}, {":penc", pinEnc}
@@ -1839,16 +3389,25 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         return;
                     }
                     generateTenantLegalForms(db, SaleApp::Config::AppConfig::instance().getBaseDir(), newId);
+                    std::string curRole = SaleApp::Config::AppConfig::instance().getNodeRole();
+                    bool isVpsEdge = (curRole == "prod_primary" || curRole == "prod_edge");
+                    if (isVpsEdge) {
+                        db.execute("UPDATE saas_tenants SET approval_status = 'pending_approval', subscription_status = 'pending_approval' WHERE id = :id", {{":id", newId}});
+                    } else {
+                        db.execute("UPDATE saas_tenants SET approval_status = 'approved' WHERE id = :id", {{":id", newId}});
+                        autoProvisionMysqlForTenant(db, newId, tenant_code, pin6);
+                        pushTenantPolicyToVps(db, newId);
+                    }
                     sendJson(res, {
                         {"success", true},
-                        {"message", "Thêm mới cửa hàng & khởi tạo bộ hồ sơ mẫu thành công!"},
+                        {"message", isVpsEdge ? "Đã tiếp nhận hồ sơ quán ở trạng thái CHỜ DUYỆT (Chờ Master Local duyệt sau thanh toán)!" : "Thêm mới cửa hàng & khởi tạo bộ hồ sơ mẫu thành công!"},
                         {"id", newId},
                         {"tenant_saved", true}
                     });
                 } else {
-                    std::string sqlUpdate = "UPDATE saas_tenants SET store_name = :sn, owner_name = :on, representative_role = :rep, legal_entity_name = :leg, tax_id_or_cccd = :tax, phone = :ph, email = :em, address = :ad, billing_address = :bad, plan_id = :pid, plan_name = :pn, expire_date = :ed, note = :note, updated_at = datetime('now')";
+                    std::string sqlUpdate = "UPDATE saas_tenants SET reseller_id = :rid, store_name = :sn, owner_name = :on, representative_role = :rep, legal_entity_name = :leg, tax_id_or_cccd = :tax, phone = :ph, email = :em, address = :ad, billing_address = :bad, plan_id = :pid, plan_name = :pn, expire_date = :ed, note = :note, updated_at = datetime('now')";
                     std::vector<std::pair<std::string, json>> uParams = {
-                        {":sn", store_name}, {":on", owner_name},
+                        {":rid", reseller_id}, {":sn", store_name}, {":on", owner_name},
                         {":rep", representative_role}, {":leg", legal_entity_name}, {":tax", tax_id_or_cccd},
                         {":ph", phone}, {":em", email}, {":ad", address}, {":bad", billing_address},
                         {":pid", plan_id}, {":pn", plan_name},
@@ -1862,11 +3421,12 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         sqlUpdate += ", logo_path = :logo";
                         uParams.push_back({":logo", savedLogoPath});
                     } else if (removeLogo) {
-                        sqlUpdate += ", logo_path = nullptr";
+                        sqlUpdate += ", logo_path = NULL";
                     }
                     sqlUpdate += " WHERE id = :id";
                     db.execute(sqlUpdate, uParams);
                     generateTenantLegalForms(db, SaleApp::Config::AppConfig::instance().getBaseDir(), id);
+                    pushTenantPolicyToVps(db, id);
 
                     sendJson(res, {
                         {"success", true},
@@ -1891,6 +3451,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 );
                 if (tid > 0) {
                     StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_LICENSE", json::object(), true);
+                    pushTenantPolicyToVps(db, tid);
                 }
                 recordAuditLog(db, 0, "SuperAdmin", "super_admin", "TOGGLE_STATUS", std::to_string(tid),
                     "Đổi trạng thái thuê bao quán ID " + std::to_string(tid) + " -> " + status,
@@ -1943,6 +3504,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 );
                 if (tid > 0) {
                     StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_LICENSE", json::object(), true);
+                    pushTenantPolicyToVps(db, tid);
                 }
                 recordAuditLog(db, 0, "SuperAdmin", "super_admin", "QUICK_EXTEND", std::to_string(tid),
                     "Gia hạn nhanh +" + std::to_string(months) + " tháng cho " + store_name + " đến " + newExpire,
@@ -1989,6 +3551,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     std::string k = it.key();
                     if (k == "action") continue;
                     std::string v = it.value().is_string() ? it.value().get<std::string>() : it.value().dump();
+                    if ((k == "gdrive_client_secret" || k == "gdrive_refresh_token") && v.empty()) continue;
                     db.execute(
                         "INSERT INTO saas_settings (setting_key, setting_value) VALUES (:k, :v) "
                         "ON CONFLICT(setting_key) DO UPDATE SET setting_value = :v",
@@ -1996,6 +3559,74 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     );
                 }
                 sendJson(res, {{"success", true}, {"message", "Đã lưu cài đặt SaaS thành công!"}});
+                return;
+            }
+
+            if (action == "test_gdrive_connection") {
+                auto getSet = [&db](const std::string& k) -> std::string {
+                    auto r = db.queryRow("SELECT setting_value FROM saas_settings WHERE setting_key = :k LIMIT 1", {{":k", k}});
+                    return r.is_null() ? "" : r.value("setting_value", "");
+                };
+                std::string clientId = getString(body, "gdrive_client_id", "");
+                if (clientId.empty()) clientId = getSet("gdrive_client_id");
+                std::string clientSecret = getString(body, "gdrive_client_secret", "");
+                if (clientSecret.empty()) clientSecret = getSet("gdrive_client_secret");
+                std::string refreshTok = getString(body, "gdrive_refresh_token", "");
+                if (refreshTok.empty()) refreshTok = getSet("gdrive_refresh_token");
+                std::string folderId = getString(body, "gdrive_folder_id", "");
+                if (folderId.empty()) folderId = getSet("gdrive_folder_id");
+
+                if (clientId.empty() || clientSecret.empty() || refreshTok.empty()) {
+                    sendJson(res, {{"success", false}, {"message", "Thiếu Client ID, Client Secret hoặc Refresh Token."}});
+                    return;
+                }
+                std::error_code ec;
+                fs::path tmpDir = fs::temp_directory_path() / "cn_gdrive_test";
+                fs::create_directories(tmpDir, ec);
+                fs::path tokenFormFile = tmpDir / "token_req.txt";
+                auto urlEnc = [](const std::string& v) { return httplib::detail::encode_url(v); };
+                {
+                    std::ofstream tf(tokenFormFile, std::ios::binary | std::ios::trunc);
+                    tf << "client_id=" << urlEnc(clientId)
+                       << "&client_secret=" << urlEnc(clientSecret)
+                       << "&refresh_token=" << urlEnc(refreshTok)
+                       << "&grant_type=refresh_token";
+                }
+                std::string tokResp;
+                std::string tokCmd = "curl -sS -X POST -H \"Content-Type: application/x-www-form-urlencoded\" --data-binary \"@" +
+                                     tokenFormFile.string() + "\" \"https://oauth2.googleapis.com/token\"";
+                bool curlOk = runCurlPipe(tokCmd, tokResp);
+                fs::remove_all(tmpDir, ec);
+                if (!curlOk) {
+                    sendJson(res, {{"success", false}, {"message", "Không thể kết nối oauth2.googleapis.com"}});
+                    return;
+                }
+                json tokJson = json::parse(tokResp, nullptr, false);
+                std::string accessTok = (tokJson.is_object() && tokJson.contains("access_token")) ? tokJson.value("access_token", "") : "";
+                if (accessTok.empty()) {
+                    std::string errDesc = tokJson.is_object()
+                        ? (tokJson.value("error", "") + (tokJson.contains("error_description") ? (": " + tokJson.value("error_description", "")) : ""))
+                        : tokResp.substr(0, 180);
+                    sendJson(res, {{"success", false}, {"message", "Lỗi OAuth Google Drive: " + errDesc}});
+                    return;
+                }
+                if (!folderId.empty()) {
+                    std::string fResp;
+                    std::string fCmd = "curl -sS -H \"Authorization: Bearer " + accessTok + "\" "
+                                       "\"https://www.googleapis.com/drive/v3/files/" + urlEnc(folderId) + "?fields=id,name,mimeType&supportsAllDrives=true\"";
+                    if (runCurlPipe(fCmd, fResp)) {
+                        json fj = json::parse(fResp, nullptr, false);
+                        if (fj.is_object() && fj.contains("name")) {
+                            sendJson(res, {{"success", true}, {"message", "✅ Kết nối Google Drive thành công! Thư mục: " + fj.value("name", folderId)}});
+                            return;
+                        }
+                        std::string fErr = (fj.is_object() && fj.contains("error") && fj["error"].is_object())
+                            ? fj["error"].value("message", fResp.substr(0, 140)) : fResp.substr(0, 140);
+                        sendJson(res, {{"success", false}, {"message", "OAuth2 OK nhưng không truy cập được Folder ID: " + fErr}});
+                        return;
+                    }
+                }
+                sendJson(res, {{"success", true}, {"message", "✅ Kết nối Google Drive OAuth2 thành công!"}});
                 return;
             }
 
@@ -2103,6 +3734,13 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     sendJson(res, {{"success", false}, {"message", "Không tìm thấy thông tin cửa hàng!"}}, 404);
                     return;
                 }
+                json suRel = getSaSessionUser(req);
+                if (suRel.is_object() && suRel.value("role", "") == "reseller") {
+                    if (getInt(tenant, "reseller_id", 0) != suRel.value("reseller_id", int64_t(0))) {
+                        sendJson(res, {{"success", false}, {"message", "Đại lý chỉ được tải/đóng gói bộ cài cho quán do mình quản lý!"}}, 403);
+                        return;
+                    }
+                }
 
                 int64_t realTid = getInt(tenant, "id", 0);
                 std::string realTcode = getString(tenant, "tenant_code", "");
@@ -2122,8 +3760,15 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         sendJson(res, {{"success", false}, {"message", vDoc.error}}, 400);
                         return;
                     }
+                    // Chỉ cho phép upload file Ảnh (PNG/JPG/WEBP) hoặc PDF đã ký
+                    std::string lowExt = vDoc.ext;
+                    std::transform(lowExt.begin(), lowExt.end(), lowExt.begin(), ::tolower);
+                    if (lowExt != ".pdf" && lowExt != ".png" && lowExt != ".jpg" && lowExt != ".jpeg" && lowExt != ".webp") {
+                        sendJson(res, {{"success", false}, {"message", "Chỉ cho phép tải lên file Ảnh (PNG, JPG, WEBP) hoặc PDF đã ký!"}}, 400);
+                        return;
+                    }
                     std::string safeBase = fs::path(file.filename).filename().string();
-                    if (safeBase.empty()) safeBase = "document" + vDoc.ext;
+                    if (safeBase.empty()) safeBase = "document" + lowExt;
                     auto appendSignedSuffix = [](const std::string& fname) -> std::string {
                         size_t dp = fname.find_last_of('.');
                         std::string stem = (dp != std::string::npos) ? fname.substr(0, dp) : fname;
@@ -2137,9 +3782,9 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     };
                     originalFilename = appendSignedSuffix(safeBase);
                     fileSize = file.content.size();
-                    ext = vDoc.ext;
+                    ext = lowExt;
 
-                    std::string saveName = SaleApp::Security::UploadGuard::makeRandomUuidName("doc_" + realTcode, vDoc.ext);
+                    std::string saveName = SaleApp::Security::UploadGuard::makeRandomUuidName("doc_" + realTcode, "_signed" + lowExt);
                     fs::path targetPath;
                     std::string wErr;
                     if (!SaleApp::Security::UploadGuard::writeSafeFile(targetDir, saveName, file.content, targetPath, wErr)) {
@@ -2148,18 +3793,8 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     }
                     savedRelPath = "packages/" + realTcode + "/" + category + "/" + saveName;
                 } else {
-                    std::string docContent = getVal("document_content", "");
-                    if (!docContent.empty()) {
-                        originalFilename = category + "_" + realTcode + "_signed.txt";
-                        ext = ".txt";
-                        std::string saveName = SaleApp::Security::UploadGuard::makeRandomUuidName("doc_" + realTcode, ".txt");
-                        fs::path targetPath;
-                        std::string wErr;
-                        if (SaleApp::Security::UploadGuard::writeSafeFile(targetDir, saveName, docContent, targetPath, wErr)) {
-                            savedRelPath = "packages/" + realTcode + "/" + category + "/" + saveName;
-                            fileSize = docContent.size();
-                        }
-                    }
+                    sendJson(res, {{"success", false}, {"message", "Chỉ cho phép tải lên file Ảnh (PNG, JPG, WEBP) hoặc PDF đã ký!"}}, 400);
+                    return;
                 }
 
                 if (savedRelPath.empty()) {
@@ -2202,6 +3837,16 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
             }
 
             if (action == "generate_tenant_release") {
+                // Root Authority Guard: Chỉ Master Local mới có quyền đóng gói bộ cài đặt cho quán
+                std::string curNodeRole = SaleApp::Config::AppConfig::instance().getNodeRole();
+                if (curNodeRole == "prod_primary" || curNodeRole == "prod_edge") {
+                    sendJson(res, {
+                        {"success", false},
+                        {"code", "LOCAL_ROOT_ONLY"},
+                        {"message", "Chỉ Master Local (Root Authority) mới có quyền đóng gói bộ cài đặt cho quán!"}
+                    }, 403);
+                    return;
+                }
                 int64_t tid = getValInt("tenant_id", 0);
                 std::string tcode = getVal("tenant_code", "");
 
@@ -2212,6 +3857,13 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 if (tenant.is_null()) {
                     sendJson(res, {{"success", false}, {"message", "Không tìm thấy thông tin cửa hàng!"}}, 404);
                     return;
+                }
+                json suRel = getSaSessionUser(req);
+                if (suRel.is_object() && suRel.value("role", "") == "reseller") {
+                    if (getInt(tenant, "reseller_id", 0) != suRel.value("reseller_id", int64_t(0))) {
+                        sendJson(res, {{"success", false}, {"message", "Đại lý chỉ được tải/đóng gói bộ cài cho quán do mình quản lý!"}}, 403);
+                        return;
+                    }
                 }
 
                 int64_t realTid = getInt(tenant, "id", 0);
@@ -2354,7 +4006,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                      << "Bước 1: Chạy file cài đặt CyberNexus_POS_Setup_" << realTcode << ".exe (Run as Administrator).\n"
                      << "Bước 2: Mở 'CyberNexus_Control_Center.exe' (từ Desktop hoặc thư mục cài đặt).\n"
                      << "Bước 3: Đảm bảo trạng thái Slave báo Online (Port 8501) -> bấm nút 'Mở Web'.\n"
-                     << "Bước 4: Đăng nhập bằng PIN 6 số trong DEFAULT_OWNER_PIN.txt (hoặc admin / Admin@2026).\n\n"
+                     << "Bước 4: Đăng nhập bằng PIN 6 số trong DEFAULT_OWNER_PIN.txt.\n\n"
                      << "Hotline Hỗ Trợ Kỹ Thuật: " << saasHotline << " - Email: " << saasEmail << "\n"
                      << "================================================================================\n";
 
@@ -2389,8 +4041,104 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         {{":fs", credSize}, {":id", getInt(existingCred, "id", 0)}});
                 }
 
+                // 3. PKG-VER-01 + PKG-GATE-01: Đọc Version chuẩn & Cổng kiểm tra toàn vẹn trước khi đóng gói
+                fs::path projectRoot = baseDir.parent_path();
+                fs::path slaveDir = projectRoot / "slave";
+                std::string pkgAppVer = "";
+                std::string pkgOtaVer = "";
+                auto readVerJson = [&](const fs::path& jp) {
+                    try {
+                        if (!fs::exists(jp)) return;
+                        std::ifstream in(jp);
+                        if (!in) return;
+                        json j = json::parse(in, nullptr, false);
+                        if (!j.is_object()) return;
+                        if (pkgAppVer.empty()) pkgAppVer = j.value("app_version", "");
+                        if (pkgOtaVer.empty()) pkgOtaVer = j.value("ota_version", "");
+                    } catch (...) {}
+                };
+                readVerJson(slaveDir / "build_manifest.json");
+                readVerJson(projectRoot / "VERSION.json");
+
+                // Tự chọn bản CyberNexus_Control_Center.exe mới nhất giữa projectRoot và slave/
+                fs::path ccRoot = projectRoot / "CyberNexus_Control_Center.exe";
+                fs::path ccSlave = slaveDir / "CyberNexus_Control_Center.exe";
+                fs::path bestControlCenter;
+                {
+                    std::error_code ec;
+                    bool hasRoot = fs::exists(ccRoot, ec);
+                    bool hasSlave = fs::exists(ccSlave, ec);
+                    if (hasRoot && hasSlave) {
+                        bestControlCenter = (fs::last_write_time(ccRoot, ec) > fs::last_write_time(ccSlave, ec)) ? ccRoot : ccSlave;
+                    } else if (hasRoot) {
+                        bestControlCenter = ccRoot;
+                    } else if (hasSlave) {
+                        bestControlCenter = ccSlave;
+                    }
+                }
+
+                // PKG-GATE-01: Cổng kiểm tra toàn vẹn bắt buộc trước khi nén gói quán
+                std::vector<std::string> gateErrors;
+                {
+                    std::error_code ec;
+                    if (!fs::exists(slaveDir / "cybernexus_slave.exe", ec))
+                        gateErrors.push_back("Thiếu slave/cybernexus_slave.exe");
+                    if (bestControlCenter.empty() || !fs::exists(bestControlCenter, ec))
+                        gateErrors.push_back("Thiếu CyberNexus_Control_Center.exe");
+                    if (!fs::exists(baseDir / "CyberNexus_Setup_Stub.exe", ec))
+                        gateErrors.push_back("Thiếu master/CyberNexus_Setup_Stub.exe");
+                    if (!fs::exists(slaveDir / "web" / "web_integrity.json", ec))
+                        gateErrors.push_back("Thiếu slave/web/web_integrity.json (chưa ký toàn vẹn Web)");
+
+                    std::string enabledModsGate = getString(tenant, "enabled_modules", "[]");
+                    struct ModGate { const char* key; const char* dll; };
+                    const ModGate modChecks[] = {
+                        {"mod_media_stream", "libmod_media_stream.dll"},
+                        {"mod_network_qos", "libmod_network_qos.dll"},
+                        {"mod_card_payment", "libmod_card_payment.dll"},
+                    };
+                    for (const auto& mc : modChecks) {
+                        if (enabledModsGate.find(mc.key) != std::string::npos) {
+                            fs::path dllP = slaveDir / "modules" / mc.dll;
+                            fs::path sigP = slaveDir / "modules" / (std::string(mc.dll) + ".sig");
+                            if (!fs::exists(dllP, ec)) {
+                                gateErrors.push_back(std::string("Thiếu module DLL: ") + mc.dll);
+                            } else if (!fs::exists(sigP, ec)) {
+                                gateErrors.push_back(std::string("Thiếu chữ ký ECDSA: ") + mc.dll + ".sig");
+                            } else if (fs::last_write_time(sigP, ec) < fs::last_write_time(dllP, ec)) {
+                                gateErrors.push_back(std::string("Chữ ký ") + mc.dll + ".sig cũ hơn file .dll (cần chạy tools/build_release.py để ký lại)");
+                            }
+                        }
+                    }
+                }
+                if (!gateErrors.empty()) {
+                    std::string errMsg = "Cổng kiểm tra đóng gói chặn xuất gói: ";
+                    for (size_t i = 0; i < gateErrors.size(); ++i) {
+                        if (i > 0) errMsg += "; ";
+                        errMsg += gateErrors[i];
+                    }
+                    sendJson(res, {{"success", false}, {"message", errMsg}, {"gate_errors", gateErrors}}, 400);
+                    return;
+                }
+
+                // PKG-VER-01: Gắn đuôi timestamp _yymmdd_hhmm vào tên file bộ cài (.zip & .exe)
+                std::string verSuffix = "";
+                {
+                    std::time_t nowTs = std::time(nullptr);
+                    std::tm tmTs{};
+#ifdef _WIN32
+                    localtime_s(&tmTs, &nowTs);
+#else
+                    localtime_r(&nowTs, &tmTs);
+#endif
+                    char tsBuf[32];
+                    if (std::strftime(tsBuf, sizeof(tsBuf), "_%y%m%d_%H%M", &tmTs) > 0) {
+                        verSuffix = tsBuf;
+                    }
+                }
+
                 // 3. Đóng gói đầy đủ các thành phần thành file ZIP chuẩn Windows & Linux
-                std::string zipFileName = "CyberNexus_POS_Release_" + realTcode + ".zip";
+                std::string zipFileName = "CyberNexus_POS_Release_" + realTcode + verSuffix + ".zip";
                 fs::path zipPath = releaseDir / zipFileName;
                 std::string relZipPath = "packages/" + realTcode + "/release/" + zipFileName;
 
@@ -2411,9 +4159,6 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     if (fs::exists(releaseDir / "THONG_TIN_DANG_NHAP_BAN_DAU.txt")) {
                         fs::copy_file(releaseDir / "THONG_TIN_DANG_NHAP_BAN_DAU.txt", stagingDir / "THONG_TIN_DANG_NHAP_BAN_DAU.txt", fs::copy_options::overwrite_existing);
                     }
-
-                    fs::path projectRoot = baseDir.parent_path();
-                    fs::path slaveDir = projectRoot / "slave";
 
                     // Đảm bảo quán có PIN mặc định 6 số ngẫu nhiên & xuất file DEFAULT_OWNER_PIN.txt
                     std::string licKey = getString(tenant, "license_key", "");
@@ -2479,25 +4224,31 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                             upsertSetting("store_wifi", "");
                             upsertSetting("print_header_note", "Hân hạnh được phục vụ Quý khách!");
                             upsertSetting("print_footer_note", "Cảm ơn Quý khách - Hẹn gặp lại!");
+                            upsertSetting("customer_ad_slides", "[]");
                             {
                                 std::string tj = getString(tenant, "theme_json", "");
                                 if (!tj.empty()) upsertSetting("theme_json", tj);
                             }
                             {
-                                // Đánh dấu bản đóng gói mới đã ở phiên bản mới nhất của Master, tránh báo "Cập nhật" ngược về bản OTA cũ
-                                std::string latestOtaVer = "";
-                                try {
-                                    fs::path mfPath = baseDir / "updates" / "manifest.json";
-                                    if (fs::exists(mfPath)) {
-                                        std::ifstream mfIn(mfPath);
-                                        if (mfIn) {
-                                            json mfJson = json::parse(mfIn, nullptr, false);
-                                            if (mfJson.is_object()) latestOtaVer = mfJson.value("version", "");
+                                // PKG-VER-01: Đánh dấu bản đóng gói mới đã ở phiên bản mới nhất từ build_manifest.json / VERSION.json
+                                std::string latestOtaVer = pkgOtaVer;
+                                if (latestOtaVer.empty()) {
+                                    try {
+                                        fs::path mfPath = baseDir / "updates" / "manifest.json";
+                                        if (fs::exists(mfPath)) {
+                                            std::ifstream mfIn(mfPath);
+                                            if (mfIn) {
+                                                json mfJson = json::parse(mfIn, nullptr, false);
+                                                if (mfJson.is_object()) latestOtaVer = mfJson.value("version", "");
+                                            }
                                         }
-                                    }
-                                } catch (...) {}
+                                    } catch (...) {}
+                                }
                                 if (!latestOtaVer.empty()) {
                                     upsertSetting("ota_applied_version", latestOtaVer);
+                                }
+                                if (!pkgAppVer.empty()) {
+                                    upsertSetting("app_version", pkgAppVer);
                                 }
                             }
 
@@ -2537,12 +4288,15 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         }
                     }
 
-                    // Copy binary thực thi và Control Center (không cần .bat CMD)
-                    if (fs::exists(slaveDir / "CyberNexus_Control_Center.exe")) {
-                        fs::copy_file(slaveDir / "CyberNexus_Control_Center.exe", stagingDir / "CyberNexus_Control_Center.exe", fs::copy_options::overwrite_existing);
+                    // Copy binary thực thi, Control Center bản mới nhất & build_manifest.json (không cần .bat CMD)
+                    if (!bestControlCenter.empty() && fs::exists(bestControlCenter)) {
+                        fs::copy_file(bestControlCenter, stagingDir / "CyberNexus_Control_Center.exe", fs::copy_options::overwrite_existing);
                     }
                     if (fs::exists(slaveDir / "cybernexus_slave.exe")) {
                         fs::copy_file(slaveDir / "cybernexus_slave.exe", stagingDir / "cybernexus_slave.exe", fs::copy_options::overwrite_existing);
+                    }
+                    if (fs::exists(slaveDir / "build_manifest.json")) {
+                        fs::copy_file(slaveDir / "build_manifest.json", stagingDir / "build_manifest.json", fs::copy_options::overwrite_existing);
                     }
 
                     // Copy giao diện Web (loại bỏ dữ liệu mẫu: hình món, nhạc, video; tên quán load động từ store_brand.js)
@@ -2594,68 +4348,127 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     fs::path legalStageDir = stagingDir / "Ho_So_Phap_Ly_Va_Ban_Quyen";
                     generateTenantLegalForms(db, baseDir, realTid, &legalStageDir);
 
-                    // Nén thành file .zip chuẩn qua tar.exe ở %TEMP% rồi mới chép sang releaseDir
-                    std::string tarCmd = "tar.exe -a -c -f \"" + tmpZipPath.string() + "\" -C \"" + stagingDir.string() + "\" *";
-                    int tarRc = system(tarCmd.c_str());
-                    if (tarRc == 0 && fs::exists(tmpZipPath) && fs::file_size(tmpZipPath) > 256) {
-                        if (fs::exists(zipPath)) fs::remove(zipPath);
-                        fs::copy_file(tmpZipPath, zipPath, fs::copy_options::overwrite_existing);
-                        zipOk = true;
+                    // Đóng gói riêng 1 file ZIP Hồ Sơ Pháp Lý (lưu Local + đồng bộ VPS để Đại lý tải trực tiếp từ VPS)
+                    std::string legalZipName = "Ho_So_Phap_Ly_" + realTcode + ".zip";
+                    fs::path legalDir = baseDir / "packages" / realTcode / "legal";
+                    fs::create_directories(legalDir, ec);
+                    fs::path legalZipPath = legalDir / legalZipName;
+                    fs::path legalFullStage = fs::temp_directory_path() / ("cn_legal_stage_" + realTcode);
+                    fs::remove_all(legalFullStage, ec);
+                    fs::create_directories(legalFullStage, ec);
+                    try {
+                        if (fs::exists(legalStageDir)) {
+                            fs::copy(legalStageDir, legalFullStage / "Ho_So_Mau", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+                        }
+                        for (const char* sub : {"contracts", "invoices", "handover"}) {
+                            fs::path srcSub = baseDir / "packages" / realTcode / sub;
+                            if (fs::exists(srcSub, ec) && !fs::is_empty(srcSub, ec)) {
+                                fs::copy(srcSub, legalFullStage / sub, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+                            }
+                        }
+#ifdef _WIN32
+                        std::wstring lCmdW = L"tar.exe -a -c -f \"" + legalZipPath.wstring() + L"\" -C \"" + legalFullStage.wstring() + L"\" .";
+                        STARTUPINFOW lsi{}; lsi.cb = sizeof(lsi); lsi.dwFlags = STARTF_USESHOWWINDOW; lsi.wShowWindow = SW_HIDE;
+                        PROCESS_INFORMATION lpi{};
+                        if (CreateProcessW(nullptr, lCmdW.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &lsi, &lpi)) {
+                            WaitForSingleObject(lpi.hProcess, 60000);
+                            CloseHandle(lpi.hProcess); CloseHandle(lpi.hThread);
+                        }
+#endif
+                    } catch (...) {}
+                    fs::remove_all(legalFullStage, ec);
+                    if (fs::exists(legalZipPath, ec) && fs::file_size(legalZipPath, ec) > 64) {
+                        std::string legalSha = computeFileSha256Hex(legalZipPath);
+                        std::string legalUrl = "/api/reseller/download_legal?tenant_code=" + realTcode;
+                        db.execute(
+                            "UPDATE saas_tenants SET legal_package_url = :lurl, legal_package_sha256 = :lsha, updated_at = datetime('now') WHERE id = :id",
+                            {{":lurl", legalUrl}, {":lsha", legalSha}, {":id", realTid}}
+                        );
                     }
 
-                    // Dọn dẹp thư mục staging
+                    // 3. Nén payload tạm ở %TEMP% -> Ghép vào CyberNexus_Setup_Stub.exe -> Bọc DUY NHẤT 1 file .EXE trong 1 file .ZIP (tránh Windows/Zalo chặn .exe)
+                    std::string setupExeName = "CyberNexus_POS_Setup_" + realTcode + verSuffix + ".exe";
+                    std::string wrappedZipName = "CyberNexus_POS_Setup_" + realTcode + verSuffix + ".zip";
+                    zipFileName = wrappedZipName;
+                    zipPath = releaseDir / wrappedZipName;
+                    relZipPath = "packages/" + realTcode + "/release/" + wrappedZipName;
+
+                    auto runTarDirect = [](const fs::path& outZip, const fs::path& srcDir, const std::wstring& itemSpec) -> int {
+#ifdef _WIN32
+                        std::wstring cmdW = L"tar.exe -a -c -f \"" + outZip.wstring() + L"\" -C \"" + srcDir.wstring() + L"\" " + itemSpec;
+                        STARTUPINFOW si{};
+                        si.cb = sizeof(si);
+                        si.dwFlags = STARTF_USESHOWWINDOW;
+                        si.wShowWindow = SW_HIDE;
+                        PROCESS_INFORMATION pi{};
+                        if (!CreateProcessW(nullptr, cmdW.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return -1;
+                        WaitForSingleObject(pi.hProcess, 300000);
+                        DWORD exitCode = 1;
+                        GetExitCodeProcess(pi.hProcess, &exitCode);
+                        CloseHandle(pi.hProcess);
+                        CloseHandle(pi.hThread);
+                        return static_cast<int>(exitCode);
+#else
+                        (void)outZip; (void)srcDir; (void)itemSpec;
+                        return -1;
+#endif
+                    };
+
+                    fs::path tmpPayloadZip = fs::temp_directory_path() / ("cn_payload_" + realTcode + ".zip");
+                    fs::path tmpWrapDir = fs::temp_directory_path() / ("cn_exewrap_" + realTcode);
+                    fs::path tmpWrappedZip = fs::temp_directory_path() / wrappedZipName;
+                    fs::remove(tmpPayloadZip, ec);
+                    fs::remove_all(tmpWrapDir, ec);
+                    fs::remove(tmpWrappedZip, ec);
+
+                    int payloadRc = runTarDirect(tmpPayloadZip, stagingDir, L".");
+                    fs::path stubPath = baseDir / "CyberNexus_Setup_Stub.exe";
+                    if (payloadRc == 0 && fs::exists(tmpPayloadZip) && fs::file_size(tmpPayloadZip) > 256 && fs::exists(stubPath)) {
+                        int64_t payloadSize = static_cast<int64_t>(fs::file_size(tmpPayloadZip));
+                        fs::create_directories(tmpWrapDir, ec);
+                        fs::path tmpSetupExe = tmpWrapDir / setupExeName;
+                        {
+                            std::ifstream stubIn(stubPath, std::ios::binary);
+                            std::ifstream zipIn(tmpPayloadZip, std::ios::binary);
+                            std::ofstream exeOut(tmpSetupExe, std::ios::binary);
+                            if (stubIn && zipIn && exeOut) {
+                                exeOut << stubIn.rdbuf() << zipIn.rdbuf();
+                                uint64_t zSz = static_cast<uint64_t>(payloadSize);
+                                exeOut.write(reinterpret_cast<const char*>(&zSz), sizeof(zSz));
+                                exeOut.write("CNXSETUP", 8);
+                                exeOut.close();
+                            }
+                        }
+                        if (fs::exists(tmpSetupExe) && fs::file_size(tmpSetupExe) > static_cast<uint64_t>(payloadSize)) {
+                            std::wstring exeNameW(setupExeName.begin(), setupExeName.end());
+                            int wrapRc = runTarDirect(tmpWrappedZip, tmpWrapDir, L"\"" + exeNameW + L"\"");
+                            if (wrapRc == 0 && fs::exists(tmpWrappedZip) && fs::file_size(tmpWrappedZip) > 256) {
+                                if (encryptSingleEntryZipCrypto(tmpWrappedZip, ownerPin6)) {
+                                    if (fs::exists(zipPath)) fs::remove(zipPath, ec);
+                                    fs::copy_file(tmpWrappedZip, zipPath, fs::copy_options::overwrite_existing);
+                                    zipOk = true;
+                                }
+                            }
+                        }
+                    }
+
+                    // Dọn dẹp toàn bộ file tạm (%TEMP%)
                     fs::remove_all(stagingDir, ec);
-                    fs::remove(tmpZipPath, ec);
+                    fs::remove(tmpPayloadZip, ec);
+                    fs::remove_all(tmpWrapDir, ec);
+                    fs::remove(tmpWrappedZip, ec);
                 } catch (...) {}
 
                 if (!zipOk) {
-                    sendJson(res, {{"success", false}, {"message", "Đóng gói file ZIP thất bại (tar.exe lỗi). Vui lòng thử lại!"}}, 500);
+                    sendJson(res, {{"success", false}, {"message", "Đóng gói bộ cài 1-Click (.EXE trong .ZIP) thất bại. Vui lòng thử lại!"}}, 500);
                     return;
                 }
 
                 int64_t zipSize = fs::exists(zipPath) ? fs::file_size(zipPath) : 1024;
+                std::string verBadge = pkgAppVer.empty() ? "" : (" (v" + pkgAppVer + ")");
 
-                // 4. Đóng gói thêm file Setup 1-Click (.EXE) nếu có CyberNexus_Setup_Stub.exe
-                std::string setupFileName = "CyberNexus_POS_Setup_" + realTcode + ".exe";
-                fs::path setupExePath = releaseDir / setupFileName;
-                std::string relSetupPath = "packages/" + realTcode + "/release/" + setupFileName;
-                fs::path stubPath = baseDir / "CyberNexus_Setup_Stub.exe";
-                bool hasSetupExe = false;
-                if (fs::exists(stubPath) && fs::exists(zipPath) && zipSize > 256) {
-                    std::ifstream stubIn(stubPath, std::ios::binary);
-                    std::ifstream zipIn(zipPath, std::ios::binary);
-                    std::ofstream exeOut(setupExePath, std::ios::binary);
-                    if (stubIn && zipIn && exeOut) {
-                        exeOut << stubIn.rdbuf() << zipIn.rdbuf();
-                        uint64_t zSz = static_cast<uint64_t>(zipSize);
-                        exeOut.write(reinterpret_cast<const char*>(&zSz), sizeof(zSz));
-                        exeOut.write("CNXSETUP", 8);
-                        exeOut.close();
-                        hasSetupExe = fs::exists(setupExePath) && fs::file_size(setupExePath) > static_cast<uint64_t>(zipSize);
-                    }
-                }
-                if (hasSetupExe) {
-                    int64_t setupSize = static_cast<int64_t>(fs::file_size(setupExePath));
-                    auto exSetup = db.queryRow(
-                        "SELECT id FROM saas_tenant_documents WHERE tenant_code = :tc AND category = 'setup_exe' LIMIT 1",
-                        {{":tc", realTcode}}
-                    );
-                    if (exSetup.is_null()) {
-                        db.execute(R"(
-                            INSERT INTO saas_tenant_documents
-                            (tenant_id, tenant_code, category, file_name, file_path, file_size, file_ext, title, notes, status, uploaded_by)
-                            VALUES (:tid, :tc, 'setup_exe', :fn, :fp, :fs, 'exe', :ti, :no, 'valid', 'SuperAdmin')
-                        )", {
-                            {":tid", realTid}, {":tc", realTcode}, {":fn", setupFileName},
-                            {":fp", relSetupPath}, {":fs", setupSize},
-                            {":ti", "Bộ Cài Setup 1-Click (.EXE) " + realTcode},
-                            {":no", "Bấm đúp cài đặt tự động: giải nén, mở Firewall 8501, tạo Shortcut Desktop & chạy Control Center."}
-                        });
-                    } else {
-                        db.execute("UPDATE saas_tenant_documents SET file_size = :fs, updated_at = datetime('now') WHERE id = :id",
-                            {{":fs", setupSize}, {":id", getInt(exSetup, "id", 0)}});
-                    }
-                }
+                // Xóa dòng setup_exe rời cũ (nếu có) để chỉ giữ DUY NHẤT 1 file .ZIP chứa 1 file .EXE
+                db.execute("DELETE FROM saas_tenant_documents WHERE tenant_code = :tc AND category = 'setup_exe'", {{":tc", realTcode}});
 
                 auto existing = db.queryRow(
                     "SELECT id FROM saas_tenant_documents WHERE tenant_code = :tc AND category = 'release' LIMIT 1",
@@ -2669,31 +4482,57 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     )", {
                         {":tid", realTid}, {":tc", realTcode}, {":fn", zipFileName},
                         {":fp", relZipPath}, {":fs", zipSize},
-                        {":ti", "Bộ Cài Đặt Bản Quyền " + realTcode},
-                        {":no", "Gói cài đặt đóng gói tự động chuẩn SOP-09 kèm License Key và cấu hình quán."}
+                        {":ti", "Bộ Cài 1-Click (.EXE trong .ZIP) " + realTcode + verBadge},
+                        {":no", "Giải nén ra đúng 1 file .EXE duy nhất — bấm đúp cài đặt tự động (đóng gói trong .ZIP để tránh Windows/Zalo chặn)."}
                     });
                 } else {
                     int64_t exId = getInt(existing, "id", 0);
                     db.execute(R"(
                         UPDATE saas_tenant_documents 
-                        SET file_size = :fs, updated_at = datetime('now')
+                        SET file_name = :fn, file_path = :fp, file_size = :fs, title = :ti, notes = :no, updated_at = datetime('now')
                         WHERE id = :id
-                    )", {{":fs", zipSize}, {":id", exId}});
+                    )", {
+                        {":fn", zipFileName}, {":fp", relZipPath}, {":fs", zipSize},
+                        {":ti", "Bộ Cài 1-Click (.EXE trong .ZIP) " + realTcode + verBadge},
+                        {":no", "Giải nén ra đúng 1 file .EXE duy nhất — bấm đúp cài đặt tự động (đóng gói trong .ZIP để tránh Windows/Zalo chặn)."},
+                        {":id", exId}
+                    });
                 }
 
                 if (!isTrial) {
-                    db.execute("UPDATE saas_tenants SET workflow_stage = CASE WHEN workflow_stage IN ('pending_contract','pending_payment','ready_to_install','') THEN 'pending_handover' ELSE workflow_stage END, updated_at = datetime('now') WHERE id = :id", {{":id", realTid}});
+                    db.execute("UPDATE saas_tenants SET workflow_stage = CASE WHEN workflow_stage IN ('pending_contract','pending_payment','pending_package','') THEN 'ready_to_install' ELSE workflow_stage END, updated_at = datetime('now') WHERE id = :id", {{":id", realTid}});
                 }
 
+                // MOD-RESELLER-GDRIVE-01: Master Local tính SHA-256 & tự động upload lên Google Drive (KHÔNG đẩy file .zip lên VPS)
+                std::string pkgSha256 = computeFileSha256Hex(zipPath);
+                std::string gdriveUrl, gdriveFileId, gdriveErr;
+                bool gdriveOk = uploadReleaseToGoogleDrive(db, zipPath, zipFileName, realTcode, gdriveUrl, gdriveFileId, gdriveErr);
+                db.execute(
+                    "UPDATE saas_tenants SET package_sha256 = :sha, "
+                    "package_download_url = CASE WHEN :url != '' THEN :url ELSE package_download_url END, "
+                    "package_gdrive_file_id = CASE WHEN :fid != '' THEN :fid ELSE package_gdrive_file_id END, "
+                    "updated_at = datetime('now') WHERE id = :id",
+                    {{":sha", pkgSha256}, {":url", gdriveUrl}, {":fid", gdriveFileId}, {":id", realTid}}
+                );
+                pushTenantPolicyToVps(db, realTid); // Đồng bộ link Google Drive + gói Hồ sơ pháp lý lên VPS
+
                 recordAuditLog(db, 0, "Kỹ Thuật", "technical", "PACKAGE_BUILD", realTcode,
-                    std::string(isTrial ? "Đóng gói bản TRIAL 07 NGÀY " : "Đóng gói bộ cài chính thức ") + zipFileName + " cho quán " + storeName,
+                    std::string(isTrial ? "Đóng gói bản TRIAL 07 NGÀY " : "Đóng gói bộ cài 1-Click ") + zipFileName + " cho quán " + storeName + (gdriveOk ? " (Đã đẩy lên Google Drive & đồng bộ link)" : ""),
                     "{}", req.remote_addr);
 
                 sendJson(res, {
                     {"success", true},
-                    {"message", std::string(isTrial ? "Đã đóng gói bản TRIAL 07 NGÀY cho " : "Đã đóng gói thành công bộ cài đặt cho ") + storeName + "!"},
+                    {"message", std::string(isTrial ? "Đã đóng gói bản TRIAL 07 NGÀY (1 file .EXE trong .ZIP) cho " : "Đã đóng gói thành công bộ cài 1-Click (.EXE trong .ZIP) cho ") + storeName + verBadge + (gdriveOk ? " & đã tự động đẩy lên Google Drive!" : "!")},
                     {"download_url", relZipPath},
-                    {"zip_file_name", zipFileName}
+                    {"zip_file_name", zipFileName},
+                    {"setup_file_name", zipFileName},
+                    {"setup_download_url", relZipPath},
+                    {"package_download_url", gdriveUrl},
+                    {"package_sha256", pkgSha256},
+                    {"gdrive_uploaded", gdriveOk},
+                    {"gdrive_error", gdriveErr},
+                    {"app_version", pkgAppVer},
+                    {"ota_version", pkgOtaVer}
                 });
                 return;
             }
@@ -2822,13 +4661,89 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
             // PHÂN HỆ ĐẠI LÝ PHÂN PHỐI (RESELLER MANAGEMENT)
             // ==========================================
             if (action == "get_resellers") {
-                auto rows = db.query(R"(
+                json su = getSaSessionUser(req);
+                std::string sRole = su.is_object() ? su.value("role", "") : "";
+                int64_t sessRid = su.is_object() ? su.value("reseller_id", int64_t(0)) : 0;
+
+                // Pull live reseller presence (IP, last_seen_at, geo_city, geo_isp, wallet_balance) from VPS on Master Local
+                try {
+                    auto& cfgR = SaleApp::Config::AppConfig::instance();
+                    std::string roleR = cfgR.getNodeRole();
+                    std::string vpsUrlR = cfgR.getVpsMasterUrl();
+                    if (!cfgR.isSandboxLab() && roleR != "prod_primary" && roleR != "prod_edge" && !vpsUrlR.empty()) {
+                        static std::mutex s_rpMtx;
+                        static std::chrono::steady_clock::time_point s_rpLast{};
+                        bool doPull = false;
+                        {
+                            std::lock_guard<std::mutex> lk(s_rpMtx);
+                            auto nowTp = std::chrono::steady_clock::now();
+                            if (s_rpLast.time_since_epoch().count() == 0 ||
+                                std::chrono::duration_cast<std::chrono::seconds>(nowTp - s_rpLast).count() >= 5) {
+                                s_rpLast = nowTp;
+                                doPull = true;
+                            }
+                        }
+                        if (doPull) {
+                            httplib::Client rcli(vpsUrlR);
+                            rcli.set_connection_timeout(2, 0);
+                            rcli.set_read_timeout(3, 0);
+                            auto hdrs = MasterCluster::buildSignedHeaders("GET", "/api/cluster/all_tenants_mirror", "");
+                            auto rres = rcli.Get("/api/cluster/all_tenants_mirror", hdrs);
+                            if (rres && rres->status == 200) {
+                                json mj = json::parse(rres->body, nullptr, false);
+                                if (mj.is_object() && mj.contains("resellers") && mj["resellers"].is_array()) {
+                                    for (const auto& rr : mj["resellers"]) {
+                                        std::string rcode = rr.value("reseller_code", "");
+                                        if (rcode.empty()) continue;
+                                        std::string vIp = rr.value("last_login_ip", "");
+                                        std::string vSeen = rr.value("last_seen_at", "");
+                                        std::string vCity = rr.value("geo_city", "");
+                                        std::string vIsp = rr.value("geo_isp", "");
+                                        double vBal = rr.contains("wallet_balance") && rr["wallet_balance"].is_number()
+                                            ? rr["wallet_balance"].get<double>() : -1.0;
+                                        if (!vSeen.empty()) {
+                                            db.execute(
+                                                "UPDATE saas_resellers SET "
+                                                "last_login_ip = CASE WHEN :seen >= COALESCE(last_seen_at,'') AND :ip != '' THEN :ip ELSE last_login_ip END, "
+                                                "last_seen_at = CASE WHEN :seen >= COALESCE(last_seen_at,'') THEN :seen ELSE last_seen_at END, "
+                                                "geo_city = CASE WHEN :city != '' THEN :city ELSE geo_city END, "
+                                                "geo_isp = CASE WHEN :isp != '' THEN :isp ELSE geo_isp END "
+                                                "WHERE LOWER(reseller_code) = LOWER(:rc)",
+                                                {{":ip", vIp}, {":seen", vSeen}, {":city", vCity}, {":isp", vIsp}, {":rc", rcode}}
+                                            );
+                                        }
+                                        if (vBal >= 0.0) {
+                                            db.execute(
+                                                "UPDATE saas_resellers SET wallet_balance = :b WHERE LOWER(reseller_code) = LOWER(:rc)",
+                                                {{":b", vBal}, {":rc", rcode}}
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (...) {}
+
+                std::string sql = R"(
                     SELECT r.*,
-                           (SELECT COUNT(*) FROM saas_tenants t WHERE t.reseller_id = r.id) as total_tenants,
-                           (SELECT COALESCE(SUM(t.price_charged), 0) FROM saas_tenants t WHERE t.reseller_id = r.id) as total_revenue
+                           COALESCE(NULLIF(r.login_username,''), (SELECT username FROM saas_staff_users u WHERE u.reseller_id = r.id AND u.role = 'reseller' ORDER BY u.id ASC LIMIT 1), '') as login_username,
+                           (SELECT COUNT(*) FROM saas_tenants t WHERE t.reseller_id = r.id AND t.subscription_status != 'deleted') as total_tenants,
+                           MAX(
+                               COALESCE((SELECT SUM(l.amount) FROM saas_reseller_wallet_logs l WHERE l.reseller_id = r.id AND l.trans_type IN ('license_deduct','module_unlock','renew_license')), 0),
+                               COALESCE((SELECT SUM(t.price_charged) FROM saas_tenants t WHERE t.reseller_id = r.id), 0)
+                           ) as total_revenue,
+                           CASE WHEN COALESCE(r.last_seen_at,'') != '' AND r.last_seen_at >= datetime('now', '-120 seconds') THEN 1 ELSE 0 END as is_online
                     FROM saas_resellers r
-                    ORDER BY r.id DESC
-                )");
+                    WHERE 1=1
+                )";
+                std::vector<std::pair<std::string, json>> params;
+                if (sRole == "reseller") {
+                    sql += " AND r.id = :rid";
+                    params.push_back({":rid", sessRid});
+                }
+                sql += " ORDER BY r.id DESC";
+                auto rows = params.empty() ? db.query(sql) : db.query(sql, params);
                 sendJson(res, {{"success", true}, {"data", rows}, {"resellers", rows}});
                 return;
             }
@@ -2839,12 +4754,33 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 std::string contact = getVal("contact_name");
                 std::string phone = getVal("phone");
                 std::string email = getVal("email");
+                std::string city = getVal("city");
                 std::string tier = getVal("tier", "silver");
                 double discount = 25.0;
                 try { discount = std::stod(getVal("discount_percent", "25.0")); } catch (...) {}
                 std::string status = getVal("status", "active");
                 std::string notes = getVal("note");
                 if (notes.empty()) notes = getVal("notes");
+                std::string loginUser = getVal("login_username");
+                std::string loginPass = getVal("login_password");
+                int allowHaasQuote = -1;
+                if (body.is_object() && body.contains("allow_haas_quote") && !body["allow_haas_quote"].is_null()) {
+                    if (body["allow_haas_quote"].is_boolean()) allowHaasQuote = body["allow_haas_quote"].get<bool>() ? 1 : 0;
+                    else if (body["allow_haas_quote"].is_number()) allowHaasQuote = body["allow_haas_quote"].get<int>() ? 1 : 0;
+                    else if (body["allow_haas_quote"].is_string()) {
+                        std::string ah = body["allow_haas_quote"].get<std::string>();
+                        allowHaasQuote = (ah == "1" || ah == "true" || ah == "on") ? 1 : 0;
+                    }
+                }
+                int allowThemeStudio = -1;
+                if (body.is_object() && body.contains("allow_theme_studio") && !body["allow_theme_studio"].is_null()) {
+                    if (body["allow_theme_studio"].is_boolean()) allowThemeStudio = body["allow_theme_studio"].get<bool>() ? 1 : 0;
+                    else if (body["allow_theme_studio"].is_number()) allowThemeStudio = body["allow_theme_studio"].get<int>() ? 1 : 0;
+                    else if (body["allow_theme_studio"].is_string()) {
+                        std::string at = body["allow_theme_studio"].get<std::string>();
+                        allowThemeStudio = (at == "1" || at == "true" || at == "on") ? 1 : 0;
+                    }
+                }
 
                 if (compName.empty() || contact.empty() || phone.empty()) {
                     sendJson(res, {{"success", false}, {"message", "Vui lòng nhập tên công ty/đại lý, người liên hệ và số điện thoại!"}}, 400);
@@ -2864,41 +4800,148 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     }
                 }
 
+                if (!loginUser.empty()) {
+                    auto dupUser = db.queryRow(
+                        "SELECT id, reseller_id FROM saas_staff_users WHERE LOWER(username) = LOWER(:un) LIMIT 1",
+                        {{":un", loginUser}}
+                    );
+                    if (!dupUser.is_null() && getInt(dupUser, "reseller_id", 0) != rId) {
+                        sendJson(res, {{"success", false}, {"message", "Tên đăng nhập đại lý đã được sử dụng bởi tài khoản khác!"}}, 400);
+                        return;
+                    }
+                }
+
+                {
+                    auto dupName = db.queryRow(
+                        "SELECT id, reseller_code FROM saas_resellers WHERE LOWER(TRIM(company_name)) = LOWER(TRIM(:cn)) AND id != :id LIMIT 1",
+                        {{":cn", compName}, {":id", rId}}
+                    );
+                    if (!dupName.is_null()) {
+                        sendJson(res, {{"success", false}, {"message", "Tên công ty / đại lý \"" + compName + "\" đã tồn tại (" + dupName.value("reseller_code", "") + ")!"}}, 400);
+                        return;
+                    }
+                }
+
+                int64_t targetResellerId = rId;
+                std::string finalRCode = getVal("reseller_code");
+                std::transform(finalRCode.begin(), finalRCode.end(), finalRCode.begin(), [](unsigned char c) { return (char)std::toupper(c); });
                 if (rId > 0) {
+                    if (!finalRCode.empty()) {
+                        if (!(finalRCode.size() == 4 && finalRCode.rfind("DL", 0) == 0 && isTwoDigits(finalRCode.substr(2, 2)))) {
+                            sendJson(res, {{"success", false}, {"message", "Mã đại lý bắt buộc đúng mẫu DLxx (2 chữ số, VD: DL01)!"}}, 400);
+                            return;
+                        }
+                        if (!db.queryRow("SELECT 1 FROM saas_resellers WHERE LOWER(reseller_code) = LOWER(:rc) AND id != :id LIMIT 1", {{":rc", finalRCode}, {":id", rId}}).is_null()) {
+                            sendJson(res, {{"success", false}, {"message", "Mã đại lý " + finalRCode + " đã tồn tại!"}}, 400);
+                            return;
+                        }
+                    }
                     db.execute(R"(
                         UPDATE saas_resellers
-                        SET company_name = :cn, contact_name = :ct, phone = :ph, email = :em,
-                            tier = :tr, discount_percent = :dc, status = :st, notes = :nt
+                        SET reseller_code = CASE WHEN :rc != '' THEN :rc ELSE reseller_code END,
+                            company_name = :cn, contact_name = :ct, phone = :ph, email = :em,
+                            city = :cty, tier = :tr, discount_percent = :dc, status = :st, notes = :nt,
+                            login_username = CASE WHEN :lu != '' THEN :lu ELSE login_username END,
+                            allow_haas_quote = CASE WHEN :ahq >= 0 THEN :ahq ELSE allow_haas_quote END,
+                            allow_theme_studio = CASE WHEN :ats >= 0 THEN :ats ELSE allow_theme_studio END
                         WHERE id = :id
                     )", {
-                        {":cn", compName}, {":ct", contact}, {":ph", phone}, {":em", email},
-                        {":tr", tier}, {":dc", discount}, {":st", status}, {":nt", notes}, {":id", rId}
+                        {":rc", finalRCode}, {":cn", compName}, {":ct", contact}, {":ph", phone}, {":em", email},
+                        {":cty", city}, {":tr", tier}, {":dc", discount}, {":st", status}, {":nt", notes},
+                        {":lu", loginUser}, {":ahq", allowHaasQuote}, {":ats", allowThemeStudio}, {":id", rId}
                     });
-                    sendJson(res, {{"success", true}, {"message", "Cập nhật thông tin đại lý thành công!"}, {"id", rId}});
+                    pushResellerToVps(db, targetResellerId);
                 } else {
-                    int64_t nextNum = db.queryScalar("SELECT COUNT(*) FROM saas_resellers").get<int64_t>() + 1;
-                    char codeBuf[32];
-                    std::snprintf(codeBuf, sizeof(codeBuf), "DL-%03lld", static_cast<long long>(nextNum));
-                    std::string rCode = getVal("reseller_code", codeBuf);
-                    if (rCode.empty()) rCode = codeBuf;
+                    std::transform(finalRCode.begin(), finalRCode.end(), finalRCode.begin(), [](unsigned char c) { return (char)std::toupper(c); });
+                    std::string rCode;
+                    if (!finalRCode.empty()) {
+                        if (!(finalRCode.size() == 4 && finalRCode.rfind("DL", 0) == 0 && isTwoDigits(finalRCode.substr(2, 2)))) {
+                            sendJson(res, {{"success", false}, {"message", "Mã đại lý bắt buộc đúng mẫu DLxx (2 chữ số, VD: DL01)!"}}, 400);
+                            return;
+                        }
+                        if (!db.queryRow("SELECT 1 FROM saas_resellers WHERE LOWER(reseller_code) = LOWER(:rc) LIMIT 1", {{":rc", finalRCode}}).is_null()) {
+                            sendJson(res, {{"success", false}, {"message", "Mã đại lý " + finalRCode + " đã tồn tại!"}}, 400);
+                            return;
+                        }
+                        rCode = finalRCode;
+                    } else {
+                        rCode = nextTwoDigitCode(db, "saas_resellers", "reseller_code", "DL");
+                        if (rCode.empty()) {
+                            sendJson(res, {{"success", false}, {"message", "Đã đạt giới hạn 99 mã đại lý (DL01-DL99)!"}}, 400);
+                            return;
+                        }
+                    }
+                    finalRCode = rCode;
 
-                    int64_t newId = db.execute(R"(
-                        INSERT INTO saas_resellers (reseller_code, company_name, contact_name, phone, email, tier, discount_percent, wallet_balance, status, notes)
-                        VALUES (:rc, :cn, :ct, :ph, :em, :tr, :dc, 0.0, :st, :nt)
+                    targetResellerId = db.execute(R"(
+                        INSERT INTO saas_resellers (reseller_code, company_name, contact_name, phone, email, city, tier, discount_percent, wallet_balance, status, notes, login_username, allow_haas_quote, allow_theme_studio)
+                        VALUES (:rc, :cn, :ct, :ph, :em, :cty, :tr, :dc, 0.0, :st, :nt, :lu, :ahq, :ats)
                     )", {
                         {":rc", rCode}, {":cn", compName}, {":ct", contact}, {":ph", phone},
-                        {":em", email}, {":tr", tier}, {":dc", discount}, {":st", status}, {":nt", notes}
+                        {":em", email}, {":cty", city}, {":tr", tier}, {":dc", discount}, {":st", status}, {":nt", notes},
+                        {":lu", loginUser}, {":ahq", allowHaasQuote >= 0 ? allowHaasQuote : 0}, {":ats", allowThemeStudio >= 0 ? allowThemeStudio : 0}
                     });
 
                     recordAuditLog(db, 0, "SuperAdmin", "super_admin", "ADD_RESELLER", rCode,
                         "Tạo đại lý phân phối mới: " + compName + " (Chiết khấu: " + std::to_string(static_cast<int>(discount)) + "%)",
                         "{}", req.remote_addr);
+                }
 
+                // Đồng bộ tài khoản đăng nhập Portal cho Đại lý vào saas_staff_users (role='reseller', reseller_id=targetResellerId)
+                if (!loginUser.empty() && targetResellerId > 0) {
+                    std::string staffStatus = (status == "active") ? "active" : "locked";
+                    std::string staffPerms = R"(["tenants.view","reseller.issue_license","tenants.hardware_lock","packages.release"])";
+                    auto existingStaff = db.queryRow("SELECT id FROM saas_staff_users WHERE reseller_id = :rid AND role = 'reseller' LIMIT 1", {{":rid", targetResellerId}});
+                    if (!existingStaff.is_null()) {
+                        int64_t exSid = getInt(existingStaff, "id", 0);
+                        if (!loginPass.empty()) {
+                            db.execute(R"(
+                                UPDATE saas_staff_users
+                                SET username = :un, password_hash = :pw, fullname = :fn, email = :em, phone = :ph,
+                                    department = :dp, status = :st, updated_at = datetime('now')
+                                WHERE id = :sid
+                            )", {
+                                {":un", loginUser}, {":pw", hashSaBcrypt(loginPass)}, {":fn", compName},
+                                {":em", email}, {":ph", phone}, {":dp", "Đại Lý: " + compName}, {":st", staffStatus}, {":sid", exSid}
+                            });
+                        } else {
+                            db.execute(R"(
+                                UPDATE saas_staff_users
+                                SET username = :un, fullname = :fn, email = :em, phone = :ph,
+                                    department = :dp, status = :st, updated_at = datetime('now')
+                                WHERE id = :sid
+                            )", {
+                                {":un", loginUser}, {":fn", compName},
+                                {":em", email}, {":ph", phone}, {":dp", "Đại Lý: " + compName}, {":st", staffStatus}, {":sid", exSid}
+                            });
+                        }
+                    } else {
+                        std::string rawPw = loginPass.empty() ? "123456" : loginPass;
+                        db.execute(R"(
+                            INSERT INTO saas_staff_users (username, password_hash, fullname, email, phone, role, department, permissions, status, reseller_id)
+                            VALUES (:un, :pw, :fn, :em, :ph, 'reseller', :dp, :pm, :st, :rid)
+                        )", {
+                            {":un", loginUser}, {":pw", hashSaBcrypt(rawPw)}, {":fn", compName},
+                            {":em", email}, {":ph", phone}, {":dp", "Đại Lý: " + compName},
+                            {":pm", staffPerms}, {":st", staffStatus}, {":rid", targetResellerId}
+                        });
+                    }
+                } else if (targetResellerId > 0) {
+                    // Đồng bộ trạng thái khóa nếu tạm khóa đại lý
+                    std::string staffStatus = (status == "active") ? "active" : "locked";
+                    db.execute("UPDATE saas_staff_users SET status = :st WHERE reseller_id = :rid AND role = 'reseller'",
+                        {{":st", staffStatus}, {":rid", targetResellerId}});
+                }
+
+                if (targetResellerId > 0) pushResellerToVps(db, targetResellerId);
+                if (rId > 0) {
+                    sendJson(res, {{"success", true}, {"message", "Cập nhật thông tin đại lý thành công!"}, {"id", rId}});
+                } else {
                     sendJson(res, {
                         {"success", true},
-                        {"message", "Tạo đại lý phân phối thành công (" + rCode + ")!"},
-                        {"id", newId},
-                        {"reseller_code", rCode}
+                        {"message", "Tạo đại lý phân phối thành công (" + finalRCode + ")!"},
+                        {"id", targetResellerId},
+                        {"reseller_code", finalRCode}
                     });
                 }
                 return;
@@ -2946,6 +4989,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     "Nạp " + std::to_string(static_cast<int64_t>(amount)) + "đ vào ví đại lý " + compName + " (Số dư mới: " + std::to_string(static_cast<int64_t>(newBal)) + "đ)",
                     "{}", req.remote_addr);
                 db.commit();
+                pushResellerToVps(db, rId);
 
                 sendJson(res, {
                     {"success", true},
@@ -2956,7 +5000,15 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
             }
 
             if (action == "get_reseller_wallet_logs") {
+                json su = getSaSessionUser(req);
+                std::string sRole = su.is_object() ? su.value("role", "") : "";
+                int64_t sessRid = su.is_object() ? su.value("reseller_id", int64_t(0)) : 0;
                 int64_t rId = getValInt("reseller_id", 0);
+                if (sRole == "reseller") rId = sessRid;
+                if (sRole == "reseller" && rId <= 0) {
+                    sendJson(res, {{"success", true}, {"data", json::array()}, {"logs", json::array()}});
+                    return;
+                }
                 std::string sql = "SELECT * FROM saas_reseller_wallet_logs WHERE 1=1";
                 std::vector<std::pair<std::string, json>> params;
                 if (rId > 0) {
@@ -2969,12 +5021,32 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 return;
             }
 
-            if (action == "reseller_issue_license") {
+            if (action == "reset_reseller_2fa") {
                 int64_t rId = getValInt("reseller_id", 0);
+                if (rId <= 0) { sendJson(res, {{"success", false}, {"message", "Thiếu reseller_id"}}, 400); return; }
+                db.execute("UPDATE saas_staff_users SET totp_enabled = 0, totp_secret = '', totp_recovery_codes = '[]' WHERE reseller_id = :rid", {{":rid", rId}});
+                recordAuditLog(db, 0, "SuperAdmin", "super_admin", "RESET_2FA", "RESELLER-" + std::to_string(rId), "Reset 2FA cho đại lý ID " + std::to_string(rId), "{}", req.remote_addr);
+                pushResellerToVps(db, rId);
+                sendJson(res, {{"success", true}, {"message", "Đã reset 2FA cho tài khoản đại lý thành công!"}});
+                return;
+            }
+
+            if (action == "reseller_issue_license") {
+                json su = getSaSessionUser(req);
+                std::string sRole = su.is_object() ? su.value("role", "") : "";
+                int64_t rId = getValInt("reseller_id", 0);
+                if (sRole == "reseller") {
+                    rId = su.value("reseller_id", int64_t(0));
+                }
                 std::string storeName = getVal("store_name");
-                std::string planCode = getVal("plan_code", "full_fb");
-                std::string period = getVal("period", "lifetime"); // 1m, 1y, lifetime
+                int64_t planId = getValInt("plan_id", 0);
+                std::string planCode = getVal("plan_code", "");
+                std::string period = getVal("period", "1y"); // 1m, 1y, lifetime
+                std::string ownerName = getVal("owner_name");
+                if (ownerName.empty()) ownerName = "Chủ Quán";
                 std::string ownerPhone = getVal("owner_phone");
+                std::string ownerEmail = getVal("owner_email");
+                std::string storeAddress = getVal("store_address");
 
                 if (rId <= 0 || storeName.empty()) {
                     sendJson(res, {{"success", false}, {"message", "Vui lòng chọn đại lý và nhập tên quán khách hàng!"}}, 400);
@@ -2996,23 +5068,31 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     if (rRow["discount_percent"].is_number()) discount = rRow["discount_percent"].get<double>();
                 }
 
-                // Tính giá niêm yết theo gói & thời hạn
-                double msrp = 4990000.0; // Mặc định gói Combo F&B Trọn đời
-                std::string planName = "Trọn Gói F&B Full Modules";
-                std::string expireDate = "2099-12-31";
-                int days = 36500;
-
-                if (period == "1m") {
-                    msrp = 399000.0;
-                    days = 31;
-                    time_t tExp = time(nullptr) + (days * 86400);
-                    char b[32]; strftime(b, sizeof(b), "%Y-%m-%d", localtime(&tExp)); expireDate = b;
-                } else if (period == "1y") {
-                    msrp = 3990000.0;
-                    days = 365;
-                    time_t tExp = time(nullptr) + (days * 86400);
-                    char b[32]; strftime(b, sizeof(b), "%Y-%m-%d", localtime(&tExp)); expireDate = b;
+                // Tính giá niêm yết & module động theo đúng gói đã chọn (STA / Pro / Pro-Max / Ultra) trong saas_plans
+                json pRow = nullptr;
+                if (planId > 0) {
+                    pRow = db.queryRow("SELECT id, plan_code, name, price_month, price_year, default_modules FROM saas_plans WHERE id = :pid LIMIT 1", {{":pid", planId}});
+                } else if (!planCode.empty()) {
+                    pRow = db.queryRow("SELECT id, plan_code, name, price_month, price_year, default_modules FROM saas_plans WHERE LOWER(plan_code) = LOWER(:pc) OR LOWER(name) = LOWER(:pc) LIMIT 1", {{":pc", planCode}});
                 }
+                if (pRow.is_null()) {
+                    pRow = db.queryRow("SELECT id, plan_code, name, price_month, price_year, default_modules FROM saas_plans ORDER BY sort_order ASC, id ASC LIMIT 1");
+                }
+
+                if (period == "lifetime") {
+                    sendJson(res, {{"success", false}, {"message", "Gói Trọn Đời đã ngừng áp dụng. Vui lòng chọn 1 tháng, 3 tháng, 6 tháng hoặc 1 năm!"}}, 400);
+                    return;
+                }
+                int64_t realPlanId = (!pRow.is_null()) ? getInt(pRow, "id", 1) : 1;
+                std::string planName = (!pRow.is_null() && !pRow.value("name", "").empty()) ? pRow.value("name", "") : "Gói Tiêu Chuẩn";
+                std::string planMods = (!pRow.is_null()) ? pRow.value("default_modules", "[]") : "[]";
+                auto pr = resolveResellerPeriodPricing(period, pRow, true);
+                period = pr.period;
+                double msrp = pr.msrp;
+                int days = pr.days;
+                time_t tExp = time(nullptr) + (days * 86400);
+                char b[32]; strftime(b, sizeof(b), "%Y-%m-%d", localtime(&tExp));
+                std::string expireDate = b;
 
                 double actualPrice = (msrp * (100.0 - discount)) / 100.0;
 
@@ -3024,15 +5104,26 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     return;
                 }
 
-                // Sinh License Key mới (CBNX-XXXX-XXXX-XXXX-XXXX)
+                // Sinh License Key mới (CBNX-XXXX-XXXX-XXXX-XXXX) & Mã quán theo quy chuẩn DLxx-xx / DLAA-xx
                 static constexpr char kAlnumChars[] = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
                 std::string newKey = generateRandomLicenseKey("CBNX", kAlnumChars, sizeof(kAlnumChars) - 1);
-                int64_t nextTid = db.queryScalar("SELECT COUNT(*) FROM saas_tenants").get<int64_t>() + 1;
-                char tCodeBuf[32];
-                std::snprintf(tCodeBuf, sizeof(tCodeBuf), "GP%03lld", static_cast<long long>(nextTid));
-                std::string tCode = tCodeBuf;
-
                 std::string rCode = getString(rRow, "reseller_code", "");
+                std::string chainPrefix = getVal("chain_prefix", "");
+                std::transform(chainPrefix.begin(), chainPrefix.end(), chainPrefix.begin(), [](unsigned char c) { return (char)std::toupper(c); });
+                std::string tCode;
+                if (!chainPrefix.empty()) {
+                    if (!isTwoUpperLetters(chainPrefix)) {
+                        sendJson(res, {{"success", false}, {"message", "Mã chuỗi AA phải gồm đúng 2 chữ cái IN HOA (A-Z)!"}}, 400);
+                        return;
+                    }
+                    tCode = nextTwoDigitCode(db, "saas_tenants", "tenant_code", "DL" + chainPrefix + "-");
+                } else {
+                    tCode = nextTwoDigitCode(db, "saas_tenants", "tenant_code", normalizeResellerCode2Digit(rCode) + "-");
+                }
+                if (tCode.empty()) {
+                    sendJson(res, {{"success", false}, {"message", "Đã hết dải số quán 01-99 cho đại lý/chuỗi này!"}}, 400);
+                    return;
+                }
                 std::string compName = getString(rRow, "company_name", "");
                 double newBal = curBal - actualPrice;
 
@@ -3053,21 +5144,26 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     {":cb", compName}
                 });
 
-                std::string allMods = R"(["pos_core","vietqr_payment","qr_customer_order","qr_table_order","advertising_promotions","promo_voucher_engine","kitchen_kds","inventory_recipes","ai_invoice_ocr","ai_dish_studio","advanced_reports","staff_shifts","staff_kpi","finance_reports","cloud_sync_backup","mod_media_stream","mod_network_qos","mod_card_payment"])";
-                std::string cycle = (period == "1m") ? "monthly" : ((period == "lifetime") ? "lifetime" : "yearly");
+                std::string fallbackMods = R"(["pos_core","vietqr_payment","qr_customer_order","qr_table_order","advertising_promotions","promo_voucher_engine","kitchen_kds","inventory_recipes","ai_invoice_ocr","advanced_reports","staff_shifts","staff_kpi","finance_reports","mod_media_stream","mod_network_qos","mod_card_payment","mod_payos_payment"])";
+                std::string emods = (planMods.size() > 2) ? planMods : fallbackMods;
+                std::string cycle = pr.cycle;
 
-                // 3. Tạo bản ghi cửa hàng saas_tenants
+                // 3. Tạo bản ghi cửa hàng saas_tenants (đã thanh toán qua ví ký quỹ -> payment_confirmed = 1, chờ đóng gói)
                 int64_t newTenantId = db.execute(R"(
                     INSERT INTO saas_tenants
                     (tenant_code, store_name, owner_name, phone, email, address,
                      plan_id, plan_name, billing_cycle, subscription_status, start_date, expire_date,
+                     workflow_stage, payment_confirmed, payment_confirmed_by, payment_confirmed_at, approval_status,
                      enabled_modules, license_key, note, logo_path, reseller_id, price_charged, created_at, updated_at)
-                    VALUES (:tc, :sn, 'Chủ Quán', :ph, '', '', 1, :pn, :cycle, 'active', date('now'), :ed, :emods, :lk, :nt, '', :rid, :pcost, datetime('now'), datetime('now'))
+                    VALUES (:tc, :sn, :on, :ph, :em, :ad, :pid, :pn, :cycle, 'active', date('now'), :ed,
+                            'pending_package', 1, :pcb, datetime('now'), 'approved',
+                            :emods, :lk, :nt, '', :rid, :pcost, datetime('now'), datetime('now'))
                 )", {
-                    {":tc", tCode}, {":sn", storeName}, {":ph", ownerPhone},
-                    {":pn", planName}, {":cycle", cycle}, {":ed", expireDate},
-                    {":emods", allMods}, {":lk", newKey},
-                    {":nt", "Đại lý " + compName + " (" + rCode + ") cấp bản quyền"},
+                    {":tc", tCode}, {":sn", storeName}, {":on", ownerName}, {":ph", ownerPhone}, {":em", ownerEmail}, {":ad", storeAddress},
+                    {":pid", realPlanId}, {":pn", planName}, {":cycle", cycle}, {":ed", expireDate},
+                    {":pcb", compName + " (" + rCode + ")"},
+                    {":emods", emods}, {":lk", newKey},
+                    {":nt", "Đại lý " + compName + " (" + rCode + ") cấp bản quyền (Ví ký quỹ)"},
                     {":rid", rId}, {":pcost", actualPrice}
                 });
 
@@ -3075,6 +5171,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     "Đại lý " + compName + " (" + rCode + ") cấp bản quyền " + newKey + " cho quán " + storeName + " (Trừ ví: " + std::to_string(static_cast<int64_t>(actualPrice)) + "đ)",
                     "{}", req.remote_addr);
                 db.commit();
+                autoProvisionMysqlForTenant(db, newTenantId, tCode, "");
 
                 sendJson(res, {
                     {"success", true},
@@ -3448,23 +5545,24 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
 
         if (action == "save_tenant_theme") {
             std::string tc = getString(body, "tenant_code", "");
-            std::string tj = body.contains("theme_json")
+            bool isReset = body.contains("reset") && body["reset"].is_boolean() && body["reset"].get<bool>();
+            std::string tj = (!isReset && body.contains("theme_json"))
                 ? (body["theme_json"].is_string() ? body["theme_json"].get<std::string>() : body["theme_json"].dump())
                 : "";
-            if (tc.empty() || tj.empty()) { sendError(res, "Thiếu mã quán hoặc dữ liệu theme_json!", 400); return; }
+            if (tc.empty() || (!isReset && tj.empty())) { sendError(res, "Thiếu mã quán hoặc dữ liệu theme_json!", 400); return; }
             auto t = db.queryRow("SELECT id, store_name FROM saas_tenants WHERE tenant_code = :tc LIMIT 1", {{":tc", tc}});
             if (t.is_null()) { sendError(res, "Không tìm thấy cửa hàng!", 404); return; }
             int64_t tid = getInt(t, "id", 0);
             try { db.execute("ALTER TABLE saas_tenants ADD COLUMN theme_json TEXT DEFAULT ''"); } catch (...) {}
             db.execute("UPDATE saas_tenants SET theme_json = :tj WHERE id = :id", {{":tj", tj}, {":id", tid}});
             bool pushed = StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_THEME", {{"theme_json", tj}}, true);
-            recordAuditLog(db, 0, "SuperAdmin", "super_admin", "SYNC_THEME", tc, "Cập nhật giao diện Theme Studio cho " + getString(t, "store_name", tc), "{}", req.remote_addr);
+            recordAuditLog(db, 0, "SuperAdmin", "super_admin", "SYNC_THEME", tc, (isReset ? "Khôi phục giao diện mặc định cho " : "Cập nhật giao diện Theme Studio cho ") + getString(t, "store_name", tc), "{}", req.remote_addr);
             sendJson(res, {
                 {"success", true},
                 {"online_delivered", pushed},
-                {"message", pushed
-                    ? ("Đã lưu & đẩy giao diện mới xuống quán " + getString(t, "store_name", tc) + " ngay lập tức!")
-                    : ("Đã lưu giao diện cho quán " + getString(t, "store_name", tc) + " (sẽ tự đồng bộ khi quán Online hoặc khi đóng gói lại).")}
+                {"message", isReset
+                    ? (pushed ? ("Đã khôi phục giao diện mặc định và đẩy xuống quán " + getString(t, "store_name", tc) + "!") : ("Đã khôi phục mặc định trong hệ thống cho " + getString(t, "store_name", tc) + "."))
+                    : (pushed ? ("Đã lưu & đẩy giao diện mới xuống quán " + getString(t, "store_name", tc) + " ngay lập tức!") : ("Đã lưu giao diện cho quán " + getString(t, "store_name", tc) + " (sẽ tự đồng bộ khi quán Online hoặc khi đóng gói lại)."))}
             });
             return;
         }
@@ -3803,6 +5901,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
 void MasterHandlers::handleLicenseVerification(const httplib::Request& req, httplib::Response& res) {
     try {
         auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
         json body = parseBody(req);
         std::string action = getAction(req, body);
         if (action.empty()) action = "verify";
@@ -4047,7 +6146,7 @@ static void handleLicensePoll(const httplib::Request& req, httplib::Response& re
             return;
         }
         std::string clientIp = extractClientWanIp(req);
-        std::string appVersion = body.value("app_version", "2.1.8");
+        std::string appVersion = body.value("app_version", "");
         int storePort = body.value("port", 8501);
         json runtime = body.contains("runtime") && body["runtime"].is_object() ? body["runtime"] : json::object();
         json netGeo = body.contains("net_geo") && body["net_geo"].is_object() ? body["net_geo"] : json::object();
@@ -4168,6 +6267,7 @@ static void handleLicenseAck(const httplib::Request& req, httplib::Response& res
 }
 
 void MasterHandlers::registerRoutes(httplib::Server& svr) {
+    MasterCluster::ensureMasterDbSchema(Database::instance());
     svr.Get("/api/super_admin", handleSuperAdmin);
     svr.Post("/api/super_admin", handleSuperAdmin);
     svr.Get("/api/super_admin.php", handleSuperAdmin);
@@ -4179,13 +6279,39 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
     svr.Post("/api/master", handleSuperAdmin);
     svr.Get("/api/master.php", handleSuperAdmin);
     svr.Post("/api/master.php", handleSuperAdmin);
-    svr.Get("/theme_studio", [](const httplib::Request&, httplib::Response& res) {
+    svr.Get("/theme_studio", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (!su.is_object() || su.value("id", int64_t(0)) <= 0) {
+            res.set_redirect("/super_admin");
+            return;
+        }
         fs::path p = SaleApp::Config::AppConfig::instance().getWebDir() / "theme_studio.html";
         if (!fs::exists(p)) { res.status = 404; res.set_content("theme_studio.html not found", "text/plain"); return; }
         std::ifstream ifs(p.string(), std::ios::binary);
         std::string c((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
         res.set_content(c, "text/html; charset=utf-8");
     });
+
+    auto serveProtectedBanggia = [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        json pu = getPartnerSessionUser(req);
+        bool authed = (su.is_object() && su.value("id", int64_t(0)) > 0) ||
+                      (pu.is_object() && pu.value("reseller_id", int64_t(0)) > 0);
+        if (!authed) {
+            res.status = 401;
+            res.set_content("401 Unauthorized - Vui long dang nhap de xem bang gia.", "text/plain; charset=utf-8");
+            return;
+        }
+        fs::path p = SaleApp::Config::AppConfig::instance().getWebDir() / "banggia.html";
+        if (!fs::exists(p)) p = SaleApp::Config::AppConfig::instance().getWebDir() / "assets" / "banggia.html";
+        if (!fs::exists(p)) { res.status = 404; res.set_content("banggia.html not found", "text/plain"); return; }
+        std::ifstream ifs(p.string(), std::ios::binary);
+        std::string c((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(c, "text/html; charset=utf-8");
+    };
+    svr.Get("/assets/banggia.html", serveProtectedBanggia);
+    svr.Get("/banggia.html", serveProtectedBanggia);
 
     // Remote Verification & Reverse Long-Polling Endpoints for Slaves (WAN)
     svr.Post("/api/license/verify", handleLicenseVerification);
@@ -4788,8 +6914,14 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         replyTunnelJson(res, {{"success", true}, {"lang", lang}, {"published_keys", applied}, {"message", "Đã xuất bản /locales/" + lang + ".json trên Master!"}});
     });
 
-    svr.Get("/i18n_studio.html", [](const httplib::Request&, httplib::Response& res) {
-        fs::path p = SaleApp::Config::AppConfig::instance().getBaseDir().parent_path() / "docs" / "16_QUAN_TRI_NGON_NGU_I18N_STUDIO.html";
+    svr.Get("/i18n_studio.html", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (!su.is_object() || su.value("id", int64_t(0)) <= 0) {
+            res.set_redirect("/super_admin");
+            return;
+        }
+        fs::path p = SaleApp::Config::AppConfig::instance().getWebDir() / "i18n_studio.html";
+        if (!fs::exists(p)) p = SaleApp::Config::AppConfig::instance().getBaseDir().parent_path() / "docs" / "16_QUAN_TRI_NGON_NGU_I18N_STUDIO.html";
         std::ifstream ifs(p, std::ios::binary);
         if (!ifs) { res.status = 404; return; }
         std::string content((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
@@ -4808,7 +6940,7 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         std::string bankId = req.has_param("bank_id") ? req.get_param_value("bank_id") : "MB";
         std::string accNo = req.has_param("account_no") ? req.get_param_value("account_no") : "0918608073";
         std::string accName = req.has_param("account_name") ? req.get_param_value("account_name") : "CYBERNEXUS SAAS";
-        std::string addInfo = req.has_param("add_info") ? req.get_param_value("add_info") : "GIA HAN SALEAPP";
+        std::string addInfo = req.has_param("add_info") ? req.get_param_value("add_info") : "GIA HAN CYBERNEXUS OS";
         long long amount = 0;
         if (req.has_param("amount")) {
             try { amount = std::stoll(req.get_param_value("amount")); } catch (...) { amount = 0; }
@@ -5005,7 +7137,15 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
                 else amount = qty * 1000.0;
             } else {
                 bType = "renew_plan";
-                double monthly = 299000.0;
+                double monthly = 0.0;
+                std::string curPlan = tenant.value("plan_name", "");
+                auto pRow = db.queryRow("SELECT price_month FROM saas_plans WHERE name = :pn OR plan_code = :pn LIMIT 1", {{":pn", curPlan}});
+                if (pRow.is_null()) {
+                    pRow = db.queryRow("SELECT price_month FROM saas_plans ORDER BY id ASC LIMIT 1");
+                }
+                if (!pRow.is_null() && pRow.contains("price_month") && pRow["price_month"].is_number()) {
+                    monthly = pRow["price_month"].get<double>();
+                }
                 if (qty >= 12) amount = std::round(monthly * qty * 0.85);
                 else if (qty >= 6) amount = std::round(monthly * qty * 0.90);
                 else amount = monthly * qty;
@@ -5156,70 +7296,11 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
     // SYNC-01: ON-DEMAND MYSQL BACKUP & PER-STORE SCHEMA PROVISIONING
     // ==========================================
     auto loadMysqlCfg = [](Database& db, std::string& host, std::string& port, std::string& user, std::string& pass) {
-        host = "127.0.0.1";
-        port = "3306";
-        user = "root";
-        pass = "";
-        auto rows = db.query("SELECT setting_key, setting_value FROM saas_settings WHERE setting_key LIKE 'mysql_backup_%'");
-        for (const auto& r : rows) {
-            std::string k = r.value("setting_key", "");
-            std::string v = r.value("setting_value", "");
-            if (k == "mysql_backup_host" && !v.empty()) host = v;
-            else if (k == "mysql_backup_port" && !v.empty()) port = v;
-            else if (k == "mysql_backup_user" && !v.empty()) user = v;
-            else if (k == "mysql_backup_pass_enc" && !v.empty()) {
-                pass = CyberNexus::PinVault::decryptPinForLicense(v, "CYBERNEXUS_MYSQL_MASTER_KEY");
-            }
-        }
+        loadMysqlCfgStatic(db, host, port, user, pass);
     };
 
     auto runMysqlWorker = [](const std::vector<std::string>& args) -> json {
-        fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
-        std::vector<fs::path> candidates = {
-            baseDir / "tools" / "mysql_backup_sync.py",
-            baseDir.parent_path() / "tools" / "mysql_backup_sync.py",
-            baseDir.parent_path().parent_path() / "tools" / "mysql_backup_sync.py",
-            fs::current_path() / "tools" / "mysql_backup_sync.py"
-        };
-        fs::path scriptPath;
-        std::error_code ec;
-        for (const auto& c : candidates) {
-            if (fs::exists(c, ec)) { scriptPath = c; break; }
-        }
-        if (scriptPath.empty()) {
-            return {{"success", false}, {"message", "Không tìm thấy worker tools/mysql_backup_sync.py trên Master!"}};
-        }
-        auto qArg = [](const std::string& s) {
-            std::string out = "\"";
-            for (char c : s) {
-                if (c == '"') out += "\\\"";
-                else if (c != '\r' && c != '\n') out += c;
-            }
-            out += "\"";
-            return out;
-        };
-        std::string cmd = "python " + qArg(scriptPath.string());
-        for (const auto& a : args) cmd += " " + qArg(a);
-        cmd += " 2>&1";
-#ifdef _WIN32
-        FILE* pipe = _popen(cmd.c_str(), "r");
-#else
-        FILE* pipe = popen(cmd.c_str(), "r");
-#endif
-        if (!pipe) return {{"success", false}, {"message", "Không thể khởi chạy Python worker MySQL!"}};
-        std::string out;
-        char buf[1024];
-        while (fgets(buf, sizeof(buf), pipe)) out += buf;
-#ifdef _WIN32
-        _pclose(pipe);
-#else
-        pclose(pipe);
-#endif
-        size_t jpos = out.rfind('{');
-        if (jpos != std::string::npos) {
-            try { return json::parse(out.substr(jpos)); } catch (...) {}
-        }
-        return {{"success", false}, {"message", out.empty() ? "Worker không trả dữ liệu" : out.substr(0, 300)}};
+        return runMysqlWorkerStatic(args);
     };
 
     svr.Get("/api/admin/mysql_backup_config", [loadMysqlCfg](const httplib::Request& req, httplib::Response& res) {
@@ -5235,6 +7316,7 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         json su = getSaSessionUser(req);
         if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
         auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
         json body = parseBody(req);
         std::string action = body.value("action", "save");
         std::string host = body.value("host", "127.0.0.1");
@@ -5247,6 +7329,23 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
             pass = opass;
         }
         if (action == "test") {
+            if (host.rfind("http://", 0) == 0 || host.rfind("https://", 0) == 0) {
+                try {
+                    httplib::Client cli(host);
+                    cli.set_connection_timeout(6, 0);
+                    cli.set_read_timeout(12, 0);
+                    auto hdrs = MasterCluster::buildSignedHeaders("GET", "/api/cluster/remote_status", "");
+                    auto r = cli.Get("/api/cluster/remote_status", hdrs);
+                    if (r && r->status == 200) {
+                        sendJson(res, {{"success", true}, {"message", "Kết nối Relay tới Master MySQL (" + host + ") thành công! (VPS không cần cài MySQL)"}});
+                    } else {
+                        sendJson(res, {{"success", false}, {"message", "Không kết nối được Master Relay " + host + " (HTTP " + (r ? std::to_string(r->status) : std::string("TIMEOUT")) + ")"}}, 400);
+                    }
+                } catch (const std::exception& e) {
+                    sendJson(res, {{"success", false}, {"message", std::string("Lỗi kết nối Relay: ") + e.what()}}, 400);
+                }
+                return;
+            }
             json r = runMysqlWorker({"test", "--host", host, "--port", port, "--user", user, "--password", pass});
             sendJson(res, r, r.value("success", false) ? 200 : 400);
             return;
@@ -5262,7 +7361,7 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         upsert("mysql_backup_port", port);
         upsert("mysql_backup_user", user);
         if (!pass.empty()) {
-            upsert("mysql_backup_pass_enc", CyberNexus::PinVault::encryptPinForLicense(pass, "CYBERNEXUS_MYSQL_MASTER_KEY"));
+            upsert("mysql_backup_pass_enc", CyberNexus::PinVault::encryptSecret(pass, "CYBERNEXUS_MYSQL_MASTER_KEY"));
         }
         sendJson(res, {{"success", true}, {"message", "Đã lưu cấu hình MySQL Backup Server (mật khẩu đã mã hóa AES-256)!"}});
     });
@@ -5271,6 +7370,7 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         json su = getSaSessionUser(req);
         if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
         auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
         json body = parseBody(req);
         int64_t tid = body.value("tenant_id", int64_t(0));
         std::string action = body.value("action", "status");
@@ -5281,7 +7381,7 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         std::string tCode = (tRow.contains("tenant_code") && tRow["tenant_code"].is_string()) ? tRow["tenant_code"].get<std::string>() : "store";
         std::string codeLower = tCode;
         std::transform(codeLower.begin(), codeLower.end(), codeLower.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-        std::string schemaName = "cn_store_" + codeLower;
+        std::string schemaName = SaleApp::Config::AppConfig::instance().getMysqlSchemaPrefix() + codeLower;
         std::string storeUser = codeLower;
 
         if (action == "toggle") {
@@ -5293,7 +7393,27 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
                 std::string pinEnc = (tRow.contains("default_pin_enc") && tRow["default_pin_enc"].is_string()) ? tRow["default_pin_enc"].get<std::string>() : "";
                 std::string pin6 = CyberNexus::PinVault::decryptPinForLicense(pinEnc, lk);
                 if (pin6.empty()) pin6 = "123456";
-                json prov = runMysqlWorker({"provision", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--store-user", storeUser, "--store-pass", pin6});
+                json prov;
+                if (host.rfind("http://", 0) == 0 || host.rfind("https://", 0) == 0) {
+                    try {
+                        httplib::Client cli(host);
+                        cli.set_connection_timeout(8, 0);
+                        cli.set_read_timeout(20, 0);
+                        std::string reqBody = json({{"tenant_code", tCode}, {"store_pass", pin6}}).dump();
+                        auto hdrs = MasterCluster::buildSignedHeaders("POST", "/api/cluster/provision_store_mysql", reqBody);
+                        auto r = cli.Post("/api/cluster/provision_store_mysql", hdrs, reqBody, "application/json");
+                        if (r && !r->body.empty()) {
+                            prov = json::parse(r->body, nullptr, false);
+                            if (!prov.is_object()) prov = {{"success", false}, {"message", "Phản hồi không hợp lệ từ Master Relay"}};
+                        } else {
+                            prov = {{"success", false}, {"message", "Không gọi được Master Relay " + host + " (" + (r ? std::to_string(r->status) : std::string("TIMEOUT")) + ")"}};
+                        }
+                    } catch (const std::exception& e) {
+                        prov = {{"success", false}, {"message", std::string("Lỗi Relay provision: ") + e.what()}};
+                    }
+                } else {
+                    prov = runMysqlWorker({"provision", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--store-user", storeUser, "--store-pass", pin6});
+                }
                 if (!prov.value("success", false)) { sendJson(res, prov, 400); return; }
                 db.execute("UPDATE saas_tenants SET mysql_backup_enabled = 1, mysql_schema = :sc, mysql_user = :su WHERE id = :id",
                     {{":sc", prov.value("schema", schemaName)}, {":su", prov.value("mysql_user", storeUser + "@localhost")}, {":id", tid}});
@@ -5314,6 +7434,103 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
             StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_DB_BACKUP", {{"schema", schemaName}}, true);
             db.execute("UPDATE saas_tenants SET last_mysql_sync_status = 'pending' WHERE id = :id", {{":id", tid}});
             sendJson(res, {{"success", true}, {"message", "Đã gửi lệnh ĐỒNG BỘ CSDL tức thì xuống quán " + tCode + " (chỉ quán này thực thi)."}});
+            return;
+        }
+
+        if (action == "sync_from_vps") {
+            if (tRow.value("mysql_backup_enabled", 0) != 1) {
+                sendJson(res, {{"success", false}, {"message", "Vui lòng BẬT chế độ sao lưu MySQL cho quán này trước khi đồng bộ!"}}, 400);
+                return;
+            }
+            std::string vpsUrl = SaleApp::Config::AppConfig::instance().getVpsMasterUrl();
+            if (vpsUrl.empty()) {
+                sendJson(res, {{"success", false}, {"message", "Chưa cấu hình địa chỉ VPS Master URL!"}}, 400);
+                return;
+            }
+            std::string host, port, user, pass;
+            loadMysqlCfg(db, host, port, user, pass);
+            db.execute("UPDATE saas_tenants SET last_mysql_sync_status = 'pending', last_mysql_sync_summary = 'Đang gửi lệnh chụp snapshot mới qua VPS Master...' WHERE id = :id", {{":id", tid}});
+            std::thread([tid, tCode, schemaName, host, port, user, pass, vpsUrl]() {
+                auto setStatus = [tid](const std::string& st, const std::string& msg) {
+                    try {
+                        Database::instance().execute(
+                            "UPDATE saas_tenants SET last_mysql_sync_at = datetime('now','localtime'), last_mysql_sync_status = :st, last_mysql_sync_summary = :sm WHERE id = :id",
+                            {{":st", st}, {":sm", msg}, {":id", tid}});
+                    } catch (...) {}
+                };
+                try {
+                    httplib::Client cli(vpsUrl);
+                    cli.set_connection_timeout(8, 0);
+                    cli.set_read_timeout(180, 0);
+                    std::string codeLow = tCode;
+                    std::transform(codeLow.begin(), codeLow.end(), codeLow.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+                    auto findLatestOnVps = [&]() -> std::pair<std::string, std::string> {
+                        auto manHdrs = MasterCluster::buildSignedHeaders("GET", "/api/cluster/manifest_files", "");
+                        auto manRes = cli.Get("/api/cluster/manifest_files", manHdrs);
+                        if (!manRes || manRes->status != 200) return {"", ""};
+                        json mj = json::parse(manRes->body, nullptr, false);
+                        std::string bRel, bSha;
+                        if (mj.is_object() && mj.contains("files") && mj["files"].is_array()) {
+                            for (const auto& f : mj["files"]) {
+                                std::string rel = f.value("rel", "");
+                                std::string relLow = rel;
+                                std::transform(relLow.begin(), relLow.end(), relLow.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+                                if (relLow.rfind("backups/" + codeLow + "/", 0) != 0) continue;
+                                if (relLow.size() < 3 || relLow.substr(relLow.size() - 3) != ".db") continue;
+                                if (bRel.empty() || rel > bRel) { bRel = rel; bSha = f.value("sha256", ""); }
+                            }
+                        }
+                        return {bRel, bSha};
+                    };
+
+                    auto [oldRel, oldSha] = findLatestOnVps();
+                    // Ask VPS Master to trigger a fresh SYNC_DB_BACKUP down to the store
+                    std::string trigBody = json({{"tenant_code", tCode}}).dump();
+                    auto trigHdrs = MasterCluster::buildSignedHeaders("POST", "/api/cluster/trigger_store_backup", trigBody);
+                    auto trigRes = cli.Post("/api/cluster/trigger_store_backup", trigHdrs, trigBody, "application/json");
+                    std::string bestRel = oldRel, bestSha = oldSha;
+                    if (trigRes && trigRes->status == 200) {
+                        for (int w = 0; w < 9; ++w) {
+                            std::this_thread::sleep_for(std::chrono::seconds(2));
+                            auto [curRel, curSha] = findLatestOnVps();
+                            if (!curRel.empty() && curRel > oldRel) {
+                                bestRel = curRel;
+                                bestSha = curSha;
+                                break;
+                            }
+                        }
+                    }
+                    if (bestRel.empty()) {
+                        setStatus("error", "VPS chưa có bản sao lưu nào của quán " + tCode + " (backups/" + tCode + "/*.db).");
+                        return;
+                    }
+                    auto fHdrs = MasterCluster::buildSignedHeaders("GET", "/api/cluster/file", "");
+                    std::string qPath = "/api/cluster/file?rel=" + httplib::detail::encode_url(bestRel);
+                    auto fr = cli.Get(qPath.c_str(), fHdrs);
+                    if (!fr || fr->status != 200 || fr->body.empty()) {
+                        setStatus("error", "Không tải được " + bestRel + " từ VPS (" + (fr ? std::to_string(fr->status) : std::string("TIMEOUT")) + ")");
+                        return;
+                    }
+                    if (!bestSha.empty() && AuthService::sha256(fr->body) != bestSha) {
+                        setStatus("error", "Checksum bản sao lưu " + bestRel + " từ VPS không khớp!");
+                        return;
+                    }
+                    fs::path dst = SaleApp::Config::AppConfig::instance().getBaseDir() / fs::u8path("dr_" + bestRel);
+                    std::error_code ec;
+                    fs::create_directories(dst.parent_path(), ec);
+                    {
+                        std::ofstream ofs(dst, std::ios::binary | std::ios::trunc);
+                        ofs.write(fr->body.data(), static_cast<std::streamsize>(fr->body.size()));
+                    }
+                    json imp = runMysqlWorkerStatic({"import", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--sqlite", dst.string()});
+                    bool ok = imp.value("success", false);
+                    setStatus(ok ? "ok" : "error", std::string("[Từ VPS: ") + fs::path(bestRel).filename().string() + "] " + imp.value("message", ""));
+                } catch (const std::exception& e) {
+                    setStatus("error", std::string("Lỗi đồng bộ từ VPS: ") + e.what());
+                }
+            }).detach();
+            sendJson(res, {{"success", true}, {"message", "Đã gửi lệnh qua VPS Master để chụp snapshot mới nhất của " + tCode + " và đổ vào MySQL local."}});
             return;
         }
 
@@ -5350,6 +7567,243 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
     });
 
     // Cloud Backup Upload from Slave (SQLite snapshot + On-Demand MySQL import)
+    // 1) List backup .db files for a store (backups/<tCode> + dr_backups/<tCode>)
+    svr.Get("/api/admin/tenants/backups", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        int64_t tid = 0;
+        if (req.has_param("tenant_id")) { try { tid = std::stoll(req.get_param_value("tenant_id")); } catch (...) {} }
+        if (tid <= 0) { sendJson(res, {{"success", false}, {"message", "Thiếu tenant_id!"}}, 400); return; }
+        auto& db = Database::instance();
+        auto tRow = db.queryRow("SELECT id, tenant_code, store_name FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", tid}});
+        if (tRow.is_null()) { sendJson(res, {{"success", false}, {"message", "Không tìm thấy quán!"}}, 404); return; }
+        std::string tCode = tRow.value("tenant_code", "");
+        fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
+        json items = json::array();
+        std::error_code ec;
+        for (const char* sub : {"backups", "dr_backups"}) {
+            fs::path dir = baseDir / sub / tCode;
+            if (!fs::exists(dir, ec)) continue;
+            for (const auto& e : fs::directory_iterator(dir, ec)) {
+                if (!e.is_regular_file(ec) || e.path().extension() != ".db") continue;
+                auto sz = e.file_size(ec);
+                items.push_back({
+                    {"source", sub},
+                    {"filename", e.path().filename().string()},
+                    {"size_bytes", sz},
+                    {"size_mb", std::round((double)sz / 1048576.0 * 100.0) / 100.0}
+                });
+            }
+        }
+        std::sort(items.begin(), items.end(), [](const json& a, const json& b) {
+            return a.value("filename", "") > b.value("filename", "");
+        });
+        sendJson(res, {{"success", true}, {"tenant_code", tCode}, {"store_name", tRow.value("store_name", "")}, {"backups", items}});
+    });
+
+    // 2) Enqueue RESTORE_DB_BACKUP (full restore or clone_template) to a store
+    svr.Post("/api/admin/tenants/restore_backup", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        json body = parseBody(req);
+        int64_t tid = body.value("tenant_id", int64_t(0));
+        std::string filename = body.value("filename", "");
+        std::string source = body.value("source", "backups");
+        std::string mode = body.value("mode", "full");
+        if (mode != "full" && mode != "clone_template") mode = "full";
+        if (source != "backups" && source != "dr_backups") source = "backups";
+        if (tid <= 0 || filename.empty() || filename.find("..") != std::string::npos || filename.find('/') != std::string::npos || filename.find('\\') != std::string::npos) {
+            sendJson(res, {{"success", false}, {"message", "Tham số restore không hợp lệ!"}}, 400);
+            return;
+        }
+        auto& db = Database::instance();
+        auto tRow = db.queryRow("SELECT id, tenant_code, store_name, license_key FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", tid}});
+        if (tRow.is_null()) { sendJson(res, {{"success", false}, {"message", "Không tìm thấy quán!"}}, 404); return; }
+        std::string tCode = tRow.value("tenant_code", "");
+        std::string lKey = tRow.value("license_key", "");
+        fs::path filePath = SaleApp::Config::AppConfig::instance().getBaseDir() / source / tCode / filename;
+        std::error_code ec;
+        if (!fs::exists(filePath, ec) || !fs::is_regular_file(filePath, ec)) {
+            sendJson(res, {{"success", false}, {"message", "Không tìm thấy file backup: " + filename}}, 404);
+            return;
+        }
+        std::ifstream ifs(filePath, std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        std::string sha = AuthService::sha256(bytes);
+        std::string tok = AuthService::sha256(lKey + ":" + filename + ":" + std::to_string(std::time(nullptr))).substr(0, 32);
+        {
+            std::lock_guard<std::mutex> lk(g_restoreTokMtx);
+            g_restoreTokens[tok] = PendingRestoreToken{filePath.string(), lKey, std::time(nullptr) + 1800};
+        }
+        bool online = StoreTunnelManager::instance().enqueueCommand(tid, "RESTORE_DB_BACKUP", {
+            {"download_url", "/api/slave/restore_file?token=" + tok},
+            {"sha256", sha},
+            {"filename", filename},
+            {"mode", mode}
+        }, true);
+        recordAuditLog(db, 0, "SuperAdmin", "super_admin", "RESTORE_DB_BACKUP", tCode,
+            "Gửi lệnh khôi phục (" + mode + ") từ bản " + filename + " xuống quán " + tCode, "{}", req.remote_addr);
+        sendJson(res, {{"success", true}, {"online", online}, {"message", "Đã gửi lệnh Restore (" + filename + ") xuống quán " + tCode + (online ? " (đang thực thi)." : " (đã xếp hàng chờ quán online).")}});
+    });
+
+    // 3) Slave downloads the .db snapshot using short-lived restore token + License Key
+    svr.Get("/api/slave/restore_file", [](const httplib::Request& req, httplib::Response& res) {
+        std::string tok = req.has_param("token") ? req.get_param_value("token") : "";
+        std::string lKey = req.has_header("X-License-Key") ? req.get_header_value("X-License-Key") : "";
+        if (tok.empty() || lKey.empty()) { sendError(res, "Missing token or license", 401); return; }
+        PendingRestoreToken prt;
+        {
+            std::lock_guard<std::mutex> lk(g_restoreTokMtx);
+            auto it = g_restoreTokens.find(tok);
+            if (it == g_restoreTokens.end() || it->second.expiresAt < std::time(nullptr) || it->second.targetLicenseKey != lKey) {
+                sendError(res, "Invalid or expired restore token", 403);
+                return;
+            }
+            prt = it->second;
+        }
+        std::ifstream ifs(prt.filePath, std::ios::binary);
+        if (!ifs.is_open()) { sendError(res, "Backup file missing", 404); return; }
+        std::string body((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        res.set_content(body, "application/octet-stream");
+    });
+
+    // 4) Chain Management (Chuỗi quán cùng 1 chủ)
+    svr.Get("/api/admin/chains", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
+        json chains = db.query("SELECT * FROM saas_chains ORDER BY id DESC");
+        json tenants = db.query("SELECT id, tenant_code, store_name, owner_name, phone, subscription_status, COALESCE(chain_id,0) AS chain_id, COALESCE(last_mysql_sync_at,'') AS last_mysql_sync_at FROM saas_tenants WHERE subscription_status != 'deleted' ORDER BY id ASC");
+        for (auto& ch : chains) {
+            int64_t cid = getInt(ch, "id", 0);
+            json members = json::array();
+            for (const auto& t : tenants) {
+                if (getInt(t, "chain_id", 0) == cid) members.push_back(t);
+            }
+            ch["stores"] = members;
+        }
+        sendJson(res, {{"success", true}, {"chains", chains}, {"tenants", tenants}});
+    });
+
+    svr.Post("/api/admin/chains/save", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
+        json body = parseBody(req);
+        int64_t cid = body.value("id", int64_t(0));
+        std::string ccode = body.value("chain_code", "");
+        std::string cname = body.value("chain_name", "");
+        std::string oname = body.value("owner_name", "");
+        std::string ophone = body.value("owner_phone", "");
+        std::string note = body.value("note", "");
+        if (cname.empty()) { sendJson(res, {{"success", false}, {"message", "Vui lòng nhập Tên chuỗi quán!"}}, 400); return; }
+        if (ccode.empty()) ccode = "CH" + std::to_string(static_cast<long long>(std::time(nullptr)));
+        if (cid <= 0) {
+            cid = db.execute("INSERT INTO saas_chains (chain_code, chain_name, owner_name, owner_phone, note) VALUES (:cc, :cn, :on, :op, :nt)",
+                {{":cc", ccode}, {":cn", cname}, {":on", oname}, {":op", ophone}, {":nt", note}});
+        } else {
+            db.execute("UPDATE saas_chains SET chain_code=:cc, chain_name=:cn, owner_name=:on, owner_phone=:op, note=:nt WHERE id=:id",
+                {{":cc", ccode}, {":cn", cname}, {":on", oname}, {":op", ophone}, {":nt", note}, {":id", cid}});
+            db.execute("UPDATE saas_tenants SET chain_id = 0 WHERE chain_id = :id", {{":id", cid}});
+        }
+        if (body.contains("tenant_ids") && body["tenant_ids"].is_array()) {
+            for (const auto& tidv : body["tenant_ids"]) {
+                int64_t tid = tidv.is_number() ? tidv.get<int64_t>() : 0;
+                if (tid > 0) db.execute("UPDATE saas_tenants SET chain_id = :cid WHERE id = :tid", {{":cid", cid}, {":tid", tid}});
+            }
+        }
+        sendJson(res, {{"success", true}, {"id", cid}, {"message", "Đã lưu chuỗi quán " + cname + "!"}});
+    });
+
+    svr.Post("/api/admin/chains/delete", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        json body = parseBody(req);
+        int64_t cid = body.value("id", int64_t(0));
+        auto& db = Database::instance();
+        db.execute("UPDATE saas_tenants SET chain_id = 0 WHERE chain_id = :id", {{":id", cid}});
+        db.execute("DELETE FROM saas_chains WHERE id = :id", {{":id", cid}});
+        sendJson(res, {{"success", true}, {"message", "Đã xóa chuỗi quán!"}});
+    });
+
+    svr.Post("/api/admin/chains/backup_all", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        json body = parseBody(req);
+        int64_t cid = body.value("chain_id", int64_t(0));
+        auto& db = Database::instance();
+        json stores = db.query("SELECT id, tenant_code, store_name FROM saas_tenants WHERE chain_id = :cid AND subscription_status != 'deleted'", {{":cid", cid}});
+        int queued = 0;
+        for (const auto& s : stores) {
+            int64_t tid = getInt(s, "id", 0);
+            std::string tCode = s.value("tenant_code", "");
+            std::string codeLow = tCode;
+            std::transform(codeLow.begin(), codeLow.end(), codeLow.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+            if (tid > 0) {
+                StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_DB_BACKUP", {{"schema", "cn_store_" + codeLow}}, true);
+                queued++;
+            }
+        }
+        sendJson(res, {{"success", true}, {"count", queued}, {"message", "Đã gửi lệnh Backup đồng loạt tới " + std::to_string(queued) + " chi nhánh trong chuỗi!"}});
+    });
+
+    svr.Post("/api/admin/chains/clone_template", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getSaSessionUser(req);
+        if (su.is_null() || !su.is_object()) { sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập SuperAdmin!"}}, 401); return; }
+        json body = parseBody(req);
+        int64_t srcTid = body.value("source_tenant_id", int64_t(0));
+        int64_t dstTid = body.value("target_tenant_id", int64_t(0));
+        if (srcTid <= 0 || dstTid <= 0 || srcTid == dstTid) {
+            sendJson(res, {{"success", false}, {"message", "Vui lòng chọn Quán nguồn và Chi nhánh đích khác nhau!"}}, 400);
+            return;
+        }
+        auto& db = Database::instance();
+        auto srcRow = db.queryRow("SELECT id, tenant_code, store_name FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", srcTid}});
+        auto dstRow = db.queryRow("SELECT id, tenant_code, store_name, license_key FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", dstTid}});
+        if (srcRow.is_null() || dstRow.is_null()) { sendJson(res, {{"success", false}, {"message", "Không tìm thấy quán!"}}, 404); return; }
+        std::string srcCode = srcRow.value("tenant_code", "");
+        std::string dstCode = dstRow.value("tenant_code", "");
+        std::string dstKey = dstRow.value("license_key", "");
+
+        fs::path bestFile;
+        std::string bestName;
+        std::error_code ec;
+        fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
+        for (const char* sub : {"backups", "dr_backups"}) {
+            fs::path dir = baseDir / sub / srcCode;
+            if (!fs::exists(dir, ec)) continue;
+            for (const auto& e : fs::directory_iterator(dir, ec)) {
+                if (e.is_regular_file(ec) && e.path().extension() == ".db") {
+                    std::string fn = e.path().filename().string();
+                    if (bestName.empty() || fn > bestName) { bestName = fn; bestFile = e.path(); }
+                }
+            }
+        }
+        if (bestFile.empty()) {
+            sendJson(res, {{"success", false}, {"message", "Quán nguồn " + srcCode + " chưa có bản Backup nào. Hãy Backup quán nguồn trước!"}}, 400);
+            return;
+        }
+        std::ifstream ifs(bestFile, std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        std::string sha = AuthService::sha256(bytes);
+        std::string tok = AuthService::sha256(dstKey + ":" + bestName + ":" + std::to_string(std::time(nullptr))).substr(0, 32);
+        {
+            std::lock_guard<std::mutex> lk(g_restoreTokMtx);
+            g_restoreTokens[tok] = PendingRestoreToken{bestFile.string(), dstKey, std::time(nullptr) + 1800};
+        }
+        bool online = StoreTunnelManager::instance().enqueueCommand(dstTid, "RESTORE_DB_BACKUP", {
+            {"download_url", "/api/slave/restore_file?token=" + tok},
+            {"sha256", sha},
+            {"filename", bestName},
+            {"mode", "clone_template"}
+        }, true);
+        recordAuditLog(db, 0, "SuperAdmin", "super_admin", "CHAIN_CLONE_TEMPLATE", dstCode,
+            "Nhân bản Menu/Công thức/Khách VIP từ " + srcCode + " sang chi nhánh " + dstCode, "{}", req.remote_addr);
+        sendJson(res, {{"success", true}, {"online", online}, {"message", "Đã gửi lệnh Nhân bản Menu & Cấu hình từ " + srcCode + " sang " + dstCode + (online ? "!" : " (đã xếp hàng chờ chi nhánh online).")}});
+    });
+
     svr.Post("/api/slave/backup", [loadMysqlCfg, runMysqlWorker](const httplib::Request& req, httplib::Response& res) {
         try {
             std::string lKey = req.has_header("X-License-Key") ? req.get_header_value("X-License-Key") : "";
@@ -5391,6 +7845,7 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
             }
             ofs.write(req.body.data(), static_cast<std::streamsize>(req.body.size()));
             ofs.close();
+            rotateBackupFiles(backupRoot, 20);
 
             int64_t tid = tenant.value("id", int64_t(0));
             bool triggerMysql = (tenant.value("mysql_backup_enabled", 0) == 1) && (req.has_header("X-Trigger-Mysql-Sync") && req.get_header_value("X-Trigger-Mysql-Sync") == "1");
@@ -5402,8 +7857,32 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
                 std::string host, port, user, pass;
                 loadMysqlCfg(db, host, port, user, pass);
                 std::string dbFileStr = outPath.string();
-                std::thread([tid, schemaName, host, port, user, pass, dbFileStr, runMysqlWorker]() {
-                    json imp = runMysqlWorker({"import", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--sqlite", dbFileStr});
+                std::thread([tid, tCode, schemaName, host, port, user, pass, dbFileStr, runMysqlWorker]() {
+                    json imp;
+                    if (host.rfind("http://", 0) == 0 || host.rfind("https://", 0) == 0) {
+                        try {
+                            std::ifstream ifs(dbFileStr, std::ios::binary);
+                            std::string bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+                            std::string sha = AuthService::sha256(bytes);
+                            httplib::Client cli(host);
+                            cli.set_connection_timeout(8, 0);
+                            cli.set_read_timeout(180, 0);
+                            auto hdrs = MasterCluster::buildSignedHeaders("POST", "/api/cluster/import_store_mysql", bytes);
+                            hdrs.emplace("X-Tenant-Code", tCode);
+                            hdrs.emplace("X-Snapshot-Sha256", sha);
+                            auto r = cli.Post("/api/cluster/import_store_mysql", hdrs, bytes, "application/octet-stream");
+                            if (r && !r->body.empty()) {
+                                imp = json::parse(r->body, nullptr, false);
+                                if (!imp.is_object()) imp = {{"success", false}, {"message", "Phản hồi không hợp lệ từ Master Relay"}};
+                            } else {
+                                imp = {{"success", false}, {"message", "Không chuyển tiếp được snapshot sang Master Relay " + host + " (" + (r ? std::to_string(r->status) : std::string("TIMEOUT")) + ")"}};
+                            }
+                        } catch (const std::exception& e) {
+                            imp = {{"success", false}, {"message", std::string("Lỗi Relay MySQL: ") + e.what()}};
+                        }
+                    } else {
+                        imp = runMysqlWorker({"import", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--sqlite", dbFileStr});
+                    }
                     std::string st = imp.value("success", false) ? "ok" : "error";
                     std::string msg = imp.value("message", "");
                     try {
@@ -5429,10 +7908,330 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
 
     auto isClusterSa = [](const httplib::Request& req) -> bool {
         json su = getSaSessionUser(req);
-        if (!su.is_null() && su.is_object()) return true;
+        if (!su.is_null() && su.is_object()) {
+            std::string r = su.value("role", "");
+            return !r.empty() && r != "reseller";
+        }
         auto userOpt = AuthService::instance().authenticate(req);
         return userOpt.has_value() && userOpt->is_super_admin;
     };
+
+    // MOD-RESELLER-GDRIVE-01: Chuyển hướng tải bộ cài qua link Google Drive (KHÔNG lưu/phục vụ file .zip trên VPS)
+    svr.Get("/api/reseller/download_package", [](const httplib::Request& req, httplib::Response& res) {
+        json pUser = getPartnerSessionUser(req);
+        json saUser = getSaSessionUser(req);
+        if ((!pUser.is_object()) && (!saUser.is_object())) {
+            sendJson(res, {{"success", false}, {"message", "Phiên đăng nhập đã hết hạn!"}}, 401);
+            return;
+        }
+        std::string tCode = req.has_param("tenant_code") ? req.get_param_value("tenant_code") : "";
+        int64_t tid = 0;
+        if (req.has_param("tenant_id")) {
+            try { tid = std::stoll(req.get_param_value("tenant_id")); } catch (...) {}
+        }
+        auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
+        auto tenant = (tid > 0)
+            ? db.queryRow("SELECT id, tenant_code, store_name, reseller_id, COALESCE(package_download_url,'') AS package_download_url, COALESCE(license_key,'') AS license_key, COALESCE(default_pin_enc,'') AS default_pin_enc FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", tid}})
+            : db.queryRow("SELECT id, tenant_code, store_name, reseller_id, COALESCE(package_download_url,'') AS package_download_url, COALESCE(license_key,'') AS license_key, COALESCE(default_pin_enc,'') AS default_pin_enc FROM saas_tenants WHERE LOWER(tenant_code) = LOWER(:tc) LIMIT 1", {{":tc", tCode}});
+        if (tenant.is_null()) {
+            sendJson(res, {{"success", false}, {"message", "Không tìm thấy cửa hàng!"}}, 404);
+            return;
+        }
+        int64_t tenantRid = getInt(tenant, "reseller_id", 0);
+        bool okPartner = pUser.is_object() && (pUser.value("role", "") != "reseller" || pUser.value("reseller_id", int64_t(0)) == tenantRid);
+        bool okSa = saUser.is_object() && !saUser.value("role", "").empty() && saUser.value("role", "") != "reseller";
+        if (!okPartner && !okSa) {
+            sendJson(res, {{"success", false}, {"message", "Bạn không có quyền tải bộ cài của cửa hàng này!"}}, 403);
+            return;
+        }
+        json su = okSa ? saUser : pUser;
+        std::string role = su.value("role", "");
+        std::string realTc = tenant.value("tenant_code", "");
+        std::string gdriveUrl = tenant.value("package_download_url", "");
+        fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
+        fs::path zipPath;
+        std::string zipName;
+        std::error_code ec;
+
+        auto docRow = db.queryRow(
+            "SELECT file_path, file_name FROM saas_tenant_documents WHERE LOWER(tenant_code) = LOWER(:tc) AND category = 'release' ORDER BY id DESC LIMIT 1",
+            {{":tc", realTc}});
+        if (!docRow.is_null() && docRow.is_object()) {
+            std::string relPath = docRow.value("file_path", "");
+            if (!relPath.empty()) {
+                fs::path cand = baseDir / fs::path(relPath);
+                if (fs::exists(cand, ec) && fs::is_regular_file(cand, ec)) {
+                    zipPath = cand;
+                    zipName = cand.filename().string();
+                }
+            }
+        }
+        if (zipPath.empty()) {
+            fs::path releaseDir = baseDir / "packages" / realTc / "release";
+            if (fs::exists(releaseDir, ec) && fs::is_directory(releaseDir, ec)) {
+                fs::file_time_type newestTime{};
+                for (const auto& entry : fs::directory_iterator(releaseDir, ec)) {
+                    if (!entry.is_regular_file(ec)) continue;
+                    std::string ext = entry.path().extension().string();
+                    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+                    if (ext != ".zip") continue;
+                    auto ft = entry.last_write_time(ec);
+                    if (zipPath.empty() || ft > newestTime) {
+                        newestTime = ft;
+                        zipPath = entry.path();
+                        zipName = entry.path().filename().string();
+                    }
+                }
+            }
+        }
+
+        auto extractDriveId = [](const std::string& url) -> std::string {
+            std::string did;
+            auto posId = url.find("id=");
+            if (posId != std::string::npos) {
+                did = url.substr(posId + 3);
+                auto amp = did.find('&');
+                if (amp != std::string::npos) did = did.substr(0, amp);
+            } else {
+                auto posD = url.find("/d/");
+                if (posD != std::string::npos) {
+                    did = url.substr(posD + 3);
+                    auto sl = did.find('/');
+                    if (sl != std::string::npos) did = did.substr(0, sl);
+                }
+            }
+            return did;
+        };
+
+        std::string zipPwd = CyberNexus::PinVault::decryptPinForLicense(tenant.value("default_pin_enc", ""), tenant.value("license_key", ""));
+        bool isCheckOnly = req.has_param("check") && req.get_param_value("check") == "1";
+        if (isCheckOnly) {
+            if (!zipPath.empty() && fs::exists(zipPath, ec)) {
+                sendJson(res, {{"success", true}, {"filename", zipName}, {"zip_password", zipPwd}});
+                return;
+            }
+            if (!gdriveUrl.empty()) {
+                std::string driveId = extractDriveId(gdriveUrl);
+                if (zipName.empty()) zipName = "CyberNexus_POS_Setup_" + realTc + ".zip";
+                if (!driveId.empty()) {
+                    std::string accessTok = getGoogleDriveAccessToken(db);
+                    if (!accessTok.empty()) {
+                        std::string metaResp;
+                        std::string metaCmd = "curl -sS --max-time 15 -H \"Authorization: Bearer " + accessTok + "\" \"https://www.googleapis.com/drive/v3/files/" + driveId + "?fields=id,name,size\"";
+                        if (runCurlPipe(metaCmd, metaResp)) {
+                            json mj = json::parse(metaResp, nullptr, false);
+                            if (mj.is_object() && mj.contains("id") && !mj.value("id", "").empty()) {
+                                if (mj.contains("name") && !mj.value("name", "").empty()) zipName = mj.value("name", "");
+                                sendJson(res, {{"success", true}, {"filename", zipName}, {"zip_password", zipPwd}});
+                                return;
+                            }
+                        }
+                    }
+                }
+                std::string fetchUrl = !driveId.empty()
+                    ? ("https://drive.usercontent.google.com/download?id=" + driveId + "&export=download&confirm=t")
+                    : gdriveUrl;
+                std::string headCmd = "curl -sSL --max-time 15 -r 0-3 -o /dev/null -w \"%{http_code}\" \"" + fetchUrl + "\"";
+#ifdef _WIN32
+                headCmd = "curl -sSL --max-time 15 -r 0-3 -o NUL -w \"%{http_code}\" \"" + fetchUrl + "\"";
+#endif
+                FILE* fp = popen(headCmd.c_str(), "r");
+                std::string codeStr;
+                if (fp) {
+                    char buf[32];
+                    if (fgets(buf, sizeof(buf), fp)) codeStr = buf;
+                    pclose(fp);
+                }
+                if (codeStr.find("200") != std::string::npos || codeStr.find("206") != std::string::npos) {
+                    sendJson(res, {{"success", true}, {"filename", zipName}, {"zip_password", zipPwd}});
+                    return;
+                }
+            }
+            sendJson(res, {{"success", false}, {"message", "Không tìm thấy file bộ cài trên máy chủ hoặc Google Drive (link cũ bị lỗi 404). Vui lòng đóng gói lại!"}}, 404);
+            return;
+        }
+
+        bool isTempFile = false;
+        if ((zipPath.empty() || !fs::exists(zipPath, ec)) && !gdriveUrl.empty()) {
+            std::string driveId = extractDriveId(gdriveUrl);
+            if (zipName.empty()) zipName = "CyberNexus_POS_Setup_" + realTc + ".zip";
+            fs::path tmpZip = fs::temp_directory_path() / ("cbnx_pkg_" + realTc + "_" + std::to_string(std::time(nullptr)) + ".zip");
+            int crc = -1;
+            if (!driveId.empty()) {
+                std::string accessTok = getGoogleDriveAccessToken(db);
+                if (!accessTok.empty()) {
+                    std::string apiCmd = "curl -sSL --max-time 180 -H \"Authorization: Bearer " + accessTok + "\" -o \"" + tmpZip.string() + "\" \"https://www.googleapis.com/drive/v3/files/" + driveId + "?alt=media\"";
+                    crc = std::system(apiCmd.c_str());
+                }
+            }
+            if (crc != 0 || !fs::exists(tmpZip, ec) || fs::file_size(tmpZip, ec) <= 1024) {
+                std::string fetchUrl = !driveId.empty()
+                    ? ("https://drive.usercontent.google.com/download?id=" + driveId + "&export=download&confirm=t")
+                    : gdriveUrl;
+                std::string curlCmd = "curl -sSL --max-time 180 -o \"" + tmpZip.string() + "\" \"" + fetchUrl + "\"";
+                crc = std::system(curlCmd.c_str());
+            }
+            if (crc == 0 && fs::exists(tmpZip, ec) && fs::file_size(tmpZip, ec) > 1024) {
+                std::ifstream chk(tmpZip, std::ios::binary);
+                char sig[2] = {0, 0};
+                if (chk && chk.read(sig, 2) && sig[0] == 'P' && sig[1] == 'K') {
+                    zipPath = tmpZip;
+                    isTempFile = true;
+                } else {
+                    chk.close();
+                    fs::remove(tmpZip, ec);
+                }
+            } else {
+                fs::remove(tmpZip, ec);
+            }
+        }
+
+        if (zipPath.empty() || !fs::exists(zipPath, ec)) {
+            sendJson(res, {{"success", false}, {"message", "Không tìm thấy file bộ cài trên máy chủ hoặc Google Drive (có thể link cũ bị lỗi 404). Vui lòng đóng gói lại!"}}, 404);
+            return;
+        }
+        size_t fileSize = static_cast<size_t>(fs::file_size(zipPath, ec));
+        if (ec || fileSize == 0) {
+            if (isTempFile) fs::remove(zipPath, ec);
+            sendJson(res, {{"success", false}, {"message", "Không thể đọc kích thước file bộ cài!"}}, 500);
+            return;
+        }
+        auto filePtr = std::make_shared<std::ifstream>(zipPath, std::ios::binary);
+        if (!filePtr || !(*filePtr)) {
+            if (isTempFile) fs::remove(zipPath, ec);
+            sendJson(res, {{"success", false}, {"message", "Không thể mở file bộ cài!"}}, 500);
+            return;
+        }
+        recordAuditLog(db, 0, su.value("fullname", su.value("username", "")), role, "DOWNLOAD_PACKAGE", realTc,
+            "Tải trực tiếp bộ cài " + zipName + " cho quán " + tenant.value("store_name", ""), "{}", req.remote_addr);
+        res.set_header("Content-Disposition", "attachment; filename=\"" + zipName + "\"");
+        res.set_header("X-Content-Type-Options", "nosniff");
+        res.set_header("Cache-Control", "no-store");
+        fs::path cleanupPath = isTempFile ? zipPath : fs::path();
+        res.set_content_provider(
+            fileSize,
+            "application/zip",
+            [filePtr](size_t offset, size_t length, httplib::DataSink& sink) {
+                filePtr->seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+                std::vector<char> buf(std::min<size_t>(length, 262144));
+                size_t remaining = length;
+                while (remaining > 0) {
+                    size_t toRead = std::min<size_t>(remaining, buf.size());
+                    filePtr->read(buf.data(), static_cast<std::streamsize>(toRead));
+                    std::streamsize got = filePtr->gcount();
+                    if (got <= 0) return false;
+                    if (!sink.write(buf.data(), static_cast<size_t>(got))) return false;
+                    remaining -= static_cast<size_t>(got);
+                }
+                return true;
+            },
+            [filePtr, cleanupPath](bool) {
+                filePtr->close();
+                if (!cleanupPath.empty()) {
+                    std::error_code delEc;
+                    fs::remove(cleanupPath, delEc);
+                }
+            });
+    });
+
+    // Tải riêng Hồ Sơ Pháp Lý của quán trực tiếp từ VPS / Local Master (link 1/2)
+    svr.Get("/api/reseller/download_legal", [](const httplib::Request& req, httplib::Response& res) {
+        json su = getPartnerSessionUser(req);
+        if (!su.is_object()) su = getSaSessionUser(req);
+        if (!su.is_object() || su.value("id", int64_t(0)) <= 0) {
+            sendJson(res, {{"success", false}, {"message", "Vui lòng đăng nhập để tải hồ sơ pháp lý!"}}, 401);
+            return;
+        }
+        std::string role = su.value("role", "");
+        int64_t sessRid = su.value("reseller_id", int64_t(0));
+        std::string tCode = req.has_param("tenant_code") ? req.get_param_value("tenant_code") : "";
+        int64_t tid = 0;
+        if (req.has_param("tenant_id")) {
+            try { tid = std::stoll(req.get_param_value("tenant_id")); } catch (...) {}
+        }
+        auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
+        auto tenant = (tid > 0)
+            ? db.queryRow("SELECT id, tenant_code, store_name, reseller_id FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", tid}})
+            : db.queryRow("SELECT id, tenant_code, store_name, reseller_id FROM saas_tenants WHERE LOWER(tenant_code) = LOWER(:tc) LIMIT 1", {{":tc", tCode}});
+        if (tenant.is_null()) {
+            sendJson(res, {{"success", false}, {"message", "Không tìm thấy cửa hàng!"}}, 404);
+            return;
+        }
+        if (role == "reseller" && getInt(tenant, "reseller_id", 0) != sessRid) {
+            sendJson(res, {{"success", false}, {"message", "Bạn không có quyền tải hồ sơ của cửa hàng này!"}}, 403);
+            return;
+        }
+        std::string realTc = tenant.value("tenant_code", "");
+        fs::path baseDir = SaleApp::Config::AppConfig::instance().getBaseDir();
+        std::string zipName = "Ho_So_Phap_Ly_" + realTc + ".zip";
+        fs::path zipPath = baseDir / "packages" / realTc / "legal" / zipName;
+        std::error_code ec;
+        if (!fs::exists(zipPath, ec)) {
+            sendJson(res, {{"success", false}, {"message", "Hồ sơ pháp lý chưa được đóng gói hoặc chưa đồng bộ lên VPS!"}}, 404);
+            return;
+        }
+        if (req.has_param("check") && req.get_param_value("check") == "1") {
+            sendJson(res, {{"success", true}, {"filename", zipName}});
+            return;
+        }
+        std::ifstream ifs(zipPath, std::ios::binary);
+        if (!ifs) {
+            sendJson(res, {{"success", false}, {"message", "Không thể đọc file hồ sơ pháp lý!"}}, 500);
+            return;
+        }
+        std::string data((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        recordAuditLog(db, 0, su.value("fullname", su.value("username", "")), role, "DOWNLOAD_LEGAL_PACKAGE", realTc,
+            "Tải gói hồ sơ pháp lý cho quán " + tenant.value("store_name", ""), "{}", req.remote_addr);
+        res.set_header("Content-Disposition", "attachment; filename=\"" + zipName + "\"");
+        res.set_header("X-Content-Type-Options", "nosniff");
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(data, "application/zip");
+    });
+
+    // Cluster MySQL Relay 1 (on VPS): allow Local Master to trigger store SYNC_DB_BACKUP via VPS Tunnel
+    MasterDetail::registerMasterClusterRoutes(svr, isClusterSa);
+
+    MasterDetail::registerMasterPartnerRoutes(svr);
+
+    auto isRealSuperAdmin = [](const httplib::Request& req) -> bool {
+        return MasterDetail::isRealSuperAdmin(req);
+    };
+    MasterDetail::registerMasterHaasRoutes(svr);
+
+    svr.Get("/api/sa/cms/blocks", [isRealSuperAdmin](const httplib::Request& req, httplib::Response& res) {
+        if (!isRealSuperAdmin(req)) { sendJson(res, {{"success", false}, {"message", "Forbidden"}}, 403); return; }
+        auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
+        auto rows = db.query("SELECT block_key, title, payload_json, updated_by, updated_at FROM saas_cms_blocks ORDER BY block_key ASC");
+        sendJson(res, {{"success", true}, {"blocks", rows}});
+    });
+
+    svr.Post("/api/sa/cms/blocks/save", [isRealSuperAdmin](const httplib::Request& req, httplib::Response& res) {
+        if (!isRealSuperAdmin(req)) { sendJson(res, {{"success", false}, {"message", "Forbidden"}}, 403); return; }
+        auto& db = Database::instance();
+        ensurePartnerSchemaColumns(db);
+        json body = parseBody(req);
+        std::string bk = body.value("block_key", "");
+        if (bk.empty() || bk.size() > 64) {
+            sendJson(res, {{"success", false}, {"message", "Thiếu block_key hợp lệ!"}}, 400);
+            return;
+        }
+        std::string title = body.value("title", "");
+        json payload = body.contains("payload") && body["payload"].is_object() ? body["payload"] : json::object();
+        json su = getSaSessionUser(req);
+        std::string by = su.is_object() ? su.value("username", "super_admin") : "super_admin";
+        db.execute(
+            "INSERT INTO saas_cms_blocks (block_key, title, payload_json, updated_by, updated_at) "
+            "VALUES (:bk, :ti, :pj, :ub, datetime('now','localtime')) "
+            "ON CONFLICT(block_key) DO UPDATE SET title=excluded.title, payload_json=excluded.payload_json, "
+            "updated_by=excluded.updated_by, updated_at=datetime('now','localtime')",
+            {{":bk", bk}, {":ti", title}, {":pj", payload.dump()}, {":ub", by}}
+        );
+        sendJson(res, {{"success", true}, {"message", "Đã lưu & xuất bản nội dung " + bk}});
+    });
+
     MasterCluster::registerClusterRoutes(svr, isClusterSa);
 }
 

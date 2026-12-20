@@ -90,6 +90,11 @@ def collect_files():
         "web/assets/js/jukebox-engine.js",
         "web/assets/js/wifi_portal.js",
     }
+    # Web Push zero-dependency helper for HTTPS :8443 Staff App
+    push_helper = os.path.join(SLAVE_DIR, "tools", "send_web_push.js")
+    if os.path.exists(push_helper):
+        entries.append((push_helper, "tools/send_web_push.js"))
+
     for sub in ("web", "locales"):
         base = os.path.join(SLAVE_DIR, sub)
         if not os.path.isdir(base):
@@ -124,6 +129,11 @@ def main():
     out_dir = os.path.join(ARCHIVE_DIR, ver)
     if os.path.exists(os.path.join(out_dir, "patch.zip")):
         raise FileExistsError(f"Phiên bản OTA v{ver} đã tồn tại trong archive/! Quy tắc bảo mật: KHÔNG được ghi đè số phiên bản cũ — hãy tăng số phiên bản mới.")
+
+    # Static Quality Gate: Chặn đóng gói OTA nếu còn lỗi JS/JSON/CSS/HTML
+    pre_check = os.path.join(ROOT, "tools", "pre_ota_check.py")
+    if os.path.exists(pre_check):
+        subprocess.run([sys.executable, pre_check], check=True)
 
     sign_dlls_ecdsa()
 

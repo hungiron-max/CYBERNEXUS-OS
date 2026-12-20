@@ -33,23 +33,93 @@ public:
         return inst;
     }
 
+    static bool isVirtualAdapterName(const std::wstring& w) {
+        std::string s;
+        s.reserve(w.size());
+        for (wchar_t ch : w) {
+            if (ch >= L'A' && ch <= L'Z') s.push_back(static_cast<char>(ch - L'A' + L'a'));
+            else if (ch < 128) s.push_back(static_cast<char>(ch));
+        }
+        static const char* kBad[] = {
+            "vmware", "vmnet", "virtual", "vbox", "virtualbox", "vethernet",
+            "hyper-v", "wsl", "docker", "tailscale", "zerotier", "hamachi",
+            "wireguard", "openvpn", "tap-", "tun", "bluetooth", "npcap", "loopback",
+            "teredo", "isatap", "radmin", "nordlynx", "cloudflare", "warp"
+        };
+        for (const char* kw : kBad) {
+            if (s.find(kw) != std::string::npos) return true;
+        }
+        return false;
+    }
+
+    static bool isPrivateLanIp(const std::string& ip) {
+        if (ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0) return true;
+        if (ip.rfind("172.", 0) == 0) {
+            size_t p2 = ip.find('.', 4);
+            if (p2 != std::string::npos) {
+                try {
+                    int oct2 = std::stoi(ip.substr(4, p2 - 4));
+                    return oct2 >= 16 && oct2 <= 31;
+                } catch (...) {}
+            }
+        }
+        return false;
+    }
+
     static std::string detectLanIp() {
 #ifdef _WIN32
-        ULONG outBufLen = 15000;
+        // [NET-LAN-TUN-01] Uu tien 1: Hoi bang dinh tuyen Windows bang UDP connect (0ms, khong gui goi tin)
+        // Windows tu chon chinh xac IP LAN cua card mang that dang noi ra Router/Gateway!
+        {
+            SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+            if (sock != INVALID_SOCKET) {
+                sockaddr_in dst{};
+                dst.sin_family = AF_INET;
+                dst.sin_port = htons(53);
+                inet_pton(AF_INET, "8.8.8.8", &dst.sin_addr);
+                if (connect(sock, reinterpret_cast<sockaddr*>(&dst), sizeof(dst)) == 0) {
+                    sockaddr_in local{};
+                    int len = sizeof(local);
+                    if (getsockname(sock, reinterpret_cast<sockaddr*>(&local), &len) == 0) {
+                        char ipStr[INET_ADDRSTRLEN] = {0};
+                        if (inet_ntop(AF_INET, &local.sin_addr, ipStr, sizeof(ipStr))) {
+                            std::string ip(ipStr);
+                            if (ip != "0.0.0.0" && ip != "127.0.0.1" && ip.rfind("169.254.", 0) != 0) {
+                                closesocket(sock);
+                                return ip;
+                            }
+                        }
+                    }
+                }
+                closesocket(sock);
+            }
+        }
+
+        // Uu tien 2 (Fallback khi mang LAN co lap khong co Default Gateway):
+        // Loc bo hoan toan card mang ao (VMware/VirtualBox/WSL/Docker/VPN) va uu tien card co Gateway + Ethernet/Wi-Fi
+        ULONG outBufLen = 24000;
         std::vector<unsigned char> buf(outBufLen);
         PIP_ADAPTER_ADDRESSES pAddresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data());
-        ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+        ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS;
         DWORD dwRet = GetAdaptersAddresses(AF_INET, flags, nullptr, pAddresses, &outBufLen);
         if (dwRet == ERROR_BUFFER_OVERFLOW) {
             buf.resize(outBufLen);
             pAddresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buf.data());
             dwRet = GetAdaptersAddresses(AF_INET, flags, nullptr, pAddresses, &outBufLen);
         }
+        std::string bestPhysicalWithGw;
+        std::string bestPhysicalNoGw;
         std::string fallbackIp;
         if (dwRet == NO_ERROR) {
             for (PIP_ADAPTER_ADDRESSES cur = pAddresses; cur != nullptr; cur = cur->Next) {
                 if (cur->OperStatus != IfOperStatusUp) continue;
-                if (cur->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+                if (cur->IfType == IF_TYPE_SOFTWARE_LOOPBACK || cur->IfType == IF_TYPE_TUNNEL) continue;
+                std::wstring fname = cur->FriendlyName ? std::wstring(cur->FriendlyName) : L"";
+                std::wstring desc = cur->Description ? std::wstring(cur->Description) : L"";
+                bool isVirt = isVirtualAdapterName(fname) || isVirtualAdapterName(desc);
+                bool hasGw = (cur->FirstGatewayAddress != nullptr);
+                bool isPhysType = (cur->IfType == IF_TYPE_ETHERNET_CSMACD || cur->IfType == IF_TYPE_IEEE80211);
+
                 for (PIP_ADAPTER_UNICAST_ADDRESS ua = cur->FirstUnicastAddress; ua != nullptr; ua = ua->Next) {
                     if (!ua->Address.lpSockaddr || ua->Address.lpSockaddr->sa_family != AF_INET) continue;
                     char ipStr[INET_ADDRSTRLEN] = {0};
@@ -57,14 +127,18 @@ public:
                     if (inet_ntop(AF_INET, &(sa->sin_addr), ipStr, sizeof(ipStr))) {
                         std::string ip(ipStr);
                         if (ip == "127.0.0.1" || ip.rfind("169.254.", 0) == 0) continue;
-                        if (ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0 || ip.rfind("172.", 0) == 0) {
-                            return ip;
+                        if (!isVirt && isPhysType && isPrivateLanIp(ip)) {
+                            if (hasGw && bestPhysicalWithGw.empty()) bestPhysicalWithGw = ip;
+                            else if (bestPhysicalNoGw.empty()) bestPhysicalNoGw = ip;
+                        } else if (!isVirt && fallbackIp.empty()) {
+                            fallbackIp = ip;
                         }
-                        if (fallbackIp.empty()) fallbackIp = ip;
                     }
                 }
             }
         }
+        if (!bestPhysicalWithGw.empty()) return bestPhysicalWithGw;
+        if (!bestPhysicalNoGw.empty()) return bestPhysicalNoGw;
         return fallbackIp.empty() ? "127.0.0.1" : fallbackIp;
 #else
         return "127.0.0.1";

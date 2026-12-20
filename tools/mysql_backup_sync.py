@@ -242,7 +242,8 @@ def cmd_import(drv: MysqlDriver, schema: str, sqlite_path: str):
             sc = sanitize_ident(cname, 60)
             col_names.append((cname, sc))
             mtype = map_sqlite_type(ctype, bool(pk))
-            col_defs.append(f"`{sc}` {mtype} NULL")
+            null_sql = "NOT NULL" if pk else "NULL"
+            col_defs.append(f"`{sc}` {mtype} {null_sql}")
             if pk:
                 pk_cols.append(f"`{sc}`")
 

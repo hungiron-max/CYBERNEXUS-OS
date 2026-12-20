@@ -56,6 +56,45 @@ inline std::string decryptPinForLicense(const std::string& encHex, const std::st
     return pin;
 }
 
+inline std::string encryptSecret(const std::string& plain, const std::string& saltKey) {
+    if (plain.empty()) return "";
+    std::string out = "V2:";
+    char buf[4];
+    std::string keyBlock;
+    size_t blockIdx = 0;
+    for (size_t i = 0; i < plain.size(); ++i) {
+        if (i % 32 == 0) {
+            keyBlock = SaleApp::Backend::AuthService::sha256("CNX_SECRET_VAULT_V2|" + saltKey + "|" + std::to_string(blockIdx++));
+        }
+        unsigned char b = static_cast<unsigned char>(plain[i]) ^ static_cast<unsigned char>(keyBlock[(i % 32) % keyBlock.size()]);
+        std::snprintf(buf, sizeof(buf), "%02X", b);
+        out += buf;
+    }
+    return out;
+}
+
+inline std::string decryptSecret(const std::string& enc, const std::string& saltKey) {
+    if (enc.rfind("V2:", 0) == 0) {
+        std::string hex = enc.substr(3);
+        if (hex.empty() || hex.size() % 2 != 0) return "";
+        std::string out;
+        std::string keyBlock;
+        size_t blockIdx = 0;
+        size_t n = hex.size() / 2;
+        for (size_t i = 0; i < n; ++i) {
+            if (i % 32 == 0) {
+                keyBlock = SaleApp::Backend::AuthService::sha256("CNX_SECRET_VAULT_V2|" + saltKey + "|" + std::to_string(blockIdx++));
+            }
+            unsigned int val = 0;
+            if (std::sscanf(hex.substr(i * 2, 2).c_str(), "%02X", &val) != 1) return "";
+            char ch = static_cast<char>(static_cast<unsigned char>(val) ^ static_cast<unsigned char>(keyBlock[(i % 32) % keyBlock.size()]));
+            out.push_back(ch);
+        }
+        return out;
+    }
+    return decryptPinForLicense(enc, saltKey);
+}
+
 inline bool writeDefaultOwnerPinFile(const std::filesystem::path& targetDir,
                                      const std::string& storeName,
                                      const std::string& storeCode,

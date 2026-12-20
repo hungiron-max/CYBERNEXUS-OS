@@ -37,25 +37,8 @@
             label: 'Bếp',
             icon: 'fa-fire-burner',
             roles: ['admin', 'kitchen'],
+            module: 'kitchen_kds',
             cls: 'bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border-amber-500/40'
-        },
-        {
-            id: 'online',
-            href: '/online',
-            aliases: ['/online', '/online_orders', '/online_orders.html'],
-            label: 'Đơn Online',
-            icon: 'fa-bag-shopping',
-            roles: ['admin', 'cashier', 'waiter'],
-            cls: 'bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 border-indigo-500/40'
-        },
-        {
-            id: 'attendance',
-            href: '/attendance',
-            aliases: ['/attendance', '/attendance.html'],
-            label: 'Theo Dõi Ca',
-            icon: 'fa-signal',
-            roles: ['admin', 'cashier', 'kitchen', 'waiter'],
-            cls: 'bg-teal-500/20 hover:bg-teal-500/40 text-teal-300 border-teal-500/40'
         },
         {
             id: 'admin',
@@ -67,6 +50,46 @@
             cls: 'bg-purple-500/20 hover:bg-purple-500/40 text-purple-300 border-purple-500/40'
         }
     ];
+
+    let _licenseChecked = false;
+    let _enabledModules = null;
+    let _blockedModules = new Set();
+
+    function isStationModuleEnabled(st) {
+        if (!st || !st.module) return true;
+        if (!_licenseChecked || !Array.isArray(_enabledModules)) return true;
+        return _enabledModules.includes(st.module) && !_blockedModules.has(st.module);
+    }
+
+    function applyAdminKdsVisibility() {
+        const kdsOn = isStationModuleEnabled({ module: 'kitchen_kds' });
+        const hrLabel = document.querySelector('#grp-btn-hr span');
+        if (hrLabel) {
+            hrLabel.textContent = 'Nhân Sự & Hiệu Suất';
+        }
+        const kdsSeg = document.getElementById('ana-seg-perf');
+        if (kdsSeg && !kdsOn) {
+            kdsSeg.style.display = 'none';
+        }
+    }
+
+    async function syncLicenseStations() {
+        try {
+            const res = await fetch('/api/license?action=status&_t=' + Date.now(), { cache: 'no-store' });
+            const json = await res.json();
+            const d = (json && json.data) ? json.data : (json || {});
+            const mods = Array.isArray(d.modules) ? d.modules : [];
+            const blocked = Array.isArray(d.blocked_modules) ? d.blocked_modules : [];
+            if (mods.length > 0 || blocked.length > 0) {
+                _enabledModules = mods;
+                _blockedModules = new Set(blocked);
+                _licenseChecked = true;
+                window.POS_KDS_ENABLED = mods.includes('kitchen_kds') && !_blockedModules.has('kitchen_kds');
+                autoMountAll();
+                applyAdminKdsVisibility();
+            }
+        } catch (e) {}
+    }
 
     function getCurrentPath() {
         const p = (window.location.pathname || '/pos').toLowerCase().replace(/\/+$/, '');
@@ -80,14 +103,15 @@
         const r = String(role || (window.currentUser && window.currentUser.role) || 'admin').toLowerCase();
         const items = CN_STATIONS.filter(st => {
             if (st.aliases.includes(curPath)) return false;
+            if (!isStationModuleEnabled(st)) return false;
             return r === 'super_admin' || st.roles.includes(r);
         });
         const labelCls = containerId === 'pos-station-nav-zone' ? 'hidden' : 'hidden sm:inline';
         host.innerHTML = items.map(st => `
-            <a href="${st.href}" class="btn-glass cn-nav-btn ${st.cls}" title="${st.label}">
+            <button type="button" data-cn-href="${st.href}" onclick="window.location.href=this.dataset.cnHref" class="btn-glass cn-nav-btn ${st.cls}" title="${st.label}">
                 <i class="fas ${st.icon} text-xs"></i>
                 <span class="${labelCls}">${st.label}</span>
-            </a>
+            </button>
         `).join('');
     }
 
@@ -128,7 +152,7 @@
         const u = window.currentUser || null;
         const role = String((u && u.role) || 'admin').toLowerCase();
         const curPath = getCurrentPath();
-        const stations = CN_STATIONS.filter(st => role === 'super_admin' || st.roles.includes(role));
+        const stations = CN_STATIONS.filter(st => isStationModuleEnabled(st) && (role === 'super_admin' || st.roles.includes(role)));
         const curLang = (window.CNX_I18N && window.CNX_I18N.getLang && window.CNX_I18N.getLang()) || 'vi';
         const isLight = document.documentElement.getAttribute('data-theme') === 'light';
 
@@ -156,7 +180,7 @@
                     <div class="grid grid-cols-2 gap-2">
                         ${stations.map(st => {
                             const active = st.aliases.includes(curPath);
-                            return `<a href="${st.href}" class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${active ? 'bg-sky-500/25 border-sky-400 text-white' : 'bg-slate-800/70 border-white/10 text-slate-200'}"><i class="fas ${st.icon} text-sky-400"></i><span class="truncate">${st.label}</span></a>`;
+                            return `<button type="button" data-cn-href="${st.href}" onclick="window.location.href=this.dataset.cnHref" class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${active ? 'bg-sky-500/25 border-sky-400 text-white' : 'bg-slate-800/70 border-white/10 text-slate-200'}"><i class="fas ${st.icon} text-sky-400"></i><span class="truncate">${st.label}</span></button>`;
                         }).join('')}
                     </div>
                 </div>
@@ -212,16 +236,67 @@
         ensureMobileNavControls();
     }
 
+    // Ẩn thanh trạng thái URL góc dưới trái trình duyệt (vd: localhost:8501/...) khi rê chuột vào link nội bộ
+    function cloakInternalLinks(root) {
+        const scope = (root && root.querySelectorAll) ? root : document;
+        const anchors = scope.querySelectorAll('a[href]');
+        anchors.forEach(a => {
+            if (a.hasAttribute('download')) return;
+            const raw = (a.getAttribute('href') || '').trim();
+            if (!raw || raw.startsWith('#') || raw.startsWith('javascript:') || raw.startsWith('tel:') || raw.startsWith('mailto:')) return;
+            if (/^https?:\/\//i.test(raw) && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(raw)) return;
+            a.setAttribute('data-cn-href', raw);
+            a.removeAttribute('href');
+            if (!a.style.cursor) a.style.cursor = 'pointer';
+        });
+    }
+
+    if (!window.__cnLinkCloakBound) {
+        window.__cnLinkCloakBound = true;
+        document.addEventListener('click', (e) => {
+            const el = e.target && e.target.closest ? e.target.closest('a[data-cn-href]') : null;
+            if (!el) return;
+            e.preventDefault();
+            const url = el.getAttribute('data-cn-href');
+            if (!url) return;
+            if (el.getAttribute('target') === '_blank' || e.ctrlKey || e.metaKey) {
+                window.open(url, '_blank', 'noopener');
+            } else {
+                window.location.href = url;
+            }
+        });
+        const startObserver = () => {
+            cloakInternalLinks(document);
+            if (typeof MutationObserver !== 'undefined' && document.body) {
+                const obs = new MutationObserver(muts => {
+                    for (const m of muts) {
+                        for (const node of m.addedNodes) {
+                            if (node && node.nodeType === 1) {
+                                if (node.tagName === 'A' && node.hasAttribute('href')) cloakInternalLinks(node.parentNode || document);
+                                else if (node.querySelector && node.querySelector('a[href]')) cloakInternalLinks(node);
+                            }
+                        }
+                    }
+                });
+                obs.observe(document.body, { childList: true, subtree: true });
+            }
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObserver);
+        else startObserver();
+    }
+
     window.CyberStationNav = {
         STATIONS: CN_STATIONS,
         render: renderStationNav,
-        autoMount: autoMountAll
+        autoMount: autoMountAll,
+        cloakLinks: cloakInternalLinks
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', autoMountAll);
+        document.addEventListener('DOMContentLoaded', () => { autoMountAll(); syncLicenseStations(); });
     } else {
         autoMountAll();
+        syncLicenseStations();
     }
     // Re-sync once auth user finishes loading asynchronously
     let lastRole = (window.currentUser && window.currentUser.role) || '';

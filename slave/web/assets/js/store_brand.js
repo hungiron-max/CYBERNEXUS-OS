@@ -44,12 +44,14 @@
     function applyStoreTheme(theme) {
         if (!theme || typeof theme !== 'object' || (!theme.dark && !theme.light && !theme.primary)) {
             document.documentElement.removeAttribute('data-custom-theme');
+            document.documentElement.removeAttribute('data-theme-gradient');
             return;
         }
         const r = document.documentElement;
         const d = theme.dark || theme;
         const l = theme.light || {};
         r.setAttribute('data-custom-theme', '1');
+        r.setAttribute('data-theme-gradient', theme.use_gradient === false ? '0' : '1');
         r.style.setProperty('--cn-primary', d.primary || '#38bdf8');
         r.style.setProperty('--cn-accent', d.accent || '#8b5cf6');
         r.style.setProperty('--cn-bg-start', d.bg_start || '#070d1b');
@@ -89,7 +91,7 @@
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('store_brand.js', e) : console.debug('store_brand.js', e)); }
 
         try {
-            const res = await fetch('/api/settings.php', { cache: 'no-store' });
+            const res = await fetch('/api/settings', { cache: 'no-store' });
             const json = await res.json();
             const d = (json && json.data) ? json.data : json;
             if (d && d.ota_applied_version) {
@@ -136,18 +138,33 @@
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('store_brand.js', e) : console.debug('store_brand.js', e)); }
 
         try {
-            const lRes = await fetch('/api/license.php?action=status', { cache: 'no-store' });
+            const lRes = await fetch('/api/license?action=status', { cache: 'no-store' });
             const lJson = await lRes.json();
             if (lJson && lJson.success && lJson.data) {
                 const mods = Array.isArray(lJson.data.modules) ? lJson.data.modules : [];
                 const blocked = Array.isArray(lJson.data.blocked_modules) ? lJson.data.blocked_modules : [];
                 const mediaAllowed = (mods.includes('mod_media_stream') || mods.includes('media_stream'))
                     && !blocked.includes('mod_media_stream') && !blocked.includes('media_stream');
+                window.CN_MEDIA_STREAM_ENABLED = Boolean(mediaAllowed);
                 if (!mediaAllowed) {
                     ['pos-jukebox-pill', 'admin-jukebox-pill', 'customer-jukebox-bar'].forEach(id => {
                         const el = document.getElementById(id);
                         if (el) el.style.display = 'none';
                     });
+                }
+            }
+        } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('store_brand.js', e) : console.debug('store_brand.js', e)); }
+
+        try {
+            if (!window.CN_SERVER_LAN_BASE_URL) {
+                const sRes = await fetch('/api/settings', { cache: 'no-store' });
+                const sJson = await sRes.json();
+                if (sJson && sJson.success && sJson.data) {
+                    const ip = sJson.data.server_ip || sJson.data.primary_lan_ip;
+                    const port = sJson.data.server_port || window.location.port || '8501';
+                    if (ip && ip !== '127.0.0.1' && ip !== 'localhost') {
+                        window.CN_SERVER_LAN_BASE_URL = `http://${ip}:${port}/`;
+                    }
                 }
             }
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('store_brand.js', e) : console.debug('store_brand.js', e)); }

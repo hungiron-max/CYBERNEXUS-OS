@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title data-i18n="ui.pos_html.title_aef5dd3b">CyberNexus POS - Màn Hình POS Bán Hàng</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=20261118">
-    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261118">
+    <title>POS Thu Ngân — CyberNexus POS</title>
+    <link rel="icon" type="image/png" href="favicon.png?v=20261216m" />
+    <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261216m" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-cn.png?v=20261219z" />
+    <meta name="apple-mobile-web-app-title" content="Nhân viên" />
     <link rel="manifest" href="/manifest.webmanifest">
     
     <!-- Local Precompiled Tailwind CSS (100% Offline, Instant Rendering on iPad/Mobile) -->
@@ -15,8 +17,8 @@
     <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
     
     <!-- Liquid Glass Custom Styles -->
-    <link rel="stylesheet" href="assets/css/liquid-glass.css?v=2">
-    <link rel="stylesheet" href="assets/css/theme.css?v=4">
+    <link rel="stylesheet" href="assets/css/liquid-glass.css?v=7">
+    <link rel="stylesheet" href="assets/css/theme.css?v=20261219b">
     <script src="assets/js/theme.js?v=3"></script>
     <script src="assets/vendor/qrcode.min.js"></script>
 
@@ -46,7 +48,7 @@
             }
             // 2. Chống bypass: Xác thực trực tiếp với C++ Auth Service qua synchronous XHR (Chống cache 100%)
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', 'api/auth.php?action=check&_t=' + Date.now(), false);
+            xhr.open('GET', 'api/auth?action=check&_t=' + Date.now(), false);
             xhr.withCredentials = true;
             if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
             try {
@@ -86,7 +88,7 @@
                     }
                 }
             } catch(e) {
-                console.error("Lỗi xác thực C++ Native:", e);
+                console.error("Lỗi xác thực phiên:", e);
             }
             // Token không hợp lệ hoặc C++ từ chối -> xóa sạch storage/cookie và đẩy về login
             localStorage.removeItem('pos_user');
@@ -112,6 +114,10 @@
         }
     </script>
     <script src="assets/js/store_brand.js"></script>
+    <link rel="stylesheet" href="assets/css/pos_mobile.css?v=20261219a" />
+  <link rel="icon" type="image/png" href="favicon.png?v=20261206" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261206" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-pos.png?v=20261218b" />
 </head>
 <body class="pos-body antialiased flex flex-col h-screen h-[100dvh] overflow-hidden text-slate-100">
 
@@ -144,6 +150,9 @@
 
         <!-- 2. Center: Jukebox (Fixed Left) | Unified Station Links | Cashier Counter Ops | Utilities -->
         <div class="cn-nav-center">
+            <button type="button" id="pos-cfd-open-btn" onclick="window.PosCFDBridge && PosCFDBridge.openDisplay()" title="Mở Màn Hình Phụ Cho Khách (Kéo sang màn hình 2 hoặc mở trên iPad/Tablet qua LAN)" style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:10px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">
+                <i class="fas fa-desktop"></i><span class="hidden xl:inline">Màn hình phụ</span>
+            </button>
             <div id="pos-jukebox-pill" style="min-width:140px;max-width:180px;" class="juke-pill-fixed flex items-center justify-between gap-1.5 px-2 py-1 rounded-xl bg-slate-900/80 border border-fuchsia-500/30 hover:border-fuchsia-500/60 shadow-md shadow-fuchsia-500/10 transition-all cursor-pointer select-none shrink-0" onclick="POSJukebox.openModal()" title="Hệ Thống Âm Nhạc &amp; Jukebox Quán" data-i18n-title="ui.pos_html.div_title_b83e3cfc">
                 <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-fuchsia-600 to-pink-500 flex items-center justify-center text-white shrink-0 shadow-sm shadow-fuchsia-500/40">
                     <i id="pos-juke-disc" class="fas fa-compact-disc text-xs"></i>
@@ -333,25 +342,35 @@
         <section id="pos-menu-panel" class="flex-1 flex flex-col liquid-glass rounded-2xl overflow-hidden border border-white/10 shadow-2xl min-w-0 min-h-0">
             <div id="pos-pending-alerts-bar" class="hidden px-3 py-1.5 bg-amber-950/70 border-b border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"></div>
             
-            <!-- Area & Tables Selector Bar -->
-            <div class="p-1.5 sm:p-2 border-b border-white/10 bg-slate-900/50 space-y-1.5 sm:space-y-2 shrink-0 min-w-0">
+            <!-- Area & Tables Selector Bar (Thu gọn 3 hàng: Mang Về / Tại Quán / Đơn Online) -->
+            <div class="cn-pos-tables-compact p-1.5 border-b border-white/10 bg-slate-900/50 space-y-1 shrink-0 min-w-0">
                 <!-- Row 1: Mang Về (MV1, MV2...) -->
-                <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    <div class="w-16 sm:w-20 shrink-0 text-center py-1 px-1.5 sm:px-2 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] sm:text-[11px] font-black uppercase tracking-wider" data-i18n="ui.customer_html.button_78e6716b">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <div class="w-16 sm:w-20 shrink-0 text-center py-1 px-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider" data-i18n="ui.customer_html.button_78e6716b">
                         Mang Về
                     </div>
-                    <div id="tables-mangve" class="flex-1 min-w-0 flex gap-1.5 sm:gap-2 overflow-x-auto p-1 scrollbar-none">
+                    <div id="tables-mangve" class="flex-1 min-w-0 flex gap-1.5 overflow-x-auto py-0.5 px-0.5 scrollbar-none">
                         <!-- MV Tables rendered here -->
                     </div>
                 </div>
 
                 <!-- Row 2: Tại Quán (TQ1, TQ2...) -->
-                <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    <div class="w-16 sm:w-20 shrink-0 text-center py-1 px-1.5 sm:px-2 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[10px] sm:text-[11px] font-black uppercase tracking-wider" data-i18n="ui.pos_html.div_2fa80da1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <div class="w-16 sm:w-20 shrink-0 text-center py-1 px-1.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[10px] font-black uppercase tracking-wider" data-i18n="ui.pos_html.div_2fa80da1">
                         Tại Quán
                     </div>
-                    <div id="tables-taiquan" class="flex-1 min-w-0 flex gap-1.5 sm:gap-2 overflow-x-auto p-1 scrollbar-none">
+                    <div id="tables-taiquan" class="flex-1 min-w-0 flex gap-1.5 overflow-x-auto py-0.5 px-0.5 scrollbar-none">
                         <!-- TQ Tables rendered here -->
+                    </div>
+                </div>
+
+                <!-- Row 3: Đơn Online (Bấm vào ONLINE để tạo đơn; các đơn OL1, OL2... hiển thị kế bên) -->
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <button type="button" onclick="POS.openOnlineDraftModal()" class="w-16 sm:w-20 shrink-0 text-center py-1 px-1.5 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/45 text-indigo-200 border border-indigo-400/40 text-[10px] font-black uppercase tracking-wider cursor-pointer transition" title="Bấm để tạo đơn Online (GrabFood / ShopeeFood / Be / Ship)">
+                        Online
+                    </button>
+                    <div id="tables-online" class="flex-1 min-w-0 flex gap-1.5 overflow-x-auto py-0.5 px-0.5 scrollbar-none">
+                        <!-- Online orders rendered here -->
                     </div>
                 </div>
             </div>
@@ -608,10 +627,13 @@
                 <div class="text-xs text-slate-400 mb-1" data-i18n="ui.pos_html.div_1c36b836">
                     Bàn: <b id="pos-vietqr-table" class="text-white">MV1</b> • Mã đơn: <b id="pos-vietqr-code" class="text-sky-300 font-mono">---</b>
                 </div>
-                <div class="text-xl font-mono font-black text-emerald-400 mb-3 tracking-tight" data-i18n="ui.pos_html.span_a0cb4ccf">
+                <div class="text-xl font-mono font-black text-emerald-400 mb-2 tracking-tight" data-i18n="ui.pos_html.span_a0cb4ccf">
                     <span id="pos-vietqr-amount">0</span> VNĐ
                 </div>
-                
+
+                <!-- Live PayOS / Offline Payment Status Banner -->
+                <div id="pos-vietqr-status-bar" class="hidden w-full mb-2.5 px-3 py-2 rounded-xl text-xs font-bold text-center border"></div>
+
                 <!-- Dynamic QR Code Container -->
                 <div class="bg-white p-3 rounded-2xl shadow-xl inline-block border border-slate-200">
                     <img id="pos-vietqr-image" src="" alt="VietQR" class="w-56 h-56 mx-auto object-contain" />
@@ -638,6 +660,7 @@
             </div>
             
             <div class="pt-2 border-t border-white/10 flex justify-end gap-2">
+                <button type="button" id="btn-pos-payos-recheck" class="hidden btn-glass text-xs py-2 px-3 text-sky-300 border-sky-500/40" onclick="POS.checkPayosNow()"><i class="fas fa-sync-alt mr-1"></i>Kiểm tra ngay</button>
                 <button type="button" class="btn-glass text-xs py-2 px-4" onclick="POS.closeVietQrModal()" data-i18n="ui.pos_html.button_cee55387">Đóng</button>
                 <button type="button" class="btn-glass-success text-xs py-2 px-4 font-bold flex items-center gap-1.5" onclick="POS.closeVietQrModal(); POS.openPaymentModal();" data-i18n="ui.pos_html.button_780a6862">
                     <i class="fas fa-check"></i>
@@ -658,101 +681,32 @@
     <script>window.SALEAPP_VIETQR_ENABLED = true;</script>
     <script src="assets/js/i18n.js?v=2"></script>
     <script src="assets/js/date_format_ddmmyy.js?v=1"></script>
-    <script src="assets/js/security_utils.js?v=2"></script>
+    <script src="assets/js/security_utils.js?v=20261219z"></script>
+    <script src="assets/js/cn_common_ui.js?v=20261219z"></script>
     <script src="assets/js/receipt_template.js?v=1"></script>
-    <script src="assets/js/pos.js?v=7"></script>
-    <script src="assets/js/pos_shift_reports.js?v=1"></script>
+    <script src="assets/js/pos.js?v=20261219z"></script>
+    <script src="assets/js/pos_shift_reports.js?v=20261219z"></script>
     <script>
-        let indexCustomerQrInstance = null;
         function getCustomerMenuUrl() {
-            var cached = window.CN_SERVER_LAN_BASE_URL || '';
-            var hostname = window.location.hostname;
-            var isLocalhost = (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1');
-            if (!isLocalhost && hostname) {
-                var origin = window.location.protocol + '//' + window.location.host;
-                var path = window.location.pathname;
-                var dir = path.substring(0, path.lastIndexOf('/'));
-                return origin + (dir ? dir + '/' : '/') + 'customer.html';
-            }
-            if (cached) {
-                return (cached.endsWith('/') ? cached : (cached + '/')) + 'customer.html';
-            }
-            var origin = window.location.protocol + '//' + window.location.host;
-            var path = window.location.pathname;
-            var dir = path.substring(0, path.lastIndexOf('/'));
-            return origin + (dir ? dir + '/' : '/') + 'customer.html';
-        }
-
-        function renderIndexCustomerQr(url) {
-            var urlEl = document.getElementById('index-customer-url-text');
-            var linkEl = document.getElementById('index-customer-direct-link');
-            var canvasContainer = document.getElementById('index-customer-qr-canvas');
-
-            if (urlEl) urlEl.textContent = url;
-            if (linkEl) linkEl.href = url;
-
-            if (canvasContainer && typeof QRCode !== 'undefined') {
-                canvasContainer.innerHTML = '';
-                try {
-                    indexCustomerQrInstance = new QRCode(canvasContainer, {
-                        text: url,
-                        width: 190,
-                        height: 190,
-                        colorDark: "#0b0f19",
-                        colorLight: "#ffffff",
-                        correctLevel: QRCode.CorrectLevel.M
-                    });
-                } catch(e) {
-                    console.error("Lỗi vẽ QR code:", e);
-                    canvasContainer.innerHTML = '<span class="text-rose-400 text-xs p-4">Không thể tạo mã QR</span>';
-                }
-            }
+            return window.CyberCommonUI.getCustomerMenuUrl('menu');
         }
 
         async function showLanQrModal() {
-            var modal = document.getElementById('lan-qr-modal');
-            var initialUrl = getCustomerMenuUrl();
-            renderIndexCustomerQr(initialUrl);
-            if (modal) modal.classList.add('open');
-
-            // Asynchronously fetch latest configured server IP/port from settings
-            try {
-                var res = await fetch('api/settings.php');
-                var json = await res.json();
-                if (json.success && json.data) {
-                    var ip = json.data.server_ip || json.data.primary_lan_ip;
-                    var port = json.data.server_port || window.location.port || '8501';
-                    if (ip) {
-                        var base = 'http://' + ip + ':' + port + '/';
-                        window.CN_SERVER_LAN_BASE_URL = base;
-                        var freshUrl = base + 'customer.html';
-                        if (freshUrl !== initialUrl) {
-                            renderIndexCustomerQr(freshUrl);
-                        }
-                    }
-                }
-            } catch(e) {}
+            return window.CyberCommonUI.showLanQrModal({
+                targetPath: 'menu',
+                urlTextId: 'index-customer-url-text',
+                directLinkId: 'index-customer-direct-link',
+                canvasId: 'index-customer-qr-canvas',
+                logTag: 'index.html'
+            });
         }
 
         function closeLanQrModal() {
-            document.getElementById('lan-qr-modal').classList.remove('open');
+            return window.CyberCommonUI.closeLanQrModal();
         }
 
         function copyCustomerUrl() {
-            var url = getCustomerMenuUrl();
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url).then(function() {
-                    alert('Đã sao chép đường link gọi món:\n' + url);
-                });
-            } else {
-                var t = document.createElement('textarea');
-                t.value = url;
-                document.body.appendChild(t);
-                t.select();
-                document.execCommand('copy');
-                document.body.removeChild(t);
-                alert('Đã sao chép đường link gọi món:\n' + url);
-            }
+            return window.CyberCommonUI.copyCustomerUrl('menu');
         }
 
         // Switch between Menu & Cart on Mobile (< lg)
@@ -806,7 +760,7 @@
             }
             // Định kỳ gửi heartbeat giữ trạng thái trực tuyến cho thu ngân / nhân viên
             function sendPosHeartbeat() {
-                fetch('api/auth.php?action=heartbeat').catch(() => {});
+                fetch('api/auth?action=heartbeat').catch(() => {});
             }
             setInterval(sendPosHeartbeat, 30000);
             // Tự động khôi phục kết nối và gửi heartbeat ngay khi máy tỉnh giấc (wake from sleep) hoặc có mạng trở lại
@@ -865,18 +819,13 @@
         window.addEventListener('cnx:i18n-ready', updateAuthHeaderUI);
 
         async function handleLogout() {
-            if (!confirm('Bạn có chắc muốn đăng xuất khỏi hệ thống?')) return;
-            if (window.JukeboxEngine) {
-                window.JukeboxEngine.stopAndLogout();
-            }
-            try {
-                await fetch('api/auth.php?action=logout');
-            } catch (e) {}
-            localStorage.removeItem('pos_user');
-            localStorage.removeItem('pos_token');
-            document.cookie = "pos_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-            window.currentUser = null;
-            window.location.replace('login.html?logout=1');
+            return window.CyberCommonUI.handleLogout({
+                confirmMessage: 'Bạn có chắc muốn đăng xuất khỏi hệ thống?',
+                useNativeConfirm: true,
+                stopJukebox: true,
+                clearCurrentUser: true,
+                logTag: 'index.html'
+            });
         }
 
         // Tự động kiểm tra phiên đăng nhập thực tế khi tải trang (Không bao giờ dùng lại localStorage cũ nếu Server từ chối)
@@ -884,7 +833,7 @@
             try {
                 const token = localStorage.getItem('pos_token') || '';
                 const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
-                const res = await fetch('api/auth.php?action=check&_t=' + Date.now(), { headers, cache: 'no-store' });
+                const res = await fetch('api/auth?action=check&_t=' + Date.now(), { headers, cache: 'no-store' });
                 const json = await res.json();
                 if (json && json.authenticated === true && json.user) {
                     if (json.user.role === 'customer') {
@@ -915,9 +864,90 @@
         });
     </script>
     <script src="assets/vendor/qrcode.min.js"></script>
-    <script src="assets/js/jukebox-engine.js?v=2"></script>
-    <script src="assets/js/pos-jukebox.js?v=2"></script>
+    <script src="assets/js/jukebox-engine.js?v=20261219z7"></script>
+    <script src="assets/js/jukebox_mobile_sheet.js?v=20261219z7"></script>
+    <script src="assets/js/pos-jukebox.js?v=20261219z"></script>
+    <script src="assets/js/pos_cfd_bridge.js?v=6"></script>
     <script src="assets/js/license_ping.js?v=2" data-license-rights=""></script>
-    <script src="assets/js/cn_station_nav.js?v=1"></script>
+    <script src="assets/js/cn_station_nav.js?v=20261219z"></script>
+    <!-- Modal Tạo Đơn Online / Sàn TMĐT (POS-OL-19) -->
+    <div id="pos-online-modal" class="liquid-modal-overlay">
+        <div class="liquid-glass w-full max-w-md rounded-2xl p-5 border border-indigo-500/30 space-y-4">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <h3 class="text-sm font-black text-indigo-300 flex items-center gap-2">
+                    <i class="fas fa-motorcycle"></i> Tạo Đơn Online / Sàn TMĐT
+                </h3>
+                <button type="button" onclick="document.getElementById('pos-online-modal').classList.remove('open')" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-slate-300 font-bold mb-1.5">Chọn nền tảng đặt đơn</label>
+                    <div id="pos-ol-platforms" class="grid grid-cols-2 gap-2">
+                        <button type="button" data-plat="GrabFood" onclick="POS.selectOnlinePlatform('GrabFood')" class="py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold cursor-pointer">🟢 GrabFood</button>
+                        <button type="button" data-plat="ShopeeFood" onclick="POS.selectOnlinePlatform('ShopeeFood')" class="py-2 px-3 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 font-bold cursor-pointer">🟠 ShopeeFood</button>
+                        <button type="button" data-plat="BeFood" onclick="POS.selectOnlinePlatform('BeFood')" class="py-2 px-3 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 font-bold cursor-pointer">🟡 BeFood</button>
+                        <button type="button" data-plat="Ship Ngoài" onclick="POS.selectOnlinePlatform('Ship Ngoài')" class="py-2 px-3 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 font-bold cursor-pointer">📦 Ship Ngoài</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-300 font-bold mb-1">Mã đơn sàn (tùy chọn)</label>
+                    <input id="pos-ol-ext-code" type="text" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-white font-mono" placeholder="VD: GF-8392 hoặc để trống">
+                </div>
+                <div>
+                    <label class="block text-slate-300 font-bold mb-1">Tên / SĐT khách hoặc tài xế (tùy chọn)</label>
+                    <input id="pos-ol-customer" type="text" class="w-full rounded-xl bg-slate-950 border border-white/15 px-3 py-2 text-white" placeholder="VD: Anh Tài xế Grab · 090...">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" onclick="document.getElementById('pos-online-modal').classList.remove('open')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer">Hủy</button>
+                <button type="button" onclick="POS.confirmOnlineDraft()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black cursor-pointer">Bắt Đầu Lên Món</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- POS-MOBILE-APPLE-51: iOS 18 Bottom Tab Bar & More Sheet (hidden on desktop > 768px) -->
+    <nav id="pos-ios-tabbar" aria-label="Điều hướng POS di động">
+        <button type="button" class="pos-mtab active" data-ptab="tables" onclick="posIosGo('tables')"><i class="fas fa-table-cells"></i><span>Bàn</span></button>
+        <button type="button" class="pos-mtab" data-ptab="menu" onclick="posIosGo('menu')"><i class="fas fa-mug-hot"></i><span>Thực đơn</span></button>
+        <button type="button" class="pos-mtab" data-ptab="cart" onclick="posIosGo('cart')"><i class="fas fa-receipt"></i><span>Giỏ hàng</span></button>
+        <button type="button" class="pos-mtab" data-ptab="shift" onclick="document.getElementById('pos-ios-more-sheet').classList.add('open')"><i class="fas fa-clock"></i><span>Ca làm</span></button>
+        <button type="button" class="pos-mtab" data-ptab="more" onclick="document.getElementById('pos-ios-more-sheet').classList.add('open')"><i class="fas fa-ellipsis"></i><span>Thêm</span></button>
+    </nav>
+    <div id="pos-ios-more-sheet" onclick="if(event.target===this)this.classList.remove('open')">
+        <div class="pos-msheet-panel">
+            <div class="pos-msheet-grabber"></div>
+            <div class="pos-msheet-group">Ca làm &amp; Thu ngân</div>
+            <div class="pos-msheet-list">
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();POS.openShiftModal()"><span><i class="fas fa-clock"></i>Ca làm việc / Chốt ca</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();POS.openRevenueStatsModal()"><span><i class="fas fa-chart-column"></i>Thống kê doanh thu</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();POS.openReprintModal()"><span><i class="fas fa-print"></i>In lại hóa đơn</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();POS.openOnlineDraftModal()"><span><i class="fas fa-motorcycle"></i>Đơn Online / Giao hàng</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();window.ReceiptTemplate&&ReceiptTemplate.openNoSaleDrawerModal()"><span><i class="fas fa-cash-register"></i>Mở két tiền (No-Sale)</span><span>›</span></button>
+            </div>
+            <div class="pos-msheet-group">Thanh toán &amp; Tiện ích</div>
+            <div class="pos-msheet-list">
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();POS.showCurrentVietQr()"><span><i class="fas fa-qrcode"></i>Hiện mã VietQR động</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();if(window.showLanQrModal)showLanQrModal()"><span><i class="fas fa-mobile-screen"></i>Mã QR LAN / Menu khách</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();if(window.POSJukebox)POSJukebox.openModal()"><span><i class="fas fa-music"></i>Nhạc quán (Jukebox)</span><span>›</span></button>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();if(window.PosCFDBridge)PosCFDBridge.openDisplay()"><span><i class="fas fa-display"></i>Màn hình phụ khách (CFD)</span><span>›</span></button>
+                <a class="pos-msheet-row" href="admin.html"><span><i class="fas fa-sliders"></i>Mở Admin Chủ Quán</span><span>↗</span></a>
+                <a class="pos-msheet-row" href="kitchen.html"><span><i class="fas fa-fire-burner"></i>Mở KDS Bếp</span><span>↗</span></a>
+                <button type="button" class="pos-msheet-row" onclick="posIosClose();if(window.handleLogout)handleLogout()"><span style="color:#ef4444"><i class="fas fa-sign-out-alt" style="color:#ef4444"></i>Đăng xuất / Đổi ca</span><span>›</span></button>
+            </div>
+        </div>
+    </div>
+    <script>
+    window.posIosClose = function() {
+        var sh = document.getElementById('pos-ios-more-sheet');
+        if (sh) sh.classList.remove('open');
+    };
+    window.posIosGo = function(tab) {
+        window.posIosClose();
+        if (typeof switchPosMobileView === 'function') switchPosMobileView(tab);
+        document.querySelectorAll('#pos-ios-tabbar .pos-mtab').forEach(function(b) {
+            b.classList.toggle('active', b.dataset.ptab === tab);
+        });
+    };
+    </script>
 </body>
 </html>

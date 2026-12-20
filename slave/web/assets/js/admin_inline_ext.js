@@ -13,9 +13,9 @@
     window.SALEAPP_TABLE_QR_ENABLED = true;
 })();
 
-// Dừng / Tắt Máy Chủ C++ (Graceful Shutdown)
+// Dừng / Tắt Hệ Thống CyberNexus OS (Graceful Shutdown)
 async function handleAdminShutdownHost() {
-    if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_ext.98256545','XÁC NHẬN TẮT MÁY CHỦ C++?\n\nToàn bộ kết nối POS, Bếp và Khách sẽ tạm dừng.\nDữ liệu hóa đơn và doanh thu sẽ được tự động lưu an toàn.'):'XÁC NHẬN TẮT MÁY CHỦ C++?\n\nToàn bộ kết nối POS, Bếp và Khách sẽ tạm dừng.\nDữ liệu hóa đơn và doanh thu sẽ được tự động lưu an toàn.')))) return;
+    if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_ext.98256545','XÁC NHẬN TẮT HỆ THỐNG CYBERNEXUS OS?\n\nToàn bộ kết nối POS, Bếp và Khách sẽ tạm dừng.\nDữ liệu hóa đơn và doanh thu sẽ được tự động lưu an toàn.'):'XÁC NHẬN TẮT HỆ THỐNG CYBERNEXUS OS?\n\nToàn bộ kết nối POS, Bếp và Khách sẽ tạm dừng.\nDữ liệu hóa đơn và doanh thu sẽ được tự động lưu an toàn.')))) return;
     try {
         const token = localStorage.getItem('pos_token') || '';
         if (!token) {
@@ -30,7 +30,7 @@ async function handleAdminShutdownHost() {
             },
             body: JSON.stringify({ action: 'stop' })
         });
-        alert((window.cnxT?window.cnxT('js.s_ext.55d27f2f','Máy chủ C++ đã dừng an toàn thành công!\nBạn có thể đóng trình duyệt.'):'Máy chủ C++ đã dừng an toàn thành công!\nBạn có thể đóng trình duyệt.'));
+        alert((window.cnxT?window.cnxT('js.s_ext.55d27f2f','Hệ thống CyberNexus OS đã dừng an toàn thành công!\nBạn có thể đóng trình duyệt.'):'Hệ thống CyberNexus OS đã dừng an toàn thành công!\nBạn có thể đóng trình duyệt.'));
     } catch(e) {
         alert((window.cnxT?window.cnxT('js.s_ext.01259c7b','Máy chủ đã ngắt kết nối và tắt hoàn toàn!'):'Máy chủ đã ngắt kết nối và tắt hoàn toàn!'));
     }
@@ -43,7 +43,7 @@ async function handleAdminLogout() {
         window.JukeboxEngine.stopAndLogout();
     }
     try {
-        await fetch('api/auth.php?action=logout');
+        await fetch('api/auth?action=logout');
     } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('admin_inline_ext.js', e) : console.debug('admin_inline_ext.js', e)); }
     localStorage.removeItem('pos_user');
     localStorage.removeItem('pos_token');
@@ -632,7 +632,7 @@ function initPreviewCustomerQr() {
         if (cached) return cached.endsWith('/') ? cached : (cached + '/');
         return window.location.origin + '/';
     })();
-    const url = base + 'customer.html';
+    const url = base + 'menu';
     if (typeof QRCode !== 'undefined') {
         try {
             new QRCode(container, {
@@ -895,7 +895,7 @@ async function aiGenerateAdvertisingSlide(btn) {
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = (window.cnxT?window.cnxT('js.s_ext.de3d6034','<i class="fas fa-spinner fa-spin"></i> Đang tạo...'):'<i class="fas fa-spinner fa-spin"></i> Đang tạo...'); }
     try {
-        const res = await fetch('api/advertising.php?action=ai_generate_slide', {
+        const res = await fetch('api/advertising?action=ai_generate_slide', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ topic: topic.trim() || (titleInput ? titleInput.value.trim() : (window.cnxT?window.cnxT('js.s_ext.b6a70f3e','Khuyến mãi đồ uống đặc biệt'):'Khuyến mãi đồ uống đặc biệt')) })
@@ -1059,7 +1059,7 @@ async function detectServerNetwork() {
 
 async function loadStoreSettings() {
     try {
-        const res = await fetch('api/settings.php');
+        const res = await fetch('api/settings');
         const json = await res.json();
         if (!json.success || !json.data) return;
         const d = json.data;
@@ -1146,7 +1146,7 @@ async function saveStoreSettings(e) {
 
     try {
         const token = localStorage.getItem('pos_token') || '';
-        const res = await fetch('api/settings.php', {
+        const res = await fetch('api/settings', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

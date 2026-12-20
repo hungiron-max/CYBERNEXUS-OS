@@ -3,11 +3,11 @@ window.SLAVE_MANUAL = {
   "title": "Sổ tay Vận hành & Thuyết minh Hệ thống SLAVE",
   "version": "v2.5.0",
   "ota": "2026.11.22.04",
-  "generated": "22/11/2026 17:27",
+  "generated": "16/12/2026 12:53",
   "counts": {
-   "funcs": 82,
-   "flows": 11,
-   "cases": 17,
+   "funcs": 85,
+   "flows": 12,
+   "cases": 20,
    "tables": 42,
    "endpoints": 78
   },
@@ -17,13 +17,13 @@ window.SLAVE_MANUAL = {
   {
    "id": "LOGIN",
    "name": "Đăng nhập",
-   "file": "login.html",
-   "url": "/login.html",
+   "file": "login.html · login_unified.js",
+   "url": "/login",
    "icon": "🔐",
    "roles": [
     "all"
    ],
-   "desc": "Cổng vào duy nhất của nhân viên. Xác thực rồi tự chuyển hướng theo vai trò."
+   "desc": "Cổng vào duy nhất của nhân viên (Mã PIN 6 số, FaceID 1 chạm, Tài khoản/Mật khẩu). Xác thực rồi tự chuyển hướng theo vai trò."
   },
   {
    "id": "POS",
@@ -67,25 +67,25 @@ window.SLAVE_MANUAL = {
    "id": "CUSTOMER",
    "name": "Khách quét QR",
    "file": "customer.html",
-   "url": "/customer.html",
+   "url": "/menu",
    "icon": "📱",
    "roles": [
     "customer",
     "guest"
    ],
-   "desc": "Thực đơn điện tử, đặt món, thanh toán VietQR, đánh giá, Jukebox."
+   "desc": "Thực đơn điện tử, đặt món tại bàn / giao ship, Bottom Sheet Tiện ích bàn, VietQR, Jukebox."
   },
   {
    "id": "ONLINE",
-   "name": "Đơn Online / Mang về",
-   "file": "online_orders.html",
-   "url": "/online_orders.html",
+   "name": "Đơn Online / Đơn Sàn",
+   "file": "index.html · staff_mobile.html",
+   "url": "/pos",
    "icon": "🛍️",
    "roles": [
     "cashier",
     "admin"
    ],
-   "desc": "Xác nhận thanh toán đơn mang về/giao đi trước khi chuyển Bếp."
+   "desc": "Gộp xử lý đơn Online, đơn sàn (GrabFood/ShopeeFood/BeFood) trực tiếp tại POS Thu ngân & App Nhân viên Mobile."
   },
   {
    "id": "ATTEND",
@@ -115,15 +115,15 @@ window.SLAVE_MANUAL = {
   {
    "id": "JUKEBOX",
    "name": "Media Server & Jukebox",
-   "file": "admin.html#media · pos-jukebox.js · customer.html",
-   "url": "/admin.html#media",
+   "file": "admin.html#media · pos-jukebox.js · jukebox_mobile_sheet.js · customer.html",
+   "url": "/admin#media",
    "icon": "🎵",
    "roles": [
     "admin",
     "cashier",
     "customer"
    ],
-   "desc": "Kho nhạc offline Lossless/MP3, nhập YouTube tải offline, 10-Band DSP Equalizer, Audio Ducking, lịch phát theo khung giờ, Jukebox Mini trên POS và QR chọn/vote bài tại bàn."
+   "desc": "Kho nhạc offline Lossless/MP3, 10-Band DSP Equalizer trên Desktop, Bottom Sheet điều khiển nhanh trên Điện thoại (Đang phát, Âm thanh nhanh, Hàng đợi & Thêm bài)."
   },
   {
    "id": "WIFI",
@@ -157,6 +157,20 @@ window.SLAVE_MANUAL = {
     "admin"
    ],
    "desc": "Bản quyền ECDSA, OTA, toàn vẹn web, sao lưu, health."
+  },
+  {
+   "id": "MOBILE_STAFF",
+   "name": "App Nhân Viên Mobile (iOS/Android)",
+   "file": "staff_mobile.html · staff_mobile_app.js",
+   "url": "https://<IP-LAN>:8443/staff",
+   "icon": "📲",
+   "roles": [
+    "admin",
+    "cashier",
+    "kitchen",
+    "waiter"
+   ],
+   "desc": "Ứng dụng PWA HTTPS :8443 cho iPhone & Android: Ghim Màn hình chính toàn màn hình, Chấm công & Đăng nhập FaceID qua /login, Chuông đẩy iOS/Android, tự biến hình theo 3 vai trò Phục vụ / Thu ngân (+ Đơn sàn) / Bếp (xong từng món) + Nhạc quán Bottom Sheet."
   }
  ],
  "funcs": [
@@ -2006,11 +2020,13 @@ window.SLAVE_MANUAL = {
    "roles": [
     "admin"
    ],
-   "summary": "Tên/địa chỉ/hotline quán, chọn card mạng LAN, trang khách hàng & quảng bá, khuyến mãi voucher, Studio quảng cáo/slide (AI tạo slide).",
+   "summary": "Tên/địa chỉ/hotline quán, chọn card mạng LAN, trang khách hàng & 2 chế độ QR (Mang về vs Tại bàn), Banner khuyến mãi tĩnh (Cơ Bản) vs Khuyến mãi Voucher tự động (Nâng Cao), và Studio quảng cáo/slide AI (Cao Cấp).",
    "steps": [
     "Thiết Lập Máy Chủ → chọn IP LAN → Lưu (Quét Lại IP nếu đổi mạng).",
-    "Tạo Khuyến Mãi: mã, kiểu giảm, đơn tối thiểu, khung giờ, giới hạn dùng.",
-    "Studio Quảng Cáo: thêm slide/video, Xem Trước, Lưu & Xuất Bản Ngay."
+    "Banner \"Khuyến mãi đang chạy\" (Gói Cơ Bản · qr_customer_order): Bật → nhập Tên chương trình, mã ghi chú, nội dung điều kiện, ngày bắt đầu/kết thúc → Lưu. Chỉ hiển thị thông báo công khai trên Trang Thực Đơn QR của khách (KHÔNG tự trừ tiền trên hóa đơn).",
+    "Chương Trình Khuyến Mãi & Voucher Tự Động (Gói Nâng Cao · promo_voucher_engine): Bấm Tạo Khuyến Mãi → nhập mã voucher, kiểu giảm (% hoặc VNĐ), đơn tối thiểu, khung giờ vàng, giới hạn lượt dùng → hệ thống tự động tính trừ tiền trên cả POS Thu ngân & Trang QR.",
+    "Chế độ đặt món QR: (1) \"Nhận đơn mang về từ trang khách\" thuộc Gói Cơ Bản (qr_customer_order); (2) \"Đặt món QR theo bàn\" (khách tự gọi thêm vào hóa đơn đang mở tại bàn) thuộc Gói Nâng Cao (qr_table_order).",
+    "Studio Quảng Cáo (Gói Cao Cấp AI · advertising_promotions): thêm ảnh/video hoặc dùng AI tạo slide, Xem Trước, Lưu & Xuất Bản Ngay."
    ],
    "data": [
     "store_settings",
@@ -2022,7 +2038,10 @@ window.SLAVE_MANUAL = {
     "POST /api/promotions.php",
     "POST /api/advertising.php"
    ],
-   "notes": [],
+   "notes": [
+    "Phân biệt nhanh 2 loại khuyến mãi: Khung màu vàng \"Khuyến mãi đang chạy\" chỉ là banner truyền thông tĩnh thuộc Gói Cơ Bản (qr_customer_order); khung \"Chương Trình Khuyến Mãi & Mã Voucher Tự Động\" bên dưới mới tự động khấu trừ tiền trên hóa đơn (thuộc module Nâng Cao promo_voucher_engine, tự ẩn nếu quán chưa kích hoạt).",
+    "Phân biệt nhanh 2 loại QR: \"Nhận đơn mang về từ trang khách\" cấp mặc định cho mọi gói (qr_customer_order); \"Đặt món QR theo bàn\" chỉ mở khóa từ gói Nâng Cao 1 (Pro) trở lên (qr_table_order)."
+   ],
    "cases": [],
    "lic": "advertising_promotions",
    "src": "admin.html · tab-settings",
@@ -2676,6 +2695,133 @@ window.SLAVE_MANUAL = {
    "lic": "",
    "src": "slave/CyberNexus_Control_Center.exe · slave/src/main_slave.cpp (/api/wan_tunnel)",
    "test": ""
+  },
+  {
+   "id": "MOB-01",
+   "mod": "MOBILE_STAFF",
+   "sec": "Cài đặt iPhone (iOS)",
+   "title": "Hướng dẫn cài Chứng chỉ SSL & Ghim App Nhân Viên trên iPhone (iOS)",
+   "roles": [
+    "admin",
+    "cashier",
+    "kitchen",
+    "waiter"
+   ],
+   "summary": "Quy trình 2 bước quét QR (chỉ làm 1 lần trên mỗi máy iPhone) để tin cậy HTTPS nội bộ :8443, ghim App CN toàn màn hình không trắng trang, bật Camera FaceID và nhận chuông đẩy APNs.",
+   "steps": [
+    "Chủ quán mở Admin › Cài Đặt › Mobile HTTPS 8443 (QR) để hiển thị 3 mã QR cài đặt.",
+    "Bước 1A (Cài chứng chỉ SSL cho iPhone): Dùng Camera iPhone quét QR Bước 1A (/api/ssl/cybernexus-ca.mobileconfig) → bấm Cho phép (Allow) để tải hồ sơ về máy.",
+    "Trên iPhone vào Cài đặt › Đã tải về hồ sơ (Profile Downloaded) › chọn CyberNexus Local Root CA › bấm Cài đặt (Install) và nhập mật mã mở khóa iPhone.",
+    "Bắt buộc bật tin cậy: Vào Cài đặt › Cài đặt chung (General) › Giới thiệu (About) › kéo xuống cuối chọn Cài đặt tin cậy chứng nhận (Certificate Trust Settings) › gạt BẬT công tắc CyberNexus Local Root CA › bấm Tiếp tục.",
+    "Bước 2 (Ghim App ra Màn hình chính): Quét QR Bước 2 (https://<IP-LAN>:8443/staff) mở bằng Safari › bấm nút Chia sẻ (ô vuông mũi tên lên) › chọn Thêm vào Màn hình chính (Add to Home Screen) › bấm Thêm.",
+    "Mở ứng dụng từ icon CN ngoài Màn hình chính › vào tab Chuông › bấm Bật chuông báo tin mới › bấm Cho phép (Allow) thông báo để nhận chuông báo bếp ngay cả khi khóa màn hình."
+   ],
+   "data": [
+    "store_settings",
+    "staff_push_subscriptions"
+   ],
+   "api": [
+    "GET /api/ssl/info",
+    "GET /api/ssl/cybernexus-ca.mobileconfig",
+    "GET /staff",
+    "POST /api/staff_mobile/push_subscribe"
+   ],
+   "notes": [
+    "Phải mở App từ icon ngoài Màn hình chính (chế độ PWA Standalone) thì iOS mới cấp quyền thông báo đẩy Web Push.",
+    "Chứng chỉ máy chủ tự ký hợp lệ 365 ngày theo chuẩn Apple HT211025 và tự nhận diện IP LAN thực của máy chủ quán."
+   ],
+   "cases": [
+    "Nếu mở /staff trên iPhone bị màn hình trắng hoặc báo Không bảo mật → kiểm tra lại đã gạt BẬT công tắc trong Cài đặt tin cậy chứng nhận chưa."
+   ],
+   "lic": "",
+   "src": "slave/src/slave_local_ssl.hpp · slave/web/admin.html · slave/web/staff_mobile.html",
+   "test": ""
+  },
+  {
+   "id": "MOB-02",
+   "mod": "MOBILE_STAFF",
+   "sec": "Cài đặt Android",
+   "title": "Hướng dẫn cài Chứng chỉ SSL (.CRT) & Ghim App Nhân Viên trên điện thoại Android",
+   "roles": [
+    "admin",
+    "cashier",
+    "kitchen",
+    "waiter"
+   ],
+   "summary": "Quy trình quét QR tải và cài file CyberNexus-Local-CA.crt trên các dòng máy Android (Samsung, Xiaomi/Redmi, OPPO/Realme, Android gốc/Pixel) và ghim App PWA toàn màn hình qua Chrome.",
+   "steps": [
+    "Điều kiện trước khi cài: Điện thoại Android phải đang bật khóa màn hình (PIN / Mật khẩu / Hình vẽ / Vân tay).",
+    "Bước 1B (Tải file chứng chỉ .CRT): Dùng Camera hoặc Chrome trên Android quét QR Bước 1B (/api/ssl/ca.crt) tại Admin › Cài Đặt › Mobile HTTPS 8443 để tải file CyberNexus-Local-CA.crt vào thư mục Tải xuống (Download).",
+    "Cách cài nhanh (mọi hãng Android): Mở Cài đặt (Settings) › bấm ô Tìm kiếm (🔍) gõ 'chứng chỉ' hoặc 'CA' › chọn Cài đặt chứng chỉ › Chứng chỉ CA › bấm Vẫn cài đặt (Install anyway) › nhập PIN/vân tay › chọn file CyberNexus-Local-CA.crt trong thư mục Download.",
+    "Đường dẫn theo hãng nếu tìm kiếm không ra — Samsung (One UI): Cài đặt › Bảo mật và quyền riêng tư › Cài đặt bảo mật khác › Cài đặt từ bộ nhớ thiết bị › Chứng chỉ CA › Vẫn cài đặt › chọn file .crt.",
+    "Xiaomi / Redmi / POCO (MIUI / HyperOS): Cài đặt › Mật khẩu & bảo mật › Quyền riêng tư › Mã hóa và thông tin đăng nhập › Cài đặt chứng chỉ › Chứng chỉ CA › Vẫn cài đặt › chọn file .crt.",
+    "OPPO / Realme / OnePlus (ColorOS): Cài đặt › Mật khẩu và bảo mật › Bảo mật hệ thống › Cài đặt chứng chỉ › Chứng chỉ CA › Vẫn cài đặt › chọn file .crt.",
+    "Android gốc / Pixel / Motorola / Sony: Cài đặt › Bảo mật và quyền riêng tư › Cài đặt bảo mật khác › Mã hóa và thông tin xác thực › Cài đặt chứng chỉ › Chứng chỉ CA › Vẫn cài đặt › chọn file .crt.",
+    "Bước 2 (Ghim App toàn màn hình): Mở Chrome › quét QR Bước 2 (https://<IP-LAN>:8443/staff) › bấm dấu 3 chấm (⋮) góc trên phải › chọn Thêm vào Màn hình chính › chọn Cài đặt (Install) để xuất hiện icon CN chạy toàn màn hình không thanh địa chỉ."
+   ],
+   "data": [
+    "store_settings",
+    "staff_push_subscriptions"
+   ],
+   "api": [
+    "GET /api/ssl/ca.crt",
+    "GET /staff-manifest.json",
+    "GET /staff-sw.js"
+   ],
+   "notes": [
+    "Chỉ cần cài file CyberNexus-Local-CA.crt 1 lần duy nhất cho mỗi điện thoại Android.",
+    "staff-manifest.json đã khai báo đủ icon CN 192×192, 512×512 (any + maskable), display: standalone và staff-sw.js có fetch handler chuẩn PWA để Chrome Android cài toàn màn hình không thanh địa chỉ."
+   ],
+   "cases": [
+    "Nếu Android báo không thể cài chứng chỉ → kiểm tra máy đã thiết lập khóa màn hình PIN/Vân tay chưa.",
+    "Nếu mở icon ngoài màn hình vẫn còn thanh địa chỉ Chrome → xóa icon cũ, tải lại https://<IP-LAN>:8443/staff trong Chrome (đảm bảo có ổ khóa bảo mật) rồi bấm ⋮ › Cài đặt ứng dụng / Thêm vào Màn hình chính › Cài đặt."
+   ],
+   "lic": "",
+   "src": "slave/src/slave_local_ssl.hpp · slave/web/staff-manifest.json · slave/web/staff-sw.js · slave/web/admin.html",
+   "test": ""
+  },
+  {
+   "id": "MOB-03",
+   "mod": "MOBILE_STAFF",
+   "sec": "FaceID & Ca trực",
+   "title": "Đăng nhập, Chấm công FaceID 3 góc, Tan ca tự động đăng xuất & Quản lý mẫu trên /attendance",
+   "roles": [
+    "admin",
+    "cashier",
+    "kitchen",
+    "waiter"
+   ],
+   "summary": "Nhân viên tạo mẫu FaceID 3 góc (Thẳng / Trái / Phải) lần đầu bằng PIN, các lần sau bắt buộc quét FaceID để đăng nhập & vào ca. Khi bấm Tan ca, hệ thống chốt ca, tự đăng xuất và tắt chuông thông báo.",
+   "steps": [
+    "Lần đầu sử dụng: Nhân viên đăng nhập trên /staff bằng mã PIN 6 số → ứng dụng tự mở màn hình Tạo mẫu FaceID 3 góc (nhìn thẳng, nghiêng trái nhẹ, nghiêng phải nhẹ) để lưu hồ sơ khuôn mặt.",
+    "Các ca tiếp theo: Bấm nút FaceID trên màn hình đăng nhập › cử động nhẹ đầu hoặc chớp mắt để xác nhận người thật › hệ thống tự nhận diện, đăng nhập và chấm công vào ca.",
+    "Giao diện tự biến hình theo vai trò: Phục vụ (Sơ đồ bàn & Order, Chuông bếp, QR khách), Thu ngân (Thu tiền Apple Pay Bottom Sheet + VietQR, Ca & Két), Bếp (Phiếu KDS SLA & Bật/tắt Hết món 86), Chủ quán (có thanh chuyển nhanh cả 3 vai trò).",
+    "Khi hết ca: Vào tab FaceID › bấm Mở Camera › cử động nhẹ đến khi vòng tròn chuyển xanh lá › bấm Tan ca. Hệ thống chốt giờ ra, tự động đăng xuất phiên làm việc và hủy nhận chuông bếp.",
+    "Quản trị viên xem/xóa mẫu FaceID & cấp quyền PIN tạm: Mở trang Chấm công (/attendance) › bảng Trạng thái ca làm việc Real-Time › cột Nguồn/FaceID bấm 👁️ Mẫu FaceID để xem ảnh hoặc bấm 🗑️ Xóa để xóa mẫu cho nhân viên tạo lại; bấm 🔒 FaceID / 🔓 PIN tạm để cho phép đăng nhập PIN khẩn cấp."
+   ],
+   "data": [
+    "staff_face_profiles",
+    "attendances",
+    "staff_push_subscriptions"
+   ],
+   "api": [
+    "POST /api/mobile_faceid/login",
+    "POST /api/mobile_faceid/enroll",
+    "POST /api/mobile_faceid/punch",
+    "GET /api/mobile_faceid/profiles",
+    "DELETE /api/mobile_faceid/profiles?user_id=...",
+    "POST /api/mobile_faceid/pin_policy"
+   ],
+   "notes": [
+    "Thuật toán so khớp tích hợp chống lệch tâm ±1 ô theo cả 2 trục ngang/dọc giúp nhận diện ổn định kể cả khi cầm điện thoại hơi lệch.",
+    "Khi mất kết nối >15 phút, hệ thống KHÔNG tự động chốt ca giả mà đánh dấu cảnh báo để quản lý chọn lý do (Giao hàng / Đi mua đồ) hoặc bấm Chốt ca hộ."
+   ],
+   "cases": [
+    "Nhân viên đã có mẫu FaceID nhưng không dùng được camera → Admin vào /attendance bấm nút 🔒 FaceID chuyển sang 🔓 PIN tạm."
+   ],
+   "lic": "",
+   "src": "slave/src/slave_mobile_staff.hpp · slave/web/assets/js/staff_mobile_app.js · slave/web/assets/js/attendance_kiosk.js",
+   "test": ""
   }
  ],
  "flows": [
@@ -3196,6 +3342,57 @@ window.SLAVE_MANUAL = {
     "Nhạc phát qua trình duyệt máy chủ nối loa quán; nếu mở nhiều tab POS/Admin cùng lúc, cơ chế Leader Election chỉ cho 1 tab phát tiếng.",
     "Khi thu ngân hoặc chủ quán đăng xuất, Jukebox Engine tự động dừng phát sạch sẽ (stopAndLogout)."
    ]
+  },
+  {
+   "id": "FLOW-12",
+   "title": "Triển khai App Nhân Viên Mobile HTTPS :8443 trên iPhone & Android (Cài SSL → Ghim PWA → FaceID & Chuông Đẩy)",
+   "actors": [
+    "Chủ quán",
+    "Nhân viên",
+    "Hệ thống"
+   ],
+   "goal": "Cài đặt chứng chỉ SSL nội bộ 1 lần, ghim App CN toàn màn hình trên cả iOS & Android, chấm công FaceID vào/tan ca và nhận thông báo đẩy từ Bếp.",
+   "steps": [
+    {
+     "actor": "Chủ quán",
+     "screen": "admin › Cài Đặt › Mobile HTTPS 8443",
+     "action": "Mở bảng 3 mã QR cài đặt (Bước 1A cho iPhone, Bước 1B cho Android, Bước 2 mở App :8443/staff)",
+     "data": "store_settings",
+     "api": "GET /api/ssl/info"
+    },
+    {
+     "actor": "Nhân viên",
+     "screen": "iPhone (Cài đặt iOS) hoặc Android (Cài đặt Chứng chỉ CA)",
+     "action": "iPhone quét QR 1A cài .mobileconfig và bật Tin cậy chứng nhận; Android quét QR 1B tải .crt và cài vào Chứng chỉ CA",
+     "data": "Local Root CA",
+     "api": "GET /api/ssl/cybernexus-ca.mobileconfig · GET /api/ssl/ca.crt"
+    },
+    {
+     "actor": "Nhân viên",
+     "screen": "Safari (iPhone) / Chrome (Android)",
+     "action": "Quét QR Bước 2 mở https://<IP-LAN>:8443/staff rồi bấm Thêm vào Màn hình chính / Cài đặt ứng dụng",
+     "data": "staff-manifest.json",
+     "api": "GET /staff · GET /staff-manifest.json · GET /staff-sw.js"
+    },
+    {
+     "actor": "Nhân viên",
+     "screen": "App CN (/staff)",
+     "action": "Đăng nhập PIN lần đầu để quét tạo mẫu FaceID 3 góc, bật Chuông thông báo đẩy; từ ca sau quét FaceID 1 chạm vào ca và bấm Tan ca để chốt ca tự đăng xuất",
+     "data": "staff_face_profiles, attendances, staff_push_subscriptions",
+     "api": "POST /api/mobile_faceid/enroll · /login · /punch · /api/staff_mobile/push_subscribe"
+    },
+    {
+     "actor": "Chủ quán",
+     "screen": "attendance.html (Bảng Real-Time)",
+     "action": "Theo dõi ca trực thực tế, Xem/Xóa mẫu FaceID, bật/tắt quyền PIN tạm hoặc gán lý do Giao hàng / Mua đồ / Chốt ca hộ",
+     "data": "attendances, staff_face_profiles",
+     "api": "GET /api/mobile_faceid/profiles · DELETE /api/mobile_faceid/profiles"
+    }
+   ],
+   "notes": [
+    "Cổng HTTP :8501 vẫn chạy song song cho máy tính POS/KDS/Admin và khách vãng lai quét QR bàn (/menu) không cần cài chứng chỉ.",
+    "Chỉ nhân viên đang có ca trực mở (working) hoặc Admin mới nhận thông báo đẩy từ Bếp; tan ca xong hệ thống tự hủy đăng ký chuông."
+   ]
   }
  ],
  "cases": [
@@ -3381,6 +3578,39 @@ window.SLAVE_MANUAL = {
    "mods": [
     "JUKEBOX",
     "ADMIN"
+   ],
+   "sev": "Trung bình"
+  },
+  {
+   "id": "CASE-18",
+   "symptom": "iPhone mở App nhân viên (:8443/staff) bị màn hình trắng, báo Không bảo mật hoặc không bật được Camera FaceID / Thông báo đẩy",
+   "cause": "Chưa bật công tắc Tin cậy chứng nhận cho CyberNexus Local Root CA trong iOS, hoặc chưa ghim App ra Màn hình chính (đang mở trong Safari thường).",
+   "fix": "Vào Cài đặt › Cài đặt chung › Giới thiệu › Cài đặt tin cậy chứng nhận › bật CyberNexus Local Root CA. Sau đó mở bằng Safari › Chia sẻ › Thêm vào Màn hình chính và chạy từ icon CN ngoài Màn hình chính.",
+   "mods": [
+    "MOBILE_STAFF",
+    "ADMIN"
+   ],
+   "sev": "Cao"
+  },
+  {
+   "id": "CASE-19",
+   "symptom": "Điện thoại Android không cài được file CyberNexus-Local-CA.crt hoặc ghim ra màn hình không full màn hình (vẫn còn thanh địa chỉ Chrome)",
+   "cause": "Máy Android chưa bật khóa màn hình (PIN/Vân tay), chọn nhầm mục Chứng chỉ VPN thay vì Chứng chỉ CA, hoặc đã ghim lối tắt trước khi cài CA / trước khi Service Worker cập nhật.",
+   "fix": "Bật khóa màn hình PIN/Vân tay › Cài đặt tìm 'chứng chỉ' › Cài đặt chứng chỉ › Chứng chỉ CA › Vẫn cài đặt › chọn CyberNexus-Local-CA.crt trong Download. Xóa icon cũ ngoài màn hình, mở lại https://<IP-LAN>:8443/staff bằng Chrome (tải lại trang) › ⋮ › Cài đặt ứng dụng / Thêm vào Màn hình chính › Cài đặt.",
+   "mods": [
+    "MOBILE_STAFF",
+    "ADMIN"
+   ],
+   "sev": "Cao"
+  },
+  {
+   "id": "CASE-20",
+   "symptom": "Nhân viên cần đổi điện thoại / chụp lại khuôn mặt mẫu FaceID hoặc camera bị hỏng tạm thời không quét được",
+   "cause": "Tài khoản đã khóa chế độ bắt buộc đăng nhập bằng FaceID sau khi tạo mẫu.",
+   "fix": "Chủ quán mở trang /attendance › bảng Trạng thái ca làm việc Real-Time › cột Nguồn/FaceID bấm 🗑️ Xóa (hoặc 👁️ Mẫu FaceID › Xóa mẫu) để nhân viên đăng nhập PIN tạo lại mẫu mới; hoặc bấm 🔒 FaceID chuyển sang 🔓 PIN tạm để mở đăng nhập PIN khẩn cấp.",
+   "mods": [
+    "MOBILE_STAFF",
+    "ATTEND"
    ],
    "sev": "Trung bình"
   }

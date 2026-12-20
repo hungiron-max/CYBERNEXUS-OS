@@ -1,0 +1,66 @@
+{
+  "scope": "slave",
+  "app_version": "2.9.10",
+  "ota_version": "2026.12.11.04",
+  "channel": "stable",
+  "git_commit": "1cac98454802",
+  "build_time": "2026-12-12 09:13:35",
+  "build_dir": "H:\\CyberNexus_Build\\cybernexus-os",
+  "files": {
+    "slave/cybernexus_slave.exe": {
+      "size": 10282580,
+      "sha256": "eb647d81cd8de51161a7cfaaa250de414e33246549fb1a524178ccf13b292fc2",
+      "mtime": "2026-12-11 09:25:50"
+    },
+    "slave/CyberNexus_Control_Center.exe": {
+      "size": 6386065,
+      "sha256": "dd3a004086545898baad42bc3056c578d5e54221ca2702b5ab935a4d05398f52",
+      "mtime": "2026-12-12 09:13:29"
+    },
+    "CyberNexus_Control_Center.exe": {
+      "size": 6386065,
+      "sha256": "dd3a004086545898baad42bc3056c578d5e54221ca2702b5ab935a4d05398f52",
+      "mtime": "2026-12-12 09:13:29"
+    },
+    "master/CyberNexus_Setup_Stub.exe": {
+      "size": 3987451,
+      "sha256": "eb5457e8689ee3a5c4c004d5894dd2012d322a9102fc3f08d613a60b14da0544",
+      "mtime": "2026-12-09 10:36:09"
+    },
+    "slave/modules/libmod_media_stream.dll": {
+      "size": 6009655,
+      "sha256": "7224200d618c726fc53914890486876556aa3a8c2481b5873f41ec02b6eac268",
+      "mtime": "2026-12-02 12:59:48"
+    },
+    "slave/modules/libmod_media_stream.dll.sig": {
+      "size": 410,
+      "sha256": "ffd2a7e9178542f74432f41e46152be9d16ed47093325e9b2aad7a42958a0889",
+      "mtime": "2026-12-12 09:13:32"
+    },
+    "slave/modules/libmod_network_qos.dll": {
+      "size": 4827589,
+      "sha256": "7e3464a4a338f60df3fd768b06041e6f7dde60165310a099df232725dcf721f1",
+      "mtime": "2026-12-02 12:59:50"
+    },
+    "slave/modules/libmod_network_qos.dll.sig": {
+      "size": 409,
+      "sha256": "8fd9e646580b7779f358f5bfa9cea08e609b75502a6ff9b00a9ffb7cbb0c1892",
+      "mtime": "2026-12-12 09:13:32"
+    },
+    "slave/modules/libmod_card_payment.dll": {
+      "size": 5770537,
+      "sha256": "68f820dbc092e0e1f3bf613ff01d05fddf863a9ff372a692e9ade8a5d95866f8",
+      "mtime": "2026-12-02 12:59:55"
+    },
+    "slave/modules/libmod_card_payment.dll.sig": {
+      "size": 410,
+      "sha256": "199475fd467d575384c3a666dcb8dd1b5189819afcd23b17d1e0c264762b74e0",
+      "mtime": "2026-12-12 09:13:31"
+    },
+    "slave/web/web_integrity.json": {
+      "size": 5634,
+      "sha256": "7f4174c751e1d8c9b7a7b97033d46d1467ada3880932569d41b834d2fe4d1cf8",
+      "mtime": "2026-12-12 09:13:34"
+    }
+  }
+}

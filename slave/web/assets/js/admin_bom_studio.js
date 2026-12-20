@@ -118,8 +118,8 @@
 
         async reloadData() {
             const [mRes, matRes] = await Promise.all([
-                fetch('api/operations.php?action=get_bom_matrix').then(r => r.json()).catch(() => ({})),
-                fetch('api/operations.php?action=materials').then(r => r.json()).catch(() => ({}))
+                fetch('api/operations?action=get_bom_matrix').then(r => r.json()).catch(() => ({})),
+                fetch('api/operations?action=materials').then(r => r.json()).catch(() => ({}))
             ]);
             this.matrix = (mRes && mRes.success && Array.isArray(mRes.data)) ? mRes.data : [];
             const rawMats = matRes?.materials || matRes?.data;
@@ -295,7 +295,7 @@
                 const quantity_per_unit = parseFloat(r.querySelector('.bom-ed-qty')?.value || '0') || 0;
                 if (material_id > 0 && quantity_per_unit > 0) items.push({ material_id, quantity_per_unit });
             });
-            const res = await fetch('api/operations.php?action=save_recipes', {
+            const res = await fetch('api/operations?action=save_recipes', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ product_id: this.selectedProductId, items })
@@ -313,7 +313,7 @@
             const fromId = parseInt(document.getElementById('bom-clone-from')?.value || '0', 10);
             const scale = parseFloat(document.getElementById('bom-clone-scale')?.value || '1') || 1;
             if (!fromId || !this.selectedProductId) return;
-            const res = await fetch('api/operations.php?action=clone_recipes', {
+            const res = await fetch('api/operations?action=clone_recipes', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ from_product_id: fromId, to_product_id: this.selectedProductId, scale })
@@ -416,7 +416,7 @@
                 expiry_date: document.getElementById('uom-expiry')?.value || '',
                 note: 'Nhập quy đổi ' + (document.getElementById('uom-unit-name')?.value || '')
             };
-            const res = await fetch('api/operations.php?action=create_material_transaction', {
+            const res = await fetch('api/operations?action=create_material_transaction', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -493,7 +493,7 @@
                 waste_reason: document.getElementById('ws-reason')?.value || '',
                 note: document.getElementById('ws-reason')?.value || ''
             };
-            const res = await fetch('api/operations.php?action=create_material_transaction', {
+            const res = await fetch('api/operations?action=create_material_transaction', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)

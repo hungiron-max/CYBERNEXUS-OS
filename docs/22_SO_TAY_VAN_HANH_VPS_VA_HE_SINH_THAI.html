@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CyberNexus OS — Sổ Tay Vận Hành VPS, Đồng Bộ & Toàn Hệ Sinh Thái</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --bg2: #0b1120;
+    --panel: rgba(15, 23, 42, 0.90);
+    --panel-solid: #0f172a;
+    --panel-2: rgba(30, 41, 59, 0.72);
+    --panel-hover: rgba(30, 41, 59, 0.94);
+    --border: rgba(148, 163, 184, 0.16);
+    --border-strong: rgba(56, 189, 248, 0.38);
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --muted: #94a3b8;
+    --sky: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --violet: #a78bfa;
+    --cyan: #22d3ee;
+    --shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
+  }
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --bg2: #e2e8f0;
+    --panel: rgba(255, 255, 255, 0.96);
+    --panel-solid: #ffffff;
+    --panel-2: #f8fafc;
+    --panel-hover: #f1f5f9;
+    --border: rgba(15, 23, 42, 0.12);
+    --border-strong: rgba(2, 132, 199, 0.45);
+    --text: #1e293b;
+    --text-strong: #0f172a;
+    --muted: #64748b;
+    --sky: #0284c7;
+    --emerald: #059669;
+    --amber: #d97706;
+    --rose: #e11d48;
+    --violet: #7c3aed;
+    --cyan: #0891b2;
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13.5px; line-height: 1.55;
+  }
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(16, 185, 129, 0.12), transparent 60%),
+      radial-gradient(ellipse 60% 45% at 85% -10%, rgba(56, 189, 248, 0.12), transparent 60%);
+    height: 100vh; display: flex; flex-direction: column;
+  }
+  [data-theme="light"] body { background-image: none; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.28); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.48); }
+
+  /* Topbar */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(7, 11, 20, 0.92);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+  }
+  [data-theme="light"] .topbar { background: rgba(255, 255, 255, 0.95); }
+  .topbar-inner {
+    max-width: 1560px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: nowrap;
+  }
+  @media (max-width: 1200px) { .topbar-inner { flex-wrap: wrap; } }
+  .brand-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-logo {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #10b981, #0ea5e9);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: #fff; font-weight: 900; letter-spacing: 0.03em;
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); flex-shrink: 0;
+  }
+  .brand h1 {
+    margin: 0; font-size: 14.5px; font-weight: 800; color: var(--text-strong);
+    letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .brand-sub { font-size: 11px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
+  .doc-switch {
+    display: inline-flex; align-items: center;
+    background: var(--panel-solid); border: 1px solid var(--border);
+    border-radius: 9px; padding: 2px; gap: 2px; flex-shrink: 0;
+  }
+  .doc-switch a {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
+    text-decoration: none; color: var(--muted); transition: all 0.15s ease; white-space: nowrap;
+  }
+  .doc-switch a:hover { color: var(--text-strong); }
+  .doc-switch a.active {
+    background: rgba(16, 185, 129, 0.18); color: var(--emerald);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+  }
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .search-wrap { position: relative; width: 250px; }
+  .search-wrap input {
+    width: 100%; padding: 7px 12px 7px 32px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--panel-solid);
+    color: var(--text-strong); font-size: 12.5px; outline: none;
+  }
+  .search-wrap input:focus { border-color: var(--sky); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15); }
+  .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--muted); }
+  .btn-top {
+    padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--panel-solid); color: var(--text); font-size: 12px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+  }
+  .btn-top:hover { border-color: var(--sky); color: var(--sky); }
+
+  /* Main Layout */
+  .workspace {
+    flex: 1; display: grid; grid-template-columns: 290px minmax(0, 1fr);
+    max-width: 1560px; width: 100%; margin: 0 auto; overflow: hidden;
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .sidebar.mobile-open { display: flex; position: fixed; inset: 58px 0 0 0; z-index: 50; width: 100%; }
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto; padding: 14px 12px 24px;
+  }
+  .side-label {
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted); padding: 8px 10px 6px;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 11px; margin-bottom: 3px; border-radius: 10px;
+    border: 1px solid transparent; background: transparent; color: var(--text);
+    cursor: pointer; font-size: 12.5px; font-weight: 600; transition: all 0.14s;
+  }
+  .nav-item:hover { background: var(--panel-2); color: var(--text-strong); }
+  .nav-item.active {
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.16), rgba(56, 189, 248, 0.10));
+    border-color: rgba(16, 185, 129, 0.35); color: var(--text-strong); font-weight: 700;
+  }
+  .nav-num {
+    width: 22px; height: 22px; border-radius: 6px; font-size: 10.5px; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    background: var(--panel-2); color: var(--sky); border: 1px solid var(--border);
+  }
+  .nav-item.active .nav-num { background: var(--emerald); color: #052e16; border-color: transparent; }
+
+  .side-card {
+    margin-top: 14px; padding: 12px; border-radius: 12px;
+    background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));
+    border: 1px solid rgba(16,185,129,0.28); font-size: 11.5px;
+  }
+  .side-card b { color: var(--emerald); display: block; margin-bottom: 4px; }
+
+  /* Content */
+  .content {
+    overflow-y: auto; padding: 22px 28px 60px; scroll-behavior: smooth;
+  }
+  .chapter { display: none; animation: fadeIn 0.2s ease; }
+  .chapter.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  .hero-banner {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(14, 165, 233, 0.12), rgba(99, 102, 241, 0.10));
+    border: 1px solid var(--border-strong); border-radius: 16px;
+    padding: 20px 24px; margin-bottom: 18px; box-shadow: var(--shadow);
+  }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    background: rgba(16, 185, 129, 0.18); color: var(--emerald);
+    border: 1px solid rgba(16, 185, 129, 0.35); margin-bottom: 8px;
+  }
+  .hero-banner h2 { margin: 0 0 6px; font-size: 21px; font-weight: 900; color: var(--text-strong); letter-spacing: -0.02em; }
+  .hero-banner p { margin: 0; color: var(--muted); font-size: 13px; max-width: 920px; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow);
+  }
+  .card h3 {
+    margin: 0 0 12px; font-size: 15px; font-weight: 800; color: var(--text-strong);
+    display: flex; align-items: center; gap: 8px;
+    padding-bottom: 9px; border-bottom: 1px solid var(--border);
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1100px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  /* Visual VPS Button Badges */
+  .vps-btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px;
+    border-radius: 10px; font-size: 12px; font-weight: 800; color: #051310;
+    white-space: nowrap;
+  }
+  .vb-sync-cn { background: linear-gradient(90deg, #10b981, #0284c7); color: #041310; }
+  .vb-ms { background: linear-gradient(90deg, #10b981, #059669); color: #041310; }
+  .vb-web { background: linear-gradient(90deg, #8b5cf6, #7c3aed); color: #ffffff; }
+  .vb-master { background: #3b2f13; color: #fbbf24; border: 1px solid rgba(251,191,36,0.45); }
+  .vb-bk { background: linear-gradient(90deg, #0ea5e9, #0284c7); color: #041310; }
+  .vb-log { background: #0f172a; color: #f8fafc; border: 1px solid rgba(148,163,184,0.35); }
+
+  /* Tables */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 11px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th {
+    text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
+    background: var(--panel-2); border-bottom: 1px solid var(--border);
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(56, 189, 248, 0.04); }
+
+  /* Callouts & Tips */
+  .callout {
+    border-radius: 12px; padding: 13px 16px; margin: 12px 0; font-size: 12.8px;
+    border-left: 4px solid var(--sky); background: rgba(56, 189, 248, 0.08);
+  }
+  .callout.tip { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.09); }
+  .callout.warn { border-left-color: var(--amber); background: rgba(251, 191, 36, 0.10); }
+  .callout.danger { border-left-color: var(--rose); background: rgba(251, 113, 133, 0.10); }
+  .callout b.c-title { display: block; margin-bottom: 4px; color: var(--text-strong); font-size: 13px; }
+
+  /* Code Blocks with Copy */
+  .code-box {
+    position: relative; background: #020617; color: #e2e8f0;
+    border: 1px solid rgba(148,163,184,0.22); border-radius: 10px;
+    padding: 12px 14px; font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 12px; overflow-x: auto; margin: 8px 0; white-space: pre;
+  }
+  [data-theme="light"] .code-box { background: #0f172a; color: #f1f5f9; }
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px; padding: 4px 10px;
+    border-radius: 7px; border: 1px solid rgba(148,163,184,0.3);
+    background: rgba(30,41,59,0.9); color: #38bdf8; font-size: 11px; font-weight: 700;
+    cursor: pointer;
+  }
+  .copy-btn:hover { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+
+  /* Pills & Tags */
+  .tag {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; border: 1px solid var(--border);
+  }
+  .t-green { background: rgba(16,185,129,0.16); color: var(--emerald); border-color: rgba(16,185,129,0.32); }
+  .t-sky { background: rgba(56,189,248,0.16); color: var(--sky); border-color: rgba(56,189,248,0.32); }
+  .t-amber { background: rgba(251,191,36,0.16); color: var(--amber); border-color: rgba(251,191,36,0.32); }
+  .t-rose { background: rgba(251,113,133,0.16); color: var(--rose); border-color: rgba(251,113,133,0.32); }
+  .t-violet { background: rgba(167,139,250,0.16); color: var(--violet); border-color: rgba(167,139,250,0.32); }
+
+  /* Interactive Checklist */
+  .chk-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .chk-list li {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+    border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border);
+    cursor: pointer; user-select: none;
+  }
+  .chk-list li.checked { opacity: 0.62; text-decoration: line-through; border-color: rgba(16,185,129,0.35); }
+  .chk-list input { margin-top: 3px; accent-color: #10b981; width: 15px; height: 15px; }
+
+  /* Architecture Diagram */
+  .arch-flow {
+    display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 10px; align-items: stretch;
+  }
+  @media (max-width: 1100px) { .arch-flow { grid-template-columns: 1fr; } .arch-arrow { transform: rotate(90deg); justify-self: center; } }
+  .arch-node {
+    padding: 14px; border-radius: 12px; background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+  }
+  .arch-node h4 { margin: 0 0 8px; font-size: 13.5px; color: var(--text-strong); display: flex; align-items: center; gap: 6px; }
+  .arch-node ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
+  .arch-node li { margin-bottom: 4px; }
+  .arch-arrow {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; color: var(--emerald); padding: 4px; text-align: center;
+  }
+
+  .step-box {
+    display: flex; gap: 12px; padding: 12px 14px; border-radius: 11px;
+    background: var(--panel-2); border: 1px solid var(--border); margin-bottom: 10px;
+  }
+  .step-circle {
+    width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+    background: linear-gradient(135deg, #10b981, #0ea5e9); color: #041310;
+    font-weight: 900; font-size: 13px; display: flex; align-items: center; justify-content: center;
+  }
+  code {
+    background: rgba(56, 189, 248, 0.12); color: var(--sky);
+    padding: 1px 6px; border-radius: 5px; font-family: Consolas, monospace; font-size: 12px;
+  }
+  .highlight-match { background: rgba(251, 191, 36, 0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
+  .mobile-menu-btn { display: none; }
+  @media (max-width: 960px) { .mobile-menu-btn { display: inline-flex; } .search-wrap { width: 160px; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-group">
+      <button class="btn-top mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('mobile-open')">☰ Mục lục</button>
+      <div class="brand">
+        <div class="brand-logo">CN</div>
+        <div>
+          <h1>CyberNexus OS — Sổ Tay Vận Hành VPS, Đồng Bộ &amp; Toàn Hệ Sinh Thái</h1>
+          <div class="brand-sub">
+            <span class="tag t-green">v2.9.9 • OTA 2026.12.08.01</span>
+            <span>VPS: 162.4.176.78 (SSH :24700)</span>
+            <span>• Local: cybernexus.io.vn ↔ VPS: cybernexus.cloud</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="doc-switch" title="Chuyển nhanh giữa các tài liệu vận hành">
+      <a href="19_SO_TAY_VAN_HANH_SLAVE.html">🖥️ Slave</a>
+      <a href="20_SO_TAY_VAN_HANH_MASTER.html">👑 Master</a>
+      <a href="13_BANG_THEO_DOI_KHUYET_TAT.html">📋 Bảng Theo Dõi</a>
+      <a href="22_SO_TAY_VAN_HANH_VPS_VA_HE_SINH_THAI.html" class="active">☁️ VPS &amp; Hệ Sinh Thái</a>
+    </div>
+
+    <div class="top-actions">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input id="globalSearch" type="text" placeholder="Tìm nút, lỗi, lệnh, tips..." oninput="filterSearch(this.value)">
+      </div>
+      <button class="btn-top" id="themeBtn" onclick="toggleTheme()">☀️ Sáng</button>
+    </div>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-label">Điều Hành &amp; Đồng Bộ Nhanh</div>
+    <button class="nav-item active" data-tab="ch1" onclick="showTab('ch1', this)"><span class="nav-num">01</span> 6 Nút VPS Control Center (Bấm Nút Nào?)</button>
+    <button class="nav-item" data-tab="ch2" onclick="showTab('ch2', this)"><span class="nav-num">02</span> Kiến Trúc Toàn Hệ Sinh Thái &amp; Bản Đồ Port</button>
+    <button class="nav-item" data-tab="ch3" onclick="showTab('ch3', this)"><span class="nav-num">03</span> Quy Trình Build, Đóng Gói &amp; Chống Rollback OTA</button>
+    <button class="nav-item" data-tab="ch4" onclick="showTab('ch4', this)"><span class="nav-num">04</span> Đồng Bộ Gương Local ↔ VPS (Hot-Standby DR)</button>
+
+    <div class="side-label">Web, SSL &amp; Hạ Tầng</div>
+    <button class="nav-item" data-tab="ch5" onclick="showTab('ch5', this)"><span class="nav-num">05</span> Website Đa Tên Miền, Admin &amp; SSL Tự Gia Hạn</button>
+    <button class="nav-item" data-tab="ch6" onclick="showTab('ch6', this)"><span class="nav-num">06</span> 4 Gói Phần Mềm (18 Tính Năng) &amp; PayOS</button>
+    <button class="nav-item" data-tab="ch7" onclick="showTab('ch7', this)"><span class="nav-num">07</span> Thiết Bị Ngoại Vi: Hikvision, WiFi QoS, In K80</button>
+
+    <div class="side-label">QA, Xử Lý Sự Cố &amp; Kho Tips</div>
+    <button class="nav-item" data-tab="ch8" onclick="showTab('ch8', this)"><span class="nav-num">08</span> Bảng Theo Dõi Khuyết Tật &amp; Kiểm Thử QA</button>
+    <button class="nav-item" data-tab="ch9" onclick="showTab('ch9', this)"><span class="nav-num">09</span> Cẩm Nang Khắc Phục Sự Cố (Troubleshooting)</button>
+    <button class="nav-item" data-tab="ch10" onclick="showTab('ch10', this)"><span class="nav-num">10</span> Kho Báu Pro Tips Vận Hành Toàn Tập</button>
+
+    <div class="side-card">
+      <b>⚡ Ghi nhớ nhanh hôm nay (08/12)</b>
+      • Đẩy Website mới lên VPS: bấm <b>🔄 Sync cybernexus</b>.<br>
+      • Đẩy gói OTA <code>2026.12.08.01</code> lên Master VPS: chép <code>master/updates/</code> lên <code>/var/www/cybernexus-master/master/updates/</code>.
+    </div>
+  </aside>
+
+  <main class="content" id="mainContent">
+
+    <!-- ==================== CHAPTER 1: 6 NÚT VPS CONTROL CENTER ==================== -->
+    <section class="chapter active" id="ch1">
+      <div class="hero-banner">
+        <div class="hero-badge">🎯 TRA CỨU 1 CHẠM — VPS CONTROL CENTER (:8900)</div>
+        <h2>Giải Mã 6 Nút Đồng Bộ &amp; Biên Dịch 1-Click (Windows → VPS)</h2>
+        <p>Biết chính xác cần bấm nút nào sau mỗi lần sửa Website, sửa code Master, đóng gói OTA Slave hay sao lưu dữ liệu — tránh bấm nhầm nút gây ghi đè sai thư mục hoặc thiếu file OTA.</p>
+      </div>
+
+      <div class="card">
+        <h3>🧭 Bảng Quyết Định Nhanh: Vừa Sửa Gì → Bấm Đúng Nút Nào?</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:26%">Bạn vừa thay đổi nội dung gì?</th>
+                <th style="width:26%">Nút cần bấm trên VPS Control Center</th>
+                <th>Hành động thực tế diễn ra ngầm</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Sửa giao diện, ảnh, video, giá trên Website</b> (<code>webroot/cybernexus.io.vn</code> — bao gồm header, liên hệ mobile, ảnh 3D hệ sinh thái, FaceID, WiFi, video STA)</td>
+                <td><span class="vps-btn vb-sync-cn">🔄 Sync cybernexus</span></td>
+                <td>Chạy <code>sync_cybernexus_web.py</code> so sánh <b>SHA-256 + thời gian sửa</b> 2 chiều giữa Local <code>webroot/cybernexus.io.vn</code> ↔ VPS <code>/var/www/webroot/cybernexus.io.vn</code> (nơi đang chạy <b>cybernexus.cloud</b>). <b>Chỉ truyền file thay đổi</b>, siêu nhanh &amp; an toàn!</td>
+              </tr>
+              <tr>
+                <td><b>Sửa code C++ Web Server / Proxy</b> (<code>multisite_control/src/main.cpp</code>, <code>control_ui.hpp</code>)</td>
+                <td><span class="vps-btn vb-ms">🚀 Sync &amp; Build multisite_server</span></td>
+                <td>Chép <code>main.cpp</code> &amp; <code>control_ui.hpp</code> lên VPS → chạy <code>make multisite_server</code> → khởi động lại dịch vụ <code>multisite</code> (:80/:443).</td>
+              </tr>
+              <tr>
+                <td><b>Cập nhật chứng chỉ SSL mới</b> (<code>crt/</code>) hoặc sửa web <b>hungtien.net</b> / bản song ngữ cũ <code>cybernexus.cloud/</code></td>
+                <td><span class="vps-btn vb-web">🌐 Sync Web &amp; Chứng Chỉ SSL</span></td>
+                <td>Chép <code>crt/</code>, <code>cybernexus.cloud/</code> (bản cũ), <code>hungtien.net/</code> → <code>chmod 600</code> khóa bí mật SSL → restart <code>multisite</code>.<br><span class="tag t-amber">⚠️ Lưu ý: Nút này KHÔNG đồng bộ cybernexus.io.vn!</span></td>
+              </tr>
+              <tr>
+                <td><b>Sửa code C++ / UI của Master SaaS</b> (<code>master_handlers.cpp</code>, <code>master_cluster.hpp</code>, <code>super_admin.html</code>, <code>ConfigManager.hpp</code>...)</td>
+                <td><span class="vps-btn vb-master">⚡ Sync &amp; Build cybernexus_master</span></td>
+                <td>Chép 8 file lõi <code>shared/</code> &amp; <code>master/</code> lên <code>/var/www/cybernexus-master/</code> → biên dịch lại <code>cybernexus_master</code> trên Linux → restart <code>cybernexus-master</code> (:8500).</td>
+              </tr>
+              <tr>
+                <td><b>Sao lưu khẩn cấp toàn bộ Database VPS</b> trước khi nâng cấp lớn hoặc cuối ngày</td>
+                <td><span class="vps-btn vb-bk">💾 Backup SQLite DB → Windows</span></td>
+                <td>Dùng lệnh <code>sqlite3 .backup</code> chụp nóng an toàn (không làm hỏng DB đang ghi) <code>cybernexus_master.db</code> &amp; <code>multisite_registry.db</code> kéo về <code>X:\My Drive\Code dev\vps_backups\</code>.</td>
+              </tr>
+              <tr>
+                <td><b>Kiểm tra VPS có báo lỗi gì không</b> sau khi vừa bấm Sync / Build</td>
+                <td><span class="vps-btn vb-log">📜 Xem 25 Dòng Log Mới Nhất</span></td>
+                <td>Đọc <code>journalctl -u multisite</code> và <code>journalctl -u cybernexus-master</code> (25 dòng mới nhất) ngay trên giao diện Windows, không cần gõ SSH.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout danger">
+          <b class="c-title">🚨 CẢNH BÁO QUAN TRỌNG VỀ GÓI OTA SLAVE (VD: v2026.12.08.01)</b>
+          Nút <b>⚡ Sync &amp; Build cybernexus_master</b> chỉ đồng bộ <b>8 file mã nguồn C++/JS của Master</b> — <b>KHÔNG tự chép thư mục gói OTA <code>master/updates/</code></b> (<code>patch_latest.zip</code>, <code>manifest.json</code>) lên VPS!<br>
+          👉 Sau khi chạy <code>release_ota.py --publish</code> ở Local, nếu máy quán đang trỏ về Master VPS (<code>162.4.176.78:8500</code>), bạn cần đẩy thêm 2 file gói OTA lên VPS bằng lệnh copy 1-click ở <b>Chương 03</b> (hoặc tải lên qua giao diện SuperAdmin Master VPS).
+        </div>
+
+        <div class="callout tip">
+          <b class="c-title">💡 PRO TIP: Quy tắc "3 Không" khi dùng VPS Control Center</b>
+          1. <b>KHÔNG</b> bấm <i>Sync Web &amp; Chứng Chỉ SSL</i> khi chỉ sửa website CyberNexus hiện đại — hãy bấm <b>🔄 Sync cybernexus</b> (nhanh hơn 10 lần và đúng thư mục <code>cybernexus.io.vn</code>).<br>
+          2. <b>KHÔNG</b> bao giờ dùng SCP chép đè trực tiếp file <code>.db</code> sống lên VPS — muốn đồng bộ dữ liệu quán giữa Local và VPS, hãy dùng chức năng <b>Đồng bộ gương Local ↔ VPS (CLU-MIRROR-01)</b> trong Master SuperAdmin.<br>
+          3. Sau khi bấm bất kỳ nút Build nào, luôn bấm <b>📜 Xem 25 Dòng Log Mới Nhất</b> để chắc chắn thấy dòng <code>active (running)</code>.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 2: KIẾN TRÚC & PORT ==================== -->
+    <section class="chapter" id="ch2">
+      <div class="hero-banner">
+        <div class="hero-badge">🏗️ KIẾN TRÚC TOÀN HỆ SINH THÁI</div>
+        <h2>Sơ Đồ 3 Tầng: Windows Local (Root) ↔ VPS Linux (Cloud Relay) ↔ Quán Slave (Offline LAN)</h2>
+        <p>Mọi thành phần trong CyberNexus OS được thiết kế theo mô hình <b>Edge-First (Offline 100% tại quán)</b> kết hợp <b>Dual-Master Hot-Standby</b> giữa Windows Local và VPS Linux.</p>
+      </div>
+
+      <div class="card">
+        <h3>🗺️ Luồng Kết Nối Tổng Thể</h3>
+        <div class="arch-flow">
+          <div class="arch-node">
+            <h4>💻 1. Máy Chủ Phát Triển &amp; Root Local</h4>
+            <ul>
+              <li><b>Master Local</b> (<code>:8500</code>) — Root Authority, đóng gói bản cài quán, ký ECDSA P-256.</li>
+              <li><b>Slave Local</b> (<code>:8501</code>) — Môi trường test POS/KDS/QR/Admin.</li>
+              <li><b>Multisite Local</b> (<code>:80/:443</code>, quản trị <code>:8899</code>) — Chạy <code>https://cybernexus.io.vn</code>.</li>
+              <li><b>VPS Control Center</b> (<code>:8900</code>) — Bảng điều khiển SSH/SCP 1-Click lên VPS.</li>
+            </ul>
+          </div>
+          <div class="arch-arrow">
+            <span>SCP / SSH :24700</span>
+            <span style="font-size:20px">⇄</span>
+            <span>Mirror ECDSA</span>
+          </div>
+          <div class="arch-node">
+            <h4>☁️ 2. VPS Linux (162.4.176.78)</h4>
+            <ul>
+              <li><b>cybernexus-master</b> (<code>:8500</code>) — Cấp License Online, phát OTA, Reverse Tunnel nhận PayOS Webhook.</li>
+              <li><b>multisite</b> (<code>:80/:443</code>) — Phục vụ <code>https://cybernexus.cloud</code> (trỏ <code>/var/www/webroot/cybernexus.io.vn</code>) &amp; <code>hungtien.net</code>.</li>
+              <li>Lưu trữ bản cũ dự phòng tại <code>/var/www/webroot/cybernexus.cloud/</code> (giữ nguyên không xóa).</li>
+            </ul>
+          </div>
+          <div class="arch-arrow">
+            <span>Tunnel / HTTPS</span>
+            <span style="font-size:20px">⇄</span>
+            <span>OTA / PayOS</span>
+          </div>
+          <div class="arch-node">
+            <h4>🏪 3. Máy Quán Slave (100% Offline LAN)</h4>
+            <ul>
+              <li><b>cybernexus_slave.exe</b> (<code>:8501</code>) — POS, KDS, Order Mobile, Menu QR, Màn hình phụ iPad CFD.</li>
+              <li><b>3 Plugin DLL ký số</b>: <code>libmod_media_stream</code>, <code>libmod_network_qos</code>, <code>libmod_card_payment</code>.</li>
+              <li><b>Mất mạng vẫn bán 100%</b>: VietQR Offline, in bill K80, trừ kho, lưu SQLite WAL + Auto-Backup 03:00.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🔌 Bản Đồ Cổng (Ports), Đường Dẫn &amp; Thư Mục Cốt Lõi</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dịch vụ / Công cụ</th>
+                <th>Địa chỉ &amp; Cổng</th>
+                <th>Thư mục gốc (Windows Local / VPS Linux)</th>
+                <th>Ghi chú quản trị</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>VPS Control Center</b></td>
+                <td><code>http://127.0.0.1:8900</code></td>
+                <td><code>X:\My Drive\Code dev\vps_dashboard\</code></td>
+                <td>Bấm nút Sync/Build/Backup/Log lên VPS.</td>
+              </tr>
+              <tr>
+                <td><b>Multisite Control Center</b></td>
+                <td><code>http://127.0.0.1:8899</code></td>
+                <td><code>X:\My Drive\Code dev\webroot\multisite_control\</code></td>
+                <td>Quản lý domain, SSL, reverse proxy Local.</td>
+              </tr>
+              <tr>
+                <td><b>Website CyberNexus (Local &amp; VPS)</b></td>
+                <td><code>cybernexus.io.vn</code> (Local)<br><code>cybernexus.cloud</code> (VPS)</td>
+                <td>Local: <code>X:\My Drive\Code dev\webroot\cybernexus.io.vn\</code><br>VPS: <code>/var/www/webroot/cybernexus.io.vn/</code></td>
+                <td>Trang quản trị web: <code>/admin</code>. Sync bằng nút <b>🔄 Sync cybernexus</b>.</td>
+              </tr>
+              <tr>
+                <td><b>Master SaaS (SuperAdmin)</b></td>
+                <td>Local: <code>:8500</code><br>VPS: <code>162.4.176.78:8500</code></td>
+                <td>Local: <code>X:\My Drive\Code dev\cybernexus-os\master\</code><br>VPS: <code>/var/www/cybernexus-master/master/</code></td>
+                <td>Quản lý quán, gói cước, phân quyền 18 module, đóng gói &amp; OTA.</td>
+              </tr>
+              <tr>
+                <td><b>Slave Edge Node</b></td>
+                <td><code>http://127.0.0.1:8501</code></td>
+                <td><code>X:\My Drive\Code dev\cybernexus-os\slave\</code></td>
+                <td>Clean URLs: <code>/pos</code>, <code>/admin</code>, <code>/kitchen</code>, <code>/order</code>, <code>/menu</code>, <code>/attendance</code>.</td>
+              </tr>
+              <tr>
+                <td><b>Kho Backup &amp; Release Snapshots</b></td>
+                <td>Ổ cứng nội bộ</td>
+                <td>DB VPS: <code>X:\My Drive\Code dev\vps_backups\</code><br>Releases: <code>H:\CyberNexus_Releases\</code></td>
+                <td>Tự lưu bản chụp mỗi lần chạy <code>build_release.py</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🛡️ Phân Biệt 2 Lớp Backup &amp; Ý Nghĩa Chỉ Số <code>bk • pkg</code> (Dual-Master Cluster)</h3>
+        <p style="color:#94a3b8;font-size:13px;margin-bottom:12px">Hệ thống có <b>2 lớp sao lưu tách biệt</b> (không dư thừa, bảo vệ 2 loại dữ liệu khác nhau):</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Lớp Backup</th>
+                <th>Vị trí lưu trữ</th>
+                <th>Cơ chế tạo &amp; xoay vòng</th>
+                <th>Mục đích</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Data Guard / Time Machine</b><br><small>(VPS Control Center <code>:8900</code>)</small></td>
+                <td>Local: <code>X:\My Drive\Code dev\vps_backups\snapshots\</code></td>
+                <td>Chụp nóng SQLite <code>.db</code> + MySQL <code>.sql</code> bằng <code>backup_time_machine.py</code> theo thao tác hoặc trước khi deploy.</td>
+                <td>Sao lưu DB quản trị của <b>Master &amp; Multisite</b> (license, đại lý, cấu hình hệ thống).</td>
+              </tr>
+              <tr>
+                <td><b>Backup Quán (<code>backups/</code>)</b><br><small>(Hiển thị ở <code>bk</code> trên Dual-Master)</small></td>
+                <td><code>baseDir/backups/&lt;mã_quán&gt;/store_local_YYYYMMDD_HHMMSS.db</code></td>
+                <td>Chỉ chạy <b>thủ công / theo lệnh (on-demand)</b>: khi chủ quán bấm sao lưu Cloud hoặc SuperAdmin gửi lệnh <code>SYNC_DB_BACKUP</code> (xác thực <code>license_key</code> + <code>machine_id</code>). <b>Không tự động upload định kỳ</b>. Tự xoay vòng giữ tối đa <b>20 bản/quán</b> (<code>rotateBackupFiles</code>).</td>
+                <td>Sao lưu <b>dữ liệu bán hàng</b> của từng quán lên Cloud; cứu hộ khi hỏng ổ cứng tại quán; xem/khôi phục qua <code>/api/admin/tenants/backups</code>; nguồn sync MySQL (<code>cn_store_&lt;mã_quán&gt;</code>) nếu bật <code>mysql_backup_enabled = 1</code>.</td>
+              </tr>
+              <tr>
+                <td><b>DR Backup (<code>dr_backups/</code>)</b><br><small>(Cộng chung vào <code>bk</code>)</small></td>
+                <td><code>baseDir/dr_backups/&lt;mã_quán&gt;/...</code></td>
+                <td>Node Local kéo đồng bộ tăng dần theo <code>sha256</code> từ <code>backups/</code> của VPS khi chạy <b>Dual-Master Cluster DR</b>.</td>
+                <td>Dự phòng thảm họa (DR) ngoài VPS cho dữ liệu các quán.</td>
+              </tr>
+              <tr>
+                <td><b>Gói Đóng Gói (<code>pkg</code>)</b></td>
+                <td><code>baseDir/packages/</code> + <code>baseDir/dr_packages/</code></td>
+                <td>Tạo khi đóng gói bộ cài quán &amp; tài liệu bàn giao từ Master.</td>
+                <td>Đếm tổng số file gói cài đặt / bản DR đang lưu trên node.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="color:#94a3b8;font-size:12.5px;margin-top:10px">💡 <b>Lưu ý:</b> Chỉ số <code>0 bk</code> trên giao diện Dual-Master Cluster <b>không có nghĩa là mất backup Master</b> — nó chỉ báo hiện chưa có máy quán (Slave) nào upload file <code>.db</code> lên VPS Master.</p>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 3: BUILD, ĐÓNG GÓI & ANTI-DOWNGRADE OTA ==================== -->
+    <section class="chapter" id="ch3">
+      <div class="hero-banner">
+        <div class="hero-badge">📦 QUY TRÌNH BUILD &amp; PHÁT HÀNH OTA CHUẨN</div>
+        <h2>Đóng Gói Bản Cài Quán, Phát Hành OTA &amp; Cơ Chế Chống Rollback (Anti-Downgrade)</h2>
+        <p>Áp dụng đúng 4 bước chuẩn sau để bản đóng gói luôn mang đúng ngày hiện tại, chữ ký ECDSA P-256 hợp lệ 100%, và máy quán tuyệt đối không bao giờ bị tự tụt phiên bản.</p>
+      </div>
+
+      <div class="card">
+        <h3>⚙️ Quy Trình 4 Bước Vàng Khi Ra Phiên Bản Mới</h3>
+        <div class="step-box">
+          <div class="step-circle">1</div>
+          <div>
+            <b>Nâng số phiên bản trong <code>VERSION.json</code></b><br>
+            Mở <code>X:\My Drive\Code dev\cybernexus-os\VERSION.json</code> và tăng <code>ota_version</code> theo ngày hiện tại (VD: <code>"2026.12.08.01"</code> → lần 2 trong ngày là <code>"2026.12.08.02"</code>).
+          </div>
+        </div>
+        <div class="step-box">
+          <div class="step-circle">2</div>
+          <div>
+            <b>Biên dịch, ký số ECDSA &amp; sinh <code>build_manifest.json</code> (1 lệnh duy nhất)</b>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button>&amp; "C:\Users\chihu\AppData\Local\Python\pythoncore-3.14-64\python.exe" "X:\My Drive\Code dev\cybernexus-os\tools\build_release.py" --target slave</div>
+            Lệnh này tự động: biên dịch <code>cybernexus_slave.exe</code> + <code>Control_Center</code> + <code>Setup_Stub</code> → ký ECDSA 3 DLL → ký <code>web_integrity.json</code> → ghi <code>slave/build_manifest.json</code> → lưu snapshot vào <code>H:\CyberNexus_Releases\</code>.
+          </div>
+        </div>
+        <div class="step-box">
+          <div class="step-circle">3</div>
+          <div>
+            <b>Phát hành gói OTA chuẩn lên Master Local</b>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button>&amp; "C:\Users\chihu\AppData\Local\Python\pythoncore-3.14-64\python.exe" "X:\My Drive\Code dev\cybernexus-os\tools\release_ota.py" --version 2026.12.08.01 --title "CyberNexus OS v2.9.9" --notes "Mo ta thay doi ngan gon" --publish</div>
+            Tự build lại Tailwind CSS, ký lại <code>web_integrity.json</code>, cập nhật thống kê mã nguồn QA và xuất ra <code>master/updates/patch_latest.zip</code> + <code>manifest.json</code>.
+          </div>
+        </div>
+        <div class="step-box">
+          <div class="step-circle">4</div>
+          <div>
+            <b>Đẩy gói OTA lên Master VPS (để máy quán trỏ VPS cũng nhận bản mới)</b>
+            <div class="code-box"><button class="copy-btn" onclick="copyCode(this)">Copy</button>scp -P 24700 "X:\My Drive\Code dev\cybernexus-os\master\updates\patch_latest.zip" "X:\My Drive\Code dev\cybernexus-os\master\updates\manifest.json" root@162.4.176.78:/var/www/cybernexus-master/master/updates/</div>
+          </div>
+        </div>
+
+        <div class="callout tip">
+          <b class="c-title">🛡️ Cơ chế Chống Tụt Phiên Bản (OTA-ANTI-DOWNGRADE-01 — Đã vá từ v2026.12.08.01)</b>
+          Trong <code>slave/src/slave_updater.h</code>, hàm <code>compareOtaVersion(a, b)</code> so sánh từng phân đoạn số theo dấu <code>.</code> tại cả 3 cửa (<code>checkMasterPatch</code>, <code>recordNotification</code>, <code>scheduleAutoApply</code>). Dù Master có đang giữ gói cũ hơn (VD <code>2026.11.30.02</code>), Slave bản mới (<code>2026.12.08.01</code>) sẽ <b>chặn tuyệt đối và không bao giờ tự rollback ngược</b>.
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 4: ĐỒNG BỘ GƯƠNG LOCAL <-> VPS ==================== -->
+    <section class="chapter" id="ch4">
+      <div class="hero-banner">
+        <div class="hero-badge">🪞 HOT-STANDBY DR — CLU-MIRROR-01</div>
+        <h2>Đồng Bộ Gương 2 Chiều (Local Master ↔ VPS Master)</h2>
+        <p>Đảm bảo Master Local luôn là bản sao nóng 100% của Master VPS (toàn bộ hồ sơ quán, pháp nhân, MST, gói cước, phân quyền module và ảnh Logo quán).</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>⬆️ Chiều Local → VPS (Tự động tức thì)</h3>
+          <ul style="padding-left:18px; margin:0;">
+            <li>Mọi thao tác <b>Tạo quán / Sửa thông tin / Duyệt quán / Đổi gói / Bật tắt 18 module</b> trên Master Local đều tự động ký số ECDSA P-256 và đẩy ngay sang VPS.</li>
+            <li>Đẩy kèm ảnh Logo (<code>uploads/tenant-logos/</code>) và tăng <code>policy_rev</code> để chống ghi đè bản cũ.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>⬇️ Chiều VPS → Local (Kéo Chủ Động &amp; Tự Động)</h3>
+          <ul style="padding-left:18px; margin:0;">
+            <li><b>Kéo chủ động 1-Click:</b> Vào SuperAdmin Local → tab <i>Quản Trị Cụm (Local ↔ VPS)</i> → bấm <b>Kéo Đồng Bộ Gương Từ VPS</b> (<code>/api/cluster/mirror_from_vps</code>).</li>
+            <li><b>Chế độ Tự động:</b> Bật <code>cluster_auto_mirror_enabled</code> và chọn chu kỳ (1 / 5 / 15 / 30 / 60 phút) — chạy ngầm trong C++ kể cả khi đóng trình duyệt.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <b class="c-title">⚠️ Tips tránh xung đột dữ liệu giữa Local và VPS</b>
+        • Quy ước <b>Master Local</b> là nguồn chuẩn (Root Authority) để duyệt hợp đồng và đóng gói bản cài quán.<br>
+        • Khi sửa nhanh trạng thái quán từ xa trên VPS (qua điện thoại), về tới máy Local chỉ cần bấm <b>Kéo Đồng Bộ Gương Từ VPS</b> (hoặc đợi chu kỳ tự động) là Local cập nhật đủ 100% cả hồ sơ lẫn Logo.
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 5: WEBSITE & SSL ==================== -->
+    <section class="chapter" id="ch5">
+      <div class="hero-banner">
+        <div class="hero-badge">🌐 WEBSITE THƯƠNG MẠI &amp; CHỨNG CHỈ SSL</div>
+        <h2>Quản Trị Website CyberNexus, Trang /admin &amp; Cơ Chế Gia Hạn SSL Tự Động</h2>
+        <p>Website chạy song song trên 2 tên miền: <code>https://cybernexus.io.vn</code> (Local Windows) và <code>https://cybernexus.cloud</code> (VPS Linux), dùng chung 1 bộ mã nguồn sạch 100% tiếng Việt.</p>
+      </div>
+
+      <div class="card">
+        <h3>🎛️ Các Công Tắc Quan Trọng Trong Trang Quản Trị Web (<code>/admin</code>)</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Tính năng trong <code>/admin</code></th><th>Tác dụng thực tế trên trang chủ</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><b>Bật / Tắt Hiển Thị Giá (<code>showPrice</code>)</b></td><td>Khi tắt: tự ẩn giá trên 4 thẻ gói, ẩn thanh chu kỳ Tháng/Năm, ẩn giá trong Popup chi tiết &amp; tiêu đề bảng so sánh. Cho phép nhập chữ tự do như <code>"Liên hệ"</code> hoặc để trống.</td></tr>
+              <tr><td><b>Bật / Tắt Ấn Phẩm (<code>showResources</code>)</b></td><td>Ẩn/hiện thanh nút tải Poster 4 gói (<code>posters.html</code>) &amp; Sổ tay hướng dẫn (<code>guides.html</code>).</td></tr>
+              <tr><td><b>Bật / Tắt Nút Bảng Giá PDF (<code>showPricePdf</code>)</b></td><td>Điều khiển độc lập nút mở trang in Bảng giá riêng (<code>banggia.html</code>).</td></tr>
+              <tr><td><b>Quản lý Khách Hàng (Leads)</b></td><td>Nhận trực tiếp thông tin từ form 2 bước (Hạng mục đã chọn + Gói/Thiết bị khách bấm từ bên trên + Tên quán + SĐT/Zalo + Ghi chú).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🔒 Cơ Chế SSL Miễn Phí (Let's Encrypt) Trên Local &amp; VPS</h3>
+        <div class="grid-2">
+          <div class="callout tip" style="margin:0">
+            <b class="c-title">🏠 Local (<code>cybernexus.io.vn</code> — Port 443)</b>
+            Do nhà mạng ISP chặn inbound Port 80, script <code>X:\My Drive\Code dev\webroot\crt\renew_cybernexus_io_vn.py</code> sử dụng chuẩn <b>TLS-ALPN-01 trực tiếp qua Port 443</b> để cấp chứng chỉ miễn phí 90 ngày.<br>
+            Đã cài lịch Windows Task Scheduler <code>CyberNexus_IO_VN_SSL_AutoRenew</code> chạy hàng tuần (tự gia hạn khi còn <code>&lt; 30 ngày</code>).
+          </div>
+          <div class="callout" style="margin:0">
+            <b class="c-title">☁️ VPS (<code>cybernexus.cloud</code> — Port 80/443)</b>
+            Chứng chỉ lưu tại <code>/var/www/webroot/crt/</code>. Khi cần cập nhật mới từ Windows lên VPS, dùng nút <b>🌐 Sync Web &amp; Chứng Chỉ SSL</b> (tự <code>chmod 600</code> key và khởi động lại <code>multisite</code>).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 6: 4 GÓI & 18 TÍNH NĂNG ==================== -->
+    <section class="chapter" id="ch6">
+      <div class="hero-banner">
+        <div class="hero-badge">💎 HỆ SINH THÁI 4 GÓI — 18 TÍNH NĂNG</div>
+        <h2>Phân Tầng 4 Gói Phần Mềm, Chế Độ Auto-Adaptive &amp; Cổng PayOS Độc Lập</h2>
+        <p>1 bộ mã nguồn duy nhất, mở khóa tức thì từng tính năng theo gói bản quyền ký số ECDSA P-256 — không cần cài lại phần mềm khi quán nâng cấp gói.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3><span class="tag t-green">Gói 1</span> Khởi Nghiệp — STA (6 Tính Năng Cốt Lõi)</h3>
+          <ol style="padding-left:18px; margin:0;">
+            <li>POS Bán Hàng, In Nhiệt K80/K58 &amp; Màn Hình Phụ (iPad/TV CFD)</li>
+            <li>Thanh Toán VietQR Động (Chạy chuẩn 100% kể cả khi mất mạng)</li>
+            <li>Thực Đơn QR Khách Hàng &amp; Đơn Mang Về</li>
+            <li>Nhân Sự, Giao Ca &amp; Quỹ Quầy Tiền Mặt</li>
+            <li>Báo Cáo Doanh Thu, Lợi Nhuận &amp; Top Món</li>
+            <li>Sao Lưu &amp; Bảo Vệ Dữ Liệu Tự Động (100% Offline LAN)</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3><span class="tag t-sky">Gói 2</span> Nâng Cao — Pro (+5 Tính Năng = 11)</h3>
+          <ol start="7" style="padding-left:18px; margin:0;">
+            <li>Màn Hình Bếp &amp; Pha Chế (KDS) Realtime + SLA Thấp/Cao điểm</li>
+            <li><b>Cổng PayOS Độc Lập</b> tự báo tiền về TK riêng + Loa giọng nữ đọc tiền</li>
+            <li>Đặt Món QR Theo Bàn Tự Gom Vào Hóa Đơn</li>
+            <li>Kho Nguyên Liệu &amp; Định Lượng Tự Động Trừ Kho (BOM / FEFO)</li>
+            <li>Khuyến Mãi Giờ Vàng &amp; Mã Voucher Tự Động</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3><span class="tag t-violet">Gói 3</span> Cao Cấp — Pro-Max (+3 Tính Năng = 14)</h3>
+          <ol start="12" style="padding-left:18px; margin:0;">
+            <li>Cổng Cà Thẻ Tín Dụng &amp; SmartPOS (ECR) tự đẩy số tiền</li>
+            <li>Chấm Công Kiosk FaceID (Hikvision ISAPI), Bảng Lương &amp; KPI tự động</li>
+            <li>Tài Chính, Thu/Chi, Công Nợ, Thuế VAT, P&amp;L &amp; Audit Log (Khóa PIN)</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3><span class="tag t-amber">Gói 4</span> Siêu Cấp — Ultra (+4 Đặc Quyền AI = 18/18)</h3>
+          <ol start="15" style="padding-left:18px; margin:0;">
+            <li>AI OCR Chụp Hóa Đơn &amp; Phiếu Viết Tay Tự Nhập Kho trong 5 giây</li>
+            <li>Studio Quảng Cáo &amp; Trình Chiếu Slide AI Đa Màn Hình</li>
+            <li>Smart Jukebox Nhạc Lossless &amp; 10-Band DSP (tự đổi nhạc theo độ đông)</li>
+            <li>WiFi Marketing VIP Cấp Băng Thông Theo Hóa Đơn &amp; Router QoS</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <b class="c-title">✨ Hai Cơ Chế Thông Minh Cần Nhớ Khi Tư Vấn &amp; Triển Khai</b>
+        1. <b>Auto-Adaptive Basic Mode (<code>POS-BASIC-KDS-01</code>):</b> Khi tắt <code>kitchen_kds</code> (Gói STA), POS tự ẩn nút KDS/Hối bếp và tự hoàn tất + giải phóng bàn ngay khi thu tiền, không bao giờ bị treo bàn chờ bếp.<br>
+        2. <b>PayOS Kép Không Mở Port Modem (<code>PAY-PAYOS-01</code>):</b> Tiền về thẳng tài khoản ngân hàng của quán; Webhook chạy xuyên qua Reverse Tunnel Master VPS (&lt; 1 giây), có Polling 2.5s dự phòng và tự hạ cấp sang VietQR Offline nếu quán đứt mạng.
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 7: THIẾT BỊ NGOẠI VI ==================== -->
+    <section class="chapter" id="ch7">
+      <div class="hero-banner">
+        <div class="hero-badge">🔌 PHẦN CỨNG &amp; THIẾT BỊ NGOẠI VI</div>
+        <h2>Tương Thích Máy Chấm Công Hikvision, Router WiFi QoS &amp; Máy In POS</h2>
+        <p>Hướng dẫn chọn đúng model thiết bị cắm là chạy ngay với CyberNexus OS Slave, tránh mua nhầm hàng nội địa hoặc sai giao thức.</p>
+      </div>
+
+      <div class="card">
+        <h3>🪪 Máy Chấm Công Khuôn Mặt Hikvision (Giao thức ISAPI 2.0 JSON)</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Phân khúc</th><th>Model tương thích 100%</th><th>Vị trí cài trên Slave &amp; Lưu ý mua hàng</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tag t-green">Khuyên dùng (Quán vừa/nhỏ)</span></td>
+                <td><b>DS-K1T343MX / MWX / EFWX / MFWX</b><br>DS-K1T342MX / MWX, DS-K1T320MFWX, DS-K1T341AMF</td>
+                <td rowspan="3">
+                  • Mở Slave <code>/admin</code> → <b>Nhân Sự &amp; Bếp</b> → <b>Chấm Công &amp; Tiền Lương</b> → cuộn xuống dưới bảng lương sẽ thấy mục <b>HIKVISION DS-K1T343MX (ISAPI)</b>.<br>
+                  • Hỗ trợ: <code>Test</code>, <code>Sync NV</code> (đẩy mã NV + tên), <code>Kéo Log</code> (AcsEvent) và nhận Webhook Real-Time.<br>
+                  • <b>Tip mua hàng:</b> Chọn bản <b>Quốc tế (International)</b> có ISAPI; ưu tiên mã có chữ <b>W</b> (có WiFi) nếu khó kéo dây LAN.<br>
+                  • <b>Không tương thích trực tiếp:</b> Ronald Jack / ZKTeco (cổng 4370), Dahua CGI, máy xuất USB thuần.
+                </td>
+              </tr>
+              <tr>
+                <td><span class="tag t-sky">Cao cấp / Sảnh lớn</span></td>
+                <td><b>DS-K1T671M / MF</b>, DS-K1T673DX, DS-K1T642MFW, DS-K1T680M</td>
+              </tr>
+              <tr>
+                <td><span class="tag t-violet">Vân tay &amp; Thẻ từ</span></td>
+                <td><b>DS-K1T804BMF / AMF / AEF</b> (và DS-K1T8003MF bản có ISAPI)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📡 Hệ Thống Mạng &amp; WiFi Marketing VIP (QoS)</h3>
+        <div class="grid-3">
+          <div class="arch-node">
+            <h4>🏆 Mô hình Khuyên Dùng</h4>
+            <ul>
+              <li><b>Hybrid Dual-Plane:</b> EdgeRouter X (Gateway L3, SSH :22) + UniFi Controller (AP WiFi, :11443/:8443).</li>
+              <li>Tách VLAN Khách (Zero-Trust) hoàn toàn khỏi mạng POS nội bộ.</li>
+            </ul>
+          </div>
+          <div class="arch-node">
+            <h4>⚡ Mô hình Gọn Nhẹ</h4>
+            <ul>
+              <li><b>MikroTik REST API</b> (:80/:443) hoặc <b>EdgeRouter SSH</b> đơn lẻ cho quán 1–2 tầng.</li>
+              <li>Chế độ <b>Mô phỏng</b> có sẵn để demo khách không cần gắn router thật.</li>
+            </ul>
+          </div>
+          <div class="arch-node">
+            <h4>🖨️ In Nhiệt &amp; Màn Hình Phụ</h4>
+            <ul>
+              <li>Máy in nhiệt LAN/USB <b>K80 &amp; K58</b> (ESC/POS chuẩn), hỗ trợ tự bung két tiền.</li>
+              <li>Màn hình phụ (CFD): hỗ trợ cả <b>iPad cũ (iOS 10 / ES5)</b>, Android Tablet &amp; Smart TV.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 8: BẢNG THEO DÕI & QA ==================== -->
+    <section class="chapter" id="ch8">
+      <div class="hero-banner">
+        <div class="hero-badge">📋 QUẢN TRỊ CHẤT LƯỢNG (QA)</div>
+        <h2>Quy Trình Bảng Theo Dõi Khuyết Tật &amp; Checklist Trước Khi Bàn Giao</h2>
+        <p>Mọi lỗi và tính năng nâng cấp đều được lưu vết trong <code>docs/13_BANG_THEO_DOI_KHUYET_TAT.html</code> (dữ liệu tại <code>qa_tracker_data.js</code>) theo chuẩn P0 / P1 / P2.</p>
+      </div>
+
+      <div class="card">
+        <h3>✅ Checklist Tương Tác Trước Khi Đóng Gói Giao Quán (Bấm Để Đánh Dấu)</h3>
+        <ul class="chk-list" id="qaChecklist">
+          <li onclick="toggleChk(this)"><input type="checkbox"><span>Đã nâng <code>VERSION.json</code> đúng ngày hiện tại (VD: <code>2026.12.08.01</code>).</span></li>
+          <li onclick="toggleChk(this)"><input type="checkbox"><span>Đã chạy <code>build_release.py --target slave</code> → báo <b>[OK] BUILD &amp; PUBLISH COMPLETE</b> và ký đủ 3 DLL + <code>web_integrity.json</code>.</span></li>
+          <li onclick="toggleChk(this)"><input type="checkbox"><span>Đã chạy <code>release_ota.py --publish</code> và đồng bộ <code>master/updates/</code> lên Master VPS (nếu quán dùng VPS).</span></li>
+          <li onclick="toggleChk(this)"><input type="checkbox"><span>Đã kiểm tra <code>/pos</code>, <code>/admin</code>, <code>/kitchen</code>, <code>/menu</code> không lỗi JS trên Console và không tràn ngang trên Mobile (390×844).</span></li>
+          <li onclick="toggleChk(this)"><input type="checkbox"><span>Đã bấm <b>💾 Backup SQLite DB</b> trên VPS Control Center trước khi thay đổi lớn trên VPS.</span></li>
+          <li onclick="toggleChk(this)"><input type="checkbox"><span>Đã nạp hạng mục mới hoàn thành vào <b>Bảng Theo Dõi Khuyết Tật</b> (<code>qa_tracker_data.js</code>).</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 9: TROUBLESHOOTING ==================== -->
+    <section class="chapter" id="ch9">
+      <div class="hero-banner">
+        <div class="hero-badge">🚑 CẨM NANG KHẮC PHỤC SỰ CỐ NHANH</div>
+        <h2>8 Tình Huống Hay Gặp Nhất &amp; Cách Xử Lý Trong 60 Giây</h2>
+        <p>Tra cứu nhanh theo triệu chứng thực tế khi vận hành Local, VPS hoặc hỗ trợ kỹ thuật tại quán.</p>
+      </div>
+
+      <div class="card">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th style="width:28%">Triệu chứng / Sự cố</th><th style="width:30%">Nguyên nhân gốc</th><th>Cách xử lý chuẩn</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Slave mới cài vừa chạy bị tự OTA tụt về bản cũ</b></td>
+                <td>Bản cũ trước <code>2026.12.08.01</code> so sánh <code>!=</code> thay vì <code>&gt;</code>, hoặc Master VPS đang giữ <code>manifest.json</code> cũ hơn bản vừa đóng gói.</td>
+                <td>Đảm bảo đóng gói từ bản <code>≥ 2026.12.08.01</code> (đã có Anti-Downgrade) và đồng bộ <code>master/updates/</code> lên VPS cùng mốc ngày.</td>
+              </tr>
+              <tr>
+                <td><b>Sửa CSS/JS/Ảnh nhưng trình duyệt vẫn hiện giao diện cũ</b></td>
+                <td>Trình duyệt cache file tĩnh (theo tối ưu <code>PERF-02</code>).</td>
+                <td>Nhấn <b>Ctrl + Shift + R</b> (hoặc tăng query <code>?v=20261208</code> trên thẻ <code>&lt;link&gt;/&lt;img&gt;</code>).</td>
+              </tr>
+              <tr>
+                <td><b>Không thấy khung máy chấm công Hikvision trên Slave</b></td>
+                <td>Khung nằm phía dưới <i>Cấu hình ca</i> &amp; <i>Bảng lương</i> trong tab <i>Chấm Công &amp; Tiền Lương</i>.</td>
+                <td>Cuộn xuống dưới cùng bảng lương; nếu vẫn không có, kiểm tra lại bản Slave đang chạy có phải bản mới nhất không.</td>
+              </tr>
+              <tr>
+                <td><b>Gia hạn SSL Local báo lỗi timeout Port 80</b></td>
+                <td>Nhà mạng ISP chặn kết nối từ ngoài vào Port 80.</td>
+                <td>Chạy script <code>renew_cybernexus_io_vn.py</code> (đã chuyển sang chuẩn <b>TLS-ALPN-01 qua Port 443</b>, không cần Port 80).</td>
+              </tr>
+              <tr>
+                <td><b>Quán mất Internet, khách muốn quét VietQR</b></td>
+                <td>PayOS cần Internet để tạo link động.</td>
+                <td>Hệ thống tự động hạ cấp sang <b>VietQR Offline (ISO/IEC 18004)</b> ngay trên POS &amp; iPad CFD — khách dùng 4G quét bình thường.</td>
+              </tr>
+              <tr>
+                <td><b>Quên mật khẩu hoặc bị khóa 5 phút trên Multisite Control Center (:8899)</b></td>
+                <td>Nhập sai mật khẩu quản trị nhiều lần.</td>
+                <td>Chờ hết 5 phút hoặc reset lại hash trong <code>multisite_registry.db</code> (mật khẩu chuẩn đã thiết lập: <code>Admin@123456</code>).</td>
+              </tr>
+              <tr>
+                <td><b>DLL báo lỗi không nạp được trên Slave</b></td>
+                <td>Sửa/biên dịch lại DLL nhưng chưa chạy ký lại chữ ký <code>.sig</code> ECDSA P-256.</td>
+                <td>Chạy lại <code>build_release.py --target slave</code> hoặc <code>cybernexus_master.exe --sign-dll ...</code> để cấp lại file <code>.sig</code>.</td>
+              </tr>
+              <tr>
+                <td><b>Bấm Sync/Build trên VPS Control Center xong web chưa lên</b></td>
+                <td>Service <code>multisite</code> hoặc <code>cybernexus-master</code> chưa khởi động lại hoặc báo lỗi biên dịch.</td>
+                <td>Bấm nút <b>📜 Xem 25 Dòng Log Mới Nhất Trên VPS</b> để đọc chính xác dòng lỗi; kiểm tra trạng thái <code>active (running)</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== CHAPTER 10: KHO PRO TIPS ==================== -->
+    <section class="chapter" id="ch10">
+      <div class="hero-banner">
+        <div class="hero-badge">⚡ KHO BÁU PRO TIPS — KINH NGHIỆM THỰC CHIẾN</div>
+        <h2>Tips Vàng Cho Mọi Khâu: Kỹ Thuật, VPS, Bán Hàng &amp; Vận Hành Quán</h2>
+        <p>Tập hợp những mẹo thực tế giúp tiết kiệm hàng giờ thao tác, tránh rủi ro mất dữ liệu và chốt khách nhanh hơn.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>🚀 Tips Đồng Bộ &amp; Quản Trị VPS</h3>
+          <ul style="padding-left:18px; margin:0; display:grid; gap:8px;">
+            <li><b>Test ở Local trước, lên VPS sau:</b> Luôn kiểm tra trên <code>https://cybernexus.io.vn</code> (cả Desktop &amp; giả lập iPhone <code>390×844</code>) rồi mới bấm <b>🔄 Sync cybernexus</b> đẩy lên <code>cybernexus.cloud</code>.</li>
+            <li><b>Sao lưu 3-2-1:</b> Bấm <b>💾 Backup SQLite DB</b> mỗi cuối tuần — bạn sẽ có 3 bản: trên VPS, trong <code>vps_backups/</code> (Google Drive tự đồng bộ đám mây), và snapshot trên ổ <code>H:\</code>.</li>
+            <li><b>Giữ nguyên bản cũ <code>cybernexus.cloud/</code>:</b> Thư mục song ngữ cũ vẫn nằm an toàn để dự phòng; tuyệt đối không xóa khi dọn VPS.</li>
+            <li><b>Quản lý dung lượng video trên Web:</b> Video demo (<code>videos/demo_sta_9x16.mp4</code>) luôn nén H.264 <code>faststart</code> + tải dạng <i>lazy-load</i> khi bấm nút xem để trang chủ tải dưới 1 giây.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>🏪 Tips Triển Khai &amp; Bàn Giao Tại Quán</h3>
+          <ul style="padding-left:18px; margin:0; display:grid; gap:8px;">
+            <li><b>Đặt IP tĩnh (Static DHCP) cho 3 thiết bị:</b> Máy chủ POS Slave, Máy in nhiệt K80 và Máy chấm công Hikvision — tránh tình trạng tắt mở modem bị đổi IP làm mất in bill hoặc rớt chấm công.</li>
+            <li><b>Mở POS chế độ App ẩn thanh URL:</b> Dùng tùy chọn App Mode (<code>--app</code>) từ Control Center để nhân viên không gõ nhầm URL và màn hình cảm ứng rộng tối đa.</li>
+            <li><b>Tắt <code>kitchen_kds</code> cho quán Cafe nhỏ:</b> Giúp thu ngân bấm thanh toán là bàn trống ngay tức thì, nhân viên không bị vướng bước bấm "Bếp xong".</li>
+            <li><b>Bật Blind Handover POS:</b> Ẩn số tiền lý thuyết trên màn hình chốt ca để thu ngân bắt buộc đếm tiền thật trong két trước khi xác nhận giao ca.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>💼 Tips Demo &amp; Chốt Khách Hàng Nhanh</h3>
+          <ul style="padding-left:18px; margin:0; display:grid; gap:8px;">
+            <li><b>Demo trực quan trên điện thoại:</b> Gửi thẳng video dọc 9:16 (<code>demo_sta_9x16.mp4</code>) qua Zalo cho chủ quán xem 74 giây là hiểu trọn bộ gói — chốt lịch khảo sát cực nhanh.</li>
+            <li><b>Linh hoạt ẩn/hiện giá:</b> Khi chạy quảng cáo hoặc gửi khách chuỗi lớn cần báo giá riêng, vào <code>/admin</code> tắt công tắc <b>Hiển thị giá</b> chỉ trong 1 giây.</li>
+            <li><b>Chứng minh sức mạnh Offline tại chỗ:</b> Rút dây mạng Internet ngay trước mặt khách rồi vẫn bấm bán hàng, in bill K80 và tạo mã VietQR Offline mượt mà — đây là điểm "ăn tiền" lớn nhất so với phần mềm Cloud.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>🔐 Tips Bảo Mật &amp; Chống Lộ Hệ Thống</h3>
+          <ul style="padding-left:18px; margin:0; display:grid; gap:8px;">
+            <li><b>Zero Master Leakage:</b> Tuyệt đối không đưa đường dẫn, ảnh chụp hay từ khóa quản trị Master/SuperAdmin lên website công khai hoặc ấn phẩm gửi khách.</li>
+            <li><b>Đổi mã PIN Chủ quán ngay khi bàn giao:</b> Bật khóa PIN cho thao tác <i>Hủy hóa đơn đã thanh toán</i>, <i>Xem P&amp;L</i> và <i>Audit Log</i>.</li>
+            <li><b>Kiểm tra chữ ký web định kỳ:</b> Không chỉnh tay file HTML/JS trực tiếp trên máy quán khách mà không qua OTA — vì <code>web_integrity.json</code> được ký ECDSA sẽ phát hiện file bị sửa trái phép.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  function showTab(id, btn) {
+    document.querySelectorAll('.chapter').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+    const el = document.getElementById(id);
+    if (el) el.classList.add('active');
+    if (btn) btn.classList.add('active');
+    document.getElementById('mainContent').scrollTop = 0;
+    document.getElementById('sidebar').classList.remove('mobile-open');
+    try { localStorage.setItem('cn_vps_manual_tab', id); } catch (e) {}
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    document.getElementById('themeBtn').textContent = next === 'light' ? '🌙 Tối' : '☀️ Sáng';
+    try { localStorage.setItem('cn_manual_theme', next); } catch (e) {}
+  }
+
+  function copyCode(btn) {
+    const box = btn.parentElement;
+    const txt = box.innerText.replace(/^Copy\s*/i, '').replace(/^✓ Đã copy\s*/i, '').trim();
+    navigator.clipboard.writeText(txt).then(() => {
+      btn.textContent = '✓ Đã copy';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+    });
+  }
+
+  function toggleChk(li) {
+    const cb = li.querySelector('input');
+    if (event.target !== cb) cb.checked = !cb.checked;
+    li.classList.toggle('checked', cb.checked);
+  }
+
+  function filterSearch(q) {
+    const kw = (q || '').trim().toLowerCase();
+    const items = document.querySelectorAll('.nav-item');
+    let firstMatch = null;
+    items.forEach(btn => {
+      const id = btn.getAttribute('data-tab');
+      const sec = document.getElementById(id);
+      const text = (btn.innerText + ' ' + (sec ? sec.innerText : '')).toLowerCase();
+      const ok = !kw || text.includes(kw);
+      btn.style.display = ok ? 'flex' : 'none';
+      if (ok && !firstMatch) firstMatch = btn;
+    });
+    if (kw && firstMatch) {
+      const curActive = document.querySelector('.nav-item.active');
+      if (!curActive || curActive.style.display === 'none') {
+        showTab(firstMatch.getAttribute('data-tab'), firstMatch);
+      }
+    }
+  }
+
+  (function init() {
+    try {
+      const savedTheme = localStorage.getItem('cn_manual_theme');
+      if (savedTheme === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        document.getElementById('themeBtn').textContent = '🌙 Tối';
+      }
+      const savedTab = localStorage.getItem('cn_vps_manual_tab');
+      if (savedTab && document.getElementById(savedTab)) {
+        const btn = document.querySelector('.nav-item[data-tab="' + savedTab + '"]');
+        showTab(savedTab, btn);
+      }
+    } catch (e) {}
+  })();
+</script>
+</body>
+</html>

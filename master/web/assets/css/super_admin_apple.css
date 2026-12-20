@@ -1,0 +1,898 @@
+/* ============================================================================
+ * CyberNexus Master SuperAdmin — Apple-Style Teal Theme (v2026.12.19)
+ * Approved Accent: Teal (#2dd4bf Dark / #0f766e Light)
+ * Light Mode: 100% flat elevated surfaces, high contrast, ZERO gradients.
+ * ============================================================================ */
+
+:root {
+  --sa-bg: #0b0d12;
+  --sa-sidebar: #10131a;
+  --sa-surface: #151923;
+  --sa-surface-2: #1c212e;
+  --sa-hover: #242a3a;
+  --sa-border: rgba(255, 255, 255, 0.08);
+  --sa-border-strong: rgba(255, 255, 255, 0.14);
+  --sa-text: #f5f7fa;
+  --sa-text-2: #cbd5e1;
+  --sa-muted: #8b95a7;
+  --sa-accent: #2dd4bf;
+  --sa-accent-solid: #0f766e;
+  --sa-accent-soft: rgba(45, 212, 191, 0.15);
+  --sa-accent-text: #5eead4;
+  --sa-green: #30d158;
+  --sa-green-soft: rgba(48, 209, 88, 0.14);
+  --sa-amber: #ff9f0a;
+  --sa-amber-soft: rgba(255, 159, 10, 0.14);
+  --sa-red: #ff453a;
+  --sa-red-soft: rgba(255, 69, 58, 0.14);
+  --sa-pill: rgba(255, 255, 255, 0.06);
+  --sa-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+html[data-theme="light"] {
+  --sa-bg: #eef0f3;
+  --sa-sidebar: #f8f9fb;
+  --sa-surface: #ffffff;
+  --sa-surface-2: #f3f4f6;
+  --sa-hover: #e5e7eb;
+  --sa-border: rgba(15, 23, 42, 0.11);
+  --sa-border-strong: rgba(15, 23, 42, 0.20);
+  --sa-text: #0f172a;
+  --sa-text-2: #1e293b;
+  --sa-muted: #475569;
+  --sa-accent: #0f766e;
+  --sa-accent-solid: #0f766e;
+  --sa-accent-soft: rgba(15, 118, 110, 0.12);
+  --sa-accent-text: #0f766e;
+  --sa-green: #15803d;
+  --sa-green-soft: rgba(21, 128, 61, 0.12);
+  --sa-amber: #92400e;
+  --sa-amber-soft: rgba(217, 119, 6, 0.14);
+  --sa-red: #b91c1c;
+  --sa-red-soft: rgba(185, 28, 28, 0.12);
+  --sa-pill: rgba(15, 23, 42, 0.06);
+  --sa-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+
+/* Base Body & Typography (flat, zero neon/radial background) */
+body {
+  background: var(--sa-bg) !important;
+  color: var(--sa-text) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-theme="light"] body {
+  background: var(--sa-bg) !important;
+  background-image: none !important;
+  color: var(--sa-text) !important;
+}
+
+/* Login Screen — Teal Flat Apple Card */
+.sa-login-wrap {
+  background: var(--sa-bg) !important;
+  background-image: none !important;
+}
+.sa-card {
+  background: var(--sa-surface) !important;
+  border: 1px solid var(--sa-border-strong) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--sa-shadow) !important;
+}
+.sa-logo {
+  background: var(--sa-accent-solid) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+.sa-title {
+  background: none !important;
+  background-image: none !important;
+  -webkit-background-clip: border-box !important;
+  color: var(--sa-text) !important;
+  -webkit-text-fill-color: var(--sa-text) !important;
+}
+.sa-btn {
+  background: var(--sa-accent-solid) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+.sa-input {
+  background: var(--sa-surface-2) !important;
+  border-color: var(--sa-border-strong) !important;
+  color: var(--sa-text) !important;
+}
+.sa-input:focus {
+  border-color: var(--sa-accent) !important;
+  box-shadow: 0 0 0 3px var(--sa-accent-soft) !important;
+}
+
+/* Header Bar (Apple minimalist, flat, balanced) */
+body > header.sa-apple-header {
+  height: 58px !important;
+  min-height: 58px !important;
+  background: var(--sa-surface) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--sa-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 20px !important;
+  gap: 14px !important;
+}
+.sa-apple-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--sa-accent-solid);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+#sa-brand-title {
+  background: none !important;
+  background-image: none !important;
+  -webkit-text-fill-color: var(--sa-text) !important;
+  color: var(--sa-text) !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.2px !important;
+}
+#sa-brand-version {
+  background: var(--sa-accent-soft) !important;
+  color: var(--sa-accent-text) !important;
+  border: 1px solid transparent !important;
+}
+#sa-brand-subtitle {
+  color: var(--sa-muted) !important;
+}
+
+/* Right Header Control Cluster — Clean & Compact */
+header.sa-apple-header .cn-nav-right {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 7px !important;
+  display: flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+}
+html[data-theme="light"] header.sa-apple-header .cn-nav-right {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+/* Circular 30x30 Language Button (VI <-> EN) */
+.sa-circle-btn,
+header.sa-apple-header #saleapp-theme-toggle {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--sa-border-strong) !important;
+  background: var(--sa-surface-2) !important;
+  color: var(--sa-text) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: background 0.14s ease, border-color 0.14s ease !important;
+}
+.sa-circle-btn:hover,
+header.sa-apple-header #saleapp-theme-toggle:hover {
+  background: var(--sa-hover) !important;
+  border-color: var(--sa-accent) !important;
+}
+/* Icon-only Theme Toggle (hides text set by theme.js without touching theme.js) */
+header.sa-apple-header #saleapp-theme-toggle {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+header.sa-apple-header #saleapp-theme-toggle::before {
+  content: "☀";
+  font-size: 14px;
+  line-height: 1;
+  color: #f59e0b;
+}
+html[data-theme="light"] header.sa-apple-header #saleapp-theme-toggle::before {
+  content: "☾";
+  font-size: 14px;
+  line-height: 1;
+  color: var(--sa-text);
+}
+
+/* Header Action Buttons (2FA, Logout, Role Switcher) */
+header.sa-apple-header #btn-sa-2fa {
+  background: var(--sa-green-soft) !important;
+  color: var(--sa-green) !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  padding: 5px 10px !important;
+  height: 30px !important;
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+}
+header.sa-apple-header .cn-nav-btn--danger {
+  background: var(--sa-red-soft) !important;
+  color: var(--sa-red) !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  padding: 5px 11px !important;
+  height: 30px !important;
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+}
+header.sa-apple-header #hdr-role-switcher-wrap {
+  background: var(--sa-surface-2) !important;
+  border: 1px solid var(--sa-border) !important;
+  border-radius: 10px !important;
+  padding: 2px 6px !important;
+}
+header.sa-apple-header #saas-role-selector {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--sa-text) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  padding: 3px 4px !important;
+}
+header.sa-apple-header #saas-role-selector option {
+  background: var(--sa-surface);
+  color: var(--sa-text);
+}
+
+/* Dynamic Cluster Sync Bar (injected by super_admin_cluster_guard.js as #cnx-env-guard-bar) */
+#cnx-env-guard-bar {
+  background: var(--sa-sidebar) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--sa-border) !important;
+  color: var(--sa-text-2) !important;
+  padding: 6px 20px !important;
+  font-weight: 550 !important;
+  font-size: 11.5px !important;
+}
+#cnx-env-guard-bar #btn-clu-pull-tel {
+  background: var(--sa-accent-soft) !important;
+  border: 1px solid transparent !important;
+  color: var(--sa-accent-text) !important;
+  border-radius: 999px !important;
+  padding: 4px 10px !important;
+  font-weight: 650 !important;
+}
+#cnx-env-guard-bar #btn-clu-mirror-vps {
+  background: var(--sa-amber-soft) !important;
+  border: 1px solid rgba(255, 159, 10, 0.35) !important;
+  color: var(--sa-amber) !important;
+  border-radius: 8px !important;
+  padding: 4px 10px !important;
+  font-weight: 700 !important;
+}
+#cnx-env-guard-bar select {
+  background: var(--sa-surface-2) !important;
+  color: var(--sa-text) !important;
+  border: 1px solid var(--sa-border) !important;
+  border-radius: 7px !important;
+}
+#cnx-env-guard-bar > div:last-child > div {
+  background: var(--sa-surface-2) !important;
+  border-color: var(--sa-border-strong) !important;
+}
+/* High-contrast Light Mode override for inline colors injected by super_admin_cluster_guard.js */
+html[data-theme="light"] #cnx-env-guard-bar {
+  background: #e9ecf1 !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme="light"] #cnx-env-guard-bar #btn-clu-pull-tel {
+  background: #ccfbf1 !important;
+  color: #115e59 !important;
+  border: 1px solid #0f766e !important;
+}
+html[data-theme="light"] #cnx-env-guard-bar #btn-clu-mirror-vps {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #d97706 !important;
+}
+html[data-theme="light"] #cnx-env-guard-bar > div:last-child > div {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.20) !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] #cnx-env-guard-bar label,
+html[data-theme="light"] #cnx-env-guard-bar label span,
+html[data-theme="light"] #cnx-env-guard-bar #txt-clu-last-mirror {
+  color: #0f172a !important;
+  border-left-color: rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme="light"] #cnx-env-guard-bar select {
+  background: #f3f4f6 !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.22) !important;
+}
+/* Soft, flat Light Mode overrides for HaaS Quote & embedded cards (reduce icy-blue glare) */
+html[data-theme="light"] main.sa-apple-main :is([class*="bg-slate-950"], [class*="bg-slate-900"], [class*="bg-slate-800"], [class*="bg-black/"]) {
+  background-color: #f3f4f6 !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] #sa-haas-root :is(.hq-card, .liquid-glass, .liquid-glass-card) {
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05) !important;
+}
+html[data-theme="light"] #sa-haas-root input,
+html[data-theme="light"] #sa-haas-root select {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme="light"] #sa-haas-root :is([style*="background:#0"], [style*="background: #0"], [style*="background:rgba(15,23,42"]) {
+  background: #f3f4f6 !important;
+  color: #0f172a !important;
+}
+html[data-theme="light"] #sa-haas-root .hq-pkg-card.active,
+html[data-theme="light"] #sa-haas-root [class*="border-sky-"],
+html[data-theme="light"] #sa-haas-root [class*="border-cyan-"] {
+  background: #f0fdfa !important;
+  background-image: none !important;
+  border-color: #0f766e !important;
+}
+
+/* MySQL Backup Tab — Crisp High-Contrast Buttons in BOTH Dark & Light Mode */
+#tab-content-mysql-backup .mb-btn-vps {
+  background: rgba(15, 118, 110, 0.24);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  color: #99f6e4;
+}
+html[data-theme="light"] #tab-content-mysql-backup .mb-btn-vps {
+  background: #ccfbf1 !important;
+  border: 1px solid #0f766e !important;
+  color: #115e59 !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup :is(.text-indigo-200, .text-indigo-300, .text-indigo-400) {
+  color: #3730a3 !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup :is(.text-emerald-200, .text-emerald-300, .text-emerald-400) {
+  color: #065f46 !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup :is(.text-sky-200, .text-sky-300, .text-sky-400) {
+  color: #0c4a6e !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup :is(.text-amber-200, .text-amber-300, .text-amber-400) {
+  color: #92400e !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup :is(.text-rose-200, .text-rose-300, .text-rose-400) {
+  color: #9f1239 !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup button.bg-indigo-500\/25 {
+  background: #e0e7ff !important;
+  border-color: #6366f1 !important;
+  color: #312e81 !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup button.bg-emerald-500\/20 {
+  background: #d1fae5 !important;
+  border-color: #059669 !important;
+  color: #065f46 !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup button.bg-sky-500\/20 {
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  color: #0c4a6e !important;
+}
+html[data-theme="light"] #tab-content-mysql-backup button.bg-amber-500\/20 {
+  background: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+html[data-theme="light"] main.sa-apple-main :is(.text-indigo-200, .text-indigo-300, .text-violet-200, .text-violet-300) {
+  color: #3730a3 !important;
+}
+html[data-theme="light"] main.sa-apple-main :is(.text-teal-200, .text-teal-300, .text-cyan-200, .text-cyan-300) {
+  color: #115e59 !important;
+}
+
+/* ============================================================================
+ * UNIVERSAL LIGHT MODE CONTRAST RULE:
+ * Light background => ALWAYS dark, crisp readable text across ALL tabs & modals.
+ * (Solid accent/primary/danger buttons with white text are explicitly excluded.)
+ * ============================================================================ */
+html[data-theme="light"] :is(body, #cnx-env-guard-bar, main.sa-apple-main, .liquid-modal-content) :is(
+  .text-white, .text-slate-50, .text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-slate-500,
+  .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-400, .text-zinc-200, .text-zinc-300, .text-zinc-400
+):not(.btn-glass-primary):not(.btn-glass-danger):not(.btn-glass-success):not(.sa-btn):not(.sa-apple-logo) {
+  color: #0f172a !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-slate-400, .text-slate-500, .text-gray-400, .text-zinc-400) {
+  color: #475569 !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-sky-100, .text-sky-200, .text-sky-300, .text-sky-400, .text-blue-200, .text-blue-300, .text-blue-400) {
+  color: #075985 !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400, .text-emerald-400\/80, .text-green-200, .text-green-300, .text-green-400) {
+  color: #065f46 !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-teal-100, .text-teal-200, .text-teal-300, .text-teal-400, .text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400) {
+  color: #115e59 !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400, .text-amber-400\/80, .text-yellow-100, .text-yellow-200, .text-yellow-300, .text-yellow-400) {
+  color: #92400e !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400, .text-red-200, .text-red-300, .text-red-400, .text-pink-200, .text-pink-300) {
+  color: #9f1239 !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(.text-indigo-100, .text-indigo-200, .text-indigo-300, .text-indigo-400, .text-purple-100, .text-purple-200, .text-purple-300, .text-purple-300\/80, .text-purple-400, #stat-revenue-year, .text-violet-200, .text-violet-300, .text-fuchsia-200, .text-fuchsia-300) {
+  color: #5b21b6 !important;
+}
+/* Keep white text ONLY on genuinely dark solid action buttons */
+html[data-theme="light"] :is(button, a):is(.btn-glass-primary, .btn-glass-danger, .btn-glass-success, .sa-btn, [style*="var(--sa-accent-solid)"]),
+html[data-theme="light"] :is(button, a):is(.btn-glass-primary, .btn-glass-danger, .btn-glass-success, .sa-btn, [style*="var(--sa-accent-solid)"]) * {
+  color: #ffffff !important;
+}
+/* Keep form controls crisp dark-on-white in Light Mode */
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
+}
+
+/* ============================================================================
+ * UNIVERSAL APPLE FLAT RULE (BOTH DARK & LIGHT MODE):
+ * Strip Tailwind bg-gradient-to-* from pills, buttons, cards & headers.
+ * ============================================================================ */
+body :is(main.sa-apple-main, .liquid-modal-content, header.sa-apple-header, aside.sa-apple-sidebar) [class*="bg-gradient-to-"] {
+  background-image: none !important;
+}
+body :is(main.sa-apple-main, .liquid-modal-content) :is(button, a, span, div)[class*="bg-gradient-to-"]:is([class*="from-purple-"], [class*="from-indigo-"], [class*="from-violet-"], [class*="from-fuchsia-"]) {
+  background: var(--sa-accent-soft) !important;
+  border-color: rgba(45, 212, 191, 0.35) !important;
+  color: var(--sa-accent-text) !important;
+}
+body :is(main.sa-apple-main, .liquid-modal-content) :is(button, a)[class*="bg-gradient-to-"]:is([class*="from-sky-"], [class*="from-blue-"], [class*="from-cyan-"], [class*="from-emerald-"], [class*="from-teal-"]) {
+  background: var(--sa-accent-solid) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(button, a, span, div)[class*="bg-gradient-to-"]:is([class*="from-purple-"], [class*="from-indigo-"], [class*="from-violet-"], [class*="from-fuchsia-"]) {
+  background: #ccfbf1 !important;
+  border-color: #0f766e !important;
+  color: #115e59 !important;
+}
+html[data-theme="light"] :is(main.sa-apple-main, .liquid-modal-content) :is(button, a, span, div)[class*="bg-gradient-to-"]:is([class*="from-purple-"], [class*="from-indigo-"], [class*="from-violet-"], [class*="from-fuchsia-"]) * {
+  color: #115e59 !important;
+}
+
+/* 4-Group Apple Sidebar */
+aside.sa-apple-sidebar {
+  width: 244px !important;
+  min-width: 244px !important;
+  background: var(--sa-sidebar) !important;
+  background-image: none !important;
+  border-right: 1px solid var(--sa-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 12px 10px 10px !important;
+  overflow: hidden;
+}
+.sa-apple-sidebar .sa-nav-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.sa-nav-group {
+  margin-bottom: 12px;
+}
+.sa-nav-group-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--sa-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 4px 10px;
+  margin-bottom: 2px;
+}
+aside.sa-apple-sidebar .saas-nav-btn {
+  border-radius: 10px !important;
+  padding: 7px 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: var(--sa-text-2) !important;
+  background: transparent !important;
+  border: 0 !important;
+  transition: background 0.12s ease, color 0.12s ease !important;
+}
+aside.sa-apple-sidebar .saas-nav-btn i {
+  color: var(--sa-muted) !important;
+  font-size: 12.5px !important;
+  width: 16px !important;
+  transition: color 0.12s ease !important;
+}
+aside.sa-apple-sidebar .saas-nav-btn:hover {
+  background: var(--sa-hover) !important;
+  color: var(--sa-text) !important;
+}
+aside.sa-apple-sidebar .saas-nav-btn.active {
+  background: var(--sa-accent-soft) !important;
+  color: var(--sa-accent-text) !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+}
+aside.sa-apple-sidebar .saas-nav-btn.active i {
+  color: var(--sa-accent) !important;
+}
+aside.sa-apple-sidebar .saas-nav-btn #badge-total-tenants,
+aside.sa-apple-sidebar .saas-nav-btn #badge-total-resellers,
+aside.sa-apple-sidebar .saas-nav-btn #nav-badge-ai-key {
+  background: var(--sa-pill) !important;
+  color: var(--sa-muted) !important;
+  border: 0 !important;
+  font-weight: 700 !important;
+}
+aside.sa-apple-sidebar .saas-nav-btn.active #badge-total-tenants,
+aside.sa-apple-sidebar .saas-nav-btn.active #badge-total-resellers {
+  background: var(--sa-accent-solid) !important;
+  color: #ffffff !important;
+}
+.sa-sidebar-user {
+  border-top: 1px solid var(--sa-border);
+  padding: 10px 6px 2px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sa-sidebar-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--sa-accent-soft);
+  color: var(--sa-accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 750;
+  flex-shrink: 0;
+}
+
+/* Main Content Area — Strict Balance & Flat Apple Cards */
+main.sa-apple-main {
+  background: var(--sa-bg) !important;
+  padding: 18px 22px 24px !important;
+  min-width: 0 !important;
+}
+main.sa-apple-main .liquid-glass,
+main.sa-apple-main .liquid-glass-card,
+main.sa-apple-main .saas-table-card,
+main.sa-apple-main .liquid-card {
+  background: var(--sa-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--sa-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--sa-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  min-width: 0 !important;
+}
+html[data-theme="light"] main.sa-apple-main .liquid-glass,
+html[data-theme="light"] main.sa-apple-main .liquid-glass-card,
+html[data-theme="light"] main.sa-apple-main .saas-table-card,
+html[data-theme="light"] main.sa-apple-main .liquid-card {
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid var(--sa-border) !important;
+}
+
+/* Ensure grid cards never skew; align baselines ONLY on the top KPI row */
+main.sa-apple-main .grid > * {
+  min-width: 0;
+}
+#tab-content-dashboard > .grid:first-of-type > .liquid-glass,
+#tab-content-dashboard > .grid:first-of-type > .liquid-glass-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+/* Also ensure progress bar fill inside Plan Distribution card stays crisp Teal (not flattened dark) */
+#tab-content-dashboard [class*="bg-gradient-to-"].h-full,
+#tab-content-dashboard [class*="bg-gradient-to-"][style*="width"] {
+  background: var(--sa-accent) !important;
+}
+
+/* ============================================================================
+ * APPROVED DUAL EXPLODED PIE CHARTS (Plans + Resellers) — Frosted Glass
+ * ============================================================================ */
+/* Balanced Dashboard Charts Row: shrink Revenue Chart (~42%), widen Dual Pie (~58%) */
+#tab-content-dashboard > .grid.lg\:grid-cols-3 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) !important;
+  align-items: stretch !important;
+}
+#tab-content-dashboard > .grid.lg\:grid-cols-3 > * {
+  grid-column: auto !important;
+  min-width: 0 !important;
+}
+@media (max-width: 1100px) {
+  #tab-content-dashboard > .grid.lg\:grid-cols-3 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.sa-dual-pie-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 680px) {
+  .sa-dual-pie-grid { grid-template-columns: 1fr; }
+}
+.sa-pie-panel {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px 15px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  gap: 10px;
+}
+html[data-theme="light"] .sa-pie-panel {
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: none;
+}
+.sa-pie-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sa-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+}
+.sa-pie-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(84px, auto);
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+.sa-pie-wrap {
+  width: 100%;
+  max-width: 210px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sa-pie-wrap svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sa-pie-slice {
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+.sa-pie-slice.dim { opacity: 0.35; }
+.sa-pie-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+}
+.sa-pie-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--sa-text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s ease, opacity 0.14s ease;
+}
+.sa-pie-chip.zero { opacity: 0.42; }
+.sa-pie-chip.active { border-color: var(--sa-accent); }
+.sa-pie-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* Flat Crisp Tables */
+main.sa-apple-main table thead th {
+  background: var(--sa-surface-2) !important;
+  color: var(--sa-muted) !important;
+  border-bottom: 1px solid var(--sa-border) !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.4px !important;
+}
+main.sa-apple-main table tbody td {
+  border-bottom: 1px solid var(--sa-border) !important;
+}
+main.sa-apple-main table tbody tr:hover {
+  background: var(--sa-hover) !important;
+}
+
+/* Modals (flat Apple surface) */
+.liquid-modal-content,
+.liquid-modal {
+  background: var(--sa-surface) !important;
+  background-image: none !important;
+  border: 1px solid var(--sa-border-strong) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42) !important;
+}
+html[data-theme="light"] .liquid-modal-content,
+html[data-theme="light"] .liquid-modal {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: var(--sa-text) !important;
+}
+
+/* Clean Scrollbars (Teal instead of Purple) */
+.custom-scrollbar::-webkit-scrollbar,
+.sa-nav-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track,
+.sa-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb,
+.sa-nav-scroll::-webkit-scrollbar-thumb {
+  background: var(--sa-border-strong);
+  border-radius: 999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover,
+.sa-nav-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--sa-accent);
+}
+.overflow-x-auto:has(> table) {
+  scrollbar-color: var(--sa-border-strong) transparent !important;
+}
+
+/* ============================================================================
+ * Migrated Modal Overlay & Flat Apple Action Buttons (Replaces liquid-glass.css)
+ * ============================================================================ */
+.liquid-modal-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(9, 13, 22, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+  padding: 16px;
+}
+.liquid-modal-overlay:not(.open) {
+  display: none !important;
+}
+.liquid-modal-overlay.open {
+  opacity: 1 !important;
+  visibility: visible !important;
+  display: flex !important;
+}
+.liquid-modal-content,
+.liquid-modal {
+  width: 520px;
+  max-width: 95vw;
+  max-height: 92vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.5rem;
+  color: var(--sa-text);
+  position: relative;
+  margin: auto;
+  z-index: 10000;
+  box-sizing: border-box;
+}
+#modal-smart-import .liquid-modal-content,
+.liquid-modal-content.modal-2xl {
+  width: 1240px !important;
+  max-width: 96vw !important;
+}
+#modal-material-history .liquid-modal-content,
+.liquid-modal-content.modal-xl {
+  width: 1180px !important;
+  max-width: 96vw !important;
+}
+
+.btn-glass {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--sa-border-strong);
+  color: var(--sa-text);
+  font-weight: 600;
+  border-radius: 10px;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  cursor: pointer;
+}
+.btn-glass:hover {
+  background: var(--sa-hover);
+  border-color: var(--sa-accent);
+}
+.btn-glass:active {
+  transform: scale(0.97);
+}
+html[data-theme="light"] .btn-glass {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+html[data-theme="light"] .btn-glass:hover {
+  background: #e2e8f0;
+}
+
+.btn-glass-primary {
+  background: var(--sa-accent-solid) !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.btn-glass-success {
+  background: #059669 !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.btn-glass-danger {
+  background: #dc2626 !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.btn-glass-warning {
+  background: #d97706 !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  border-radius: 10px;
+  cursor: pointer;
+}
+table .btn-glass,
+td .btn-glass,
+.saas-table .btn-glass {
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+  border-radius: 8px !important;
+  min-height: 28px;
+  line-height: 1.15;
+}

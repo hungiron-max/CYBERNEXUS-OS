@@ -2,21 +2,28 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="ui.sa_html.title_40e88224">CYBERNEXUS OS - Trung Tâm Chỉ Huy Super Admin Master Platform</title>
-    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261118">
-    <link rel="icon" type="image/png" href="favicon.png?v=20261118">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Cybernexus — Master Command Center</title>
+    <link rel="manifest" href="/assets/master-manifest.json?v=20261220a">
+    <meta name="theme-color" content="#0b0f17">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Cybernexus">
 
     <!-- Precompiled Offline Tailwind CSS & FontAwesome -->
     <link rel="stylesheet" href="assets/css/app-tailwind.min.css">
     <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
     <!-- Chart.js for SaaS Metrics -->
     <script src="assets/js/chart.min.js"></script>
-    <!-- Liquid Glass Custom Styles -->
-    <link rel="stylesheet" href="assets/css/liquid-glass.css?v=5">
+    <!-- Apple Flat Design System (No liquid-glass.css) -->
     <link rel="stylesheet" href="assets/css/theme.css?v=4">
     <link rel="stylesheet" href="assets/css/super_admin.css?v=20261119c">
+    <link rel="stylesheet" href="assets/css/super_admin_apple.css?v=20261220c">
+    <link rel="stylesheet" href="assets/css/super_admin_mobile.css?v=20261220a">
     <script src="assets/js/theme.js?v=3"></script>
+  <link rel="icon" type="image/png" href="favicon.png?v=20261216m" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261216m" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-master.png?v=20261218b" />
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen flex flex-col font-sans antialiased overflow-hidden selection:bg-purple-500 selection:text-white">
 
@@ -41,7 +48,7 @@
                     <label for="login-username" data-i18n="ui.sa_html.label_25e3a14f">Tài khoản Quản Trị Master</label>
                     <div class="sa-input-box">
                         <i class="fas fa-user-shield sa-ico"></i>
-                        <input type="text" id="login-username" class="sa-input" placeholder="Tên đăng nhập (superadmin)" data-i18n-placeholder="ui.sa_html.ph_08887791" required autocomplete="username" autocapitalize="off" />
+                        <input type="text" id="login-username" class="sa-input" placeholder="Nhập tên đăng nhập" required autocomplete="username" autocapitalize="off" />
                     </div>
                 </div>
                 <div class="sa-field">
@@ -50,6 +57,13 @@
                         <i class="fas fa-lock sa-ico"></i>
                         <input type="password" id="login-password" class="sa-input" placeholder="Nhập mật khẩu Master" data-i18n-placeholder="ui.sa_html.ph_cbd8faa4" required autocomplete="current-password" />
                         <button type="button" class="sa-eye" onclick="SuperAdmin.togglePasswordView('login-password', this)" aria-label="Hiện/ẩn mật khẩu"><i class="fas fa-eye"></i></button>
+                    </div>
+                </div>
+                <div id="login-2fa-wrap" class="sa-field hidden">
+                    <label for="login-totp-code">Mã Xác Thực 2FA (Microsoft Authenticator)</label>
+                    <div class="sa-input-box">
+                        <i class="fas fa-shield-halved sa-ico"></i>
+                        <input type="text" id="login-totp-code" class="sa-input font-mono tracking-widest" placeholder="Nhập 6 số hoặc mã dự phòng" autocomplete="one-time-code" inputmode="numeric" />
                     </div>
                 </div>
                 <button type="submit" id="btn-login-submit" class="sa-btn" data-i18n="ui.sa_html.button_aa5ebaca">
@@ -64,170 +78,165 @@
     <!-- SUPER ADMIN DASHBOARD & CONTROLLER APPLICATION -->
     <!-- ==================================================== -->
     
-    <!-- Top Header Navigation Bar -->
-    <header class="h-14 liquid-glass border-b border-purple-500/20 px-4 sm:px-6 flex items-center justify-between shrink-0 z-30 sticky top-0">
+    <!-- Top Header Navigation Bar (Apple Teal) -->
+    <header class="sa-apple-header h-14 px-4 sm:px-6 flex items-center justify-between shrink-0 z-30 sticky top-0">
         <!-- Left: Logo & System Badge -->
-        <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-sky-500 p-0.5 shadow-md shadow-purple-500/20 flex items-center justify-center">
-                <div class="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center text-purple-400">
-                    <i class="fas fa-shield-halved text-sm"></i>
-                </div>
-            </div>
-            <div>
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="sa-apple-logo">CN</div>
+            <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <span class="font-black text-sm tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-sky-300 to-emerald-400">
-                        SUPER ADMIN SAAS
-                    </span>
-                    <span class="px-2 py-0.2 rounded-full text-[9px] font-mono font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                        v1.0-Cloud
-                    </span>
+                    <span id="sa-brand-title" class="font-bold text-sm tracking-tight">CyberNexus Master</span>
+                    <span id="sa-brand-version" class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold">v2.6</span>
                 </div>
-                <div class="text-[10px] text-slate-400 hidden sm:block" data-i18n="ui.sa_html.div_d91db5f3">
-                    Hệ thống cấp quyền module & thu phí bản quyền
+                <div id="sa-brand-subtitle" class="text-[10.5px] hidden sm:block truncate" data-i18n="ui.sa_html.div_d91db5f3">
+                    Hệ thống cấp quyền module &amp; thu phí bản quyền
                 </div>
             </div>
         </div>
 
-        <!-- Center: SaaS Central Operations & Node Health Indicator -->
-        <div class="hidden md:flex items-center gap-3 text-xs">
-            <!-- Node Telemetry Badge -->
-            <div class="flex items-center gap-2 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-emerald-500/30 text-emerald-300 shadow-sm shadow-emerald-500/10">
-                <span class="relative flex h-2 w-2">
-                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                </span>
-                <i class="fas fa-network-wired text-emerald-400 text-xs"></i>
-                <span class="font-bold font-mono" data-i18n="ui.sa_html.span_19afb9ba">6 Nodes Bản Quyền Active</span>
-            </div>
-
-            <!-- Department Role View Filter / Switcher -->
-            <div class="flex items-center gap-1.5 bg-slate-900/60 p-1 rounded-xl border border-white/10">
-                <span class="text-[10px] text-slate-400 font-semibold px-2 flex items-center gap-1">
-                    <i class="fas fa-users-viewfinder text-purple-400"></i> <span class="hidden lg:inline" data-i18n="ui.sa_html.span_f3601c57">Phân Quyền Trực:</span>
-                </span>
-                <select id="saas-role-selector" onchange="SuperAdmin.switchRoleView(this.value)" class="bg-slate-950/90 text-xs text-purple-300 font-bold px-2.5 py-1 rounded-lg border border-purple-500/30 outline-none cursor-pointer hover:border-purple-400 transition-all">
+        <!-- Center: Department Role View Switcher -->
+        <div class="hidden md:flex items-center gap-2 text-xs">
+            <div id="hdr-role-switcher-wrap" class="flex items-center gap-1.5">
+                <span class="text-[11px] font-medium px-1.5 hidden lg:inline" style="color:var(--sa-muted)" data-i18n="ui.sa_html.span_f3601c57">Phân quyền trực:</span>
+                <select id="saas-role-selector" onchange="SuperAdmin.switchRoleView(this.value)" class="outline-none cursor-pointer">
                     <option value="super_admin" data-i18n="ui.sa_html.option_45c0659a">👑 Ban Giám Đốc (SuperAdmin)</option>
-                    <option value="technical" data-i18n="ui.sa_html.option_49499d67">🛠️ Kỹ Thuật & Triển Khai (Tech Lead)</option>
-                    <option value="finance" data-i18n="ui.sa_html.option_273c336d">💼 Kế Toán & Thu Phí (Finance)</option>
-                    <option value="sales" data-i18n="ui.sa_html.option_d831df24">📈 Kinh Doanh & CSKH (Sales)</option>
+                    <option value="technical" data-i18n="ui.sa_html.option_49499d67">🛠️ Kỹ Thuật &amp; Triển Khai (Tech Lead)</option>
+                    <option value="finance" data-i18n="ui.sa_html.option_273c336d">💼 Kế Toán &amp; Thu Phí (Finance)</option>
+                    <option value="sales" data-i18n="ui.sa_html.option_d831df24">📈 Kinh Doanh &amp; CSKH (Sales)</option>
                     <option value="auditor" data-i18n="ui.sa_html.option_959ce5f3">🛡️ Ban Kiểm Toán (Audit Trail)</option>
                 </select>
+                <a href="/partner" target="_blank" rel="noopener" class="cn-nav-btn" title="Mở Cổng Đại Lý (Partner Portal)">
+                    <i class="fas fa-handshake text-[11px]"></i> <span class="hidden lg:inline">Partner</span>
+                </a>
             </div>
         </div>
-        
 
-        <!-- Right: Fixed System & Logout -->
+        <!-- Right: Compact Apple Circular Controls + Security & Logout -->
         <div class="cn-nav-right">
-            <div class="cn-lang-pill" title="Language / Ngôn ngữ" data-i18n-title="ui.sa_html.div_title_c60b3893">
-                <button type="button" data-cnx-lang-btn="vi" onclick="window.CNX_I18N && CNX_I18N.setLang('vi')" class="px-1.5 py-0.5 rounded transition cursor-pointer text-[10px] font-black">VI</button>
-                <button type="button" data-cnx-lang-btn="en" onclick="window.CNX_I18N && CNX_I18N.setLang('en')" class="px-1.5 py-0.5 rounded transition cursor-pointer text-[10px] font-black">EN</button>
-            </div>
+            <button type="button" id="sa-lang-cycle-btn" class="sa-circle-btn" onclick="(function(b){const cur=(document.documentElement.lang||'vi').toLowerCase().startsWith('en')?'en':'vi';const next=cur==='vi'?'en':'vi';if(window.CNX_I18N){CNX_I18N.setLang(next);}b.textContent=next.toUpperCase();})(this)" title="Đổi ngôn ngữ (VI / EN)">VI</button>
             <span id="cn-theme-slot"></span>
-            <button type="button" id="sa-fs-btn" onclick="if(!document.fullscreenElement){document.documentElement.requestFullscreen?.();}else{document.exitFullscreen?.();}" title="Toàn màn hình (ẩn thanh trình duyệt & taskbar)" class="btn-glass cn-nav-btn bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-white/10" data-i18n-title="ui.sa_html.button_title_e486678f">
-                <i class="fas fa-expand text-sky-400"></i> <span class="hidden md:inline" data-i18n="ui.sa_html.button_c706a098">Toàn màn hình</span>
-            </button>
-            <div class="cn-user-pill bg-purple-950/40 border border-purple-500/30">
-                <div class="w-5 h-5 rounded-full bg-purple-600/30 text-purple-300 flex items-center justify-center text-[10px]">
-                    <i class="fas fa-user-gear"></i>
-                </div>
-                <div class="text-left hidden sm:block">
-                    <div id="sa-header-user-name" class="text-[11px] font-bold text-white leading-none">Super Admin</div>
-                    <div id="sa-header-user-dept" class="text-[9px] text-emerald-400 font-mono">ONLINE</div>
-                </div>
-            </div>
+            <button type="button" id="sa-fs-btn" class="sa-circle-btn" onclick="if(!document.fullscreenElement){document.documentElement.requestFullscreen?.();}else{document.exitFullscreen?.();}" title="Toàn màn hình" data-i18n-title="ui.sa_html.button_title_e486678f">⛶</button>
 
+            <button type="button" id="btn-sa-2fa" onclick="SuperAdmin.open2faModal()" class="cn-nav-btn" title="Bảo mật 2FA (Microsoft Authenticator)">
+                <i class="fas fa-shield-halved text-[11px]"></i> <span class="hidden md:inline">2FA</span>
+            </button>
             <button type="button" onclick="SuperAdmin.handleLogout()" class="cn-nav-btn cn-nav-btn--danger" title="Đăng xuất" data-i18n-title="common.logout">
-                <i class="fas fa-sign-out-alt text-xs"></i> <span data-i18n="common.logout">Đăng xuất</span>
+                <i class="fas fa-sign-out-alt text-[11px]"></i> <span data-i18n="common.logout">Đăng xuất</span>
             </button>
         </div>
     </header>
 
     <!-- Main Workspace Container -->
     <div class="flex-1 flex overflow-hidden min-h-0">
-        <!-- Sidebar Navigation -->
-        <aside class="w-64 liquid-glass border-r border-purple-500/20 flex flex-col justify-between shrink-0 z-20" style="width: 256px; min-width: 256px; padding: 12px 12px 5px 12px;">
-            <nav class="space-y-1">
-                <button type="button" onclick="SuperAdmin.switchTab('dashboard')" id="nav-tab-dashboard" class="saas-nav-btn active w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_94dc1ffe">
-                    <i class="fas fa-chart-line text-purple-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.button_94dc1ffe">Dashboard Chỉ Huy</span>
-                </button>
+        <!-- Sidebar Navigation (4 Clean Apple Groups) -->
+        <aside class="sa-apple-sidebar flex flex-col justify-between shrink-0 z-20">
+            <nav class="sa-nav-scroll">
+                <div class="sa-nav-group">
+                    <div class="sa-nav-group-title">Điều hành</div>
+                    <button type="button" onclick="SuperAdmin.switchTab('dashboard')" id="nav-tab-dashboard" class="saas-nav-btn active w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_94dc1ffe">
+                        <i class="fas fa-chart-line text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.button_94dc1ffe">Tổng quan</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('tenants')" id="nav-tab-tenants" class="saas-nav-btn w-full flex items-center justify-between whitespace-nowrap">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <i class="fas fa-shop text-center shrink-0"></i>
+                            <span data-i18n="ui.sa_html.span_913fecda">Cửa hàng</span>
+                        </div>
+                        <span id="badge-total-tenants" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono shrink-0">0</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('resellers')" id="nav-tab-resellers" class="saas-nav-btn w-full flex items-center justify-between whitespace-nowrap">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <i class="fas fa-handshake text-center shrink-0"></i>
+                            <span data-i18n="ui.sa_html.span_f62af0d5">Đại lý phân phối</span>
+                        </div>
+                        <span id="badge-total-resellers" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono shrink-0">0</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('cs-leads')" id="nav-tab-cs-leads" class="saas-nav-btn w-full flex items-center justify-between whitespace-nowrap">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <i class="fas fa-headset text-center shrink-0"></i>
+                            <span>CSKH &amp; Phân tuyến</span>
+                        </div>
+                        <span id="badge-cs-leads-new" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-rose-500/25 text-rose-200 border border-rose-400/40 shrink-0">0</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('haas')" id="nav-tab-haas" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap">
+                        <i class="fas fa-calculator text-center shrink-0"></i>
+                        <span>Tạo báo giá</span>
+                    </button>
+                </div>
 
-                <button type="button" onclick="SuperAdmin.switchTab('tenants')" id="nav-tab-tenants" class="saas-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap">
-                    <div class="flex items-center gap-2.5">
-                        <i class="fas fa-shop text-sky-400 w-4 text-center shrink-0"></i>
-                        <span data-i18n="ui.sa_html.span_913fecda">Quản Lý Cửa Hàng</span>
-                    </div>
-                    <span id="badge-total-tenants" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-sky-500/20 text-sky-300 border border-sky-500/30 shrink-0">0</span>
-                </button>
+                <div class="sa-nav-group">
+                    <div class="sa-nav-group-title">Tài chính</div>
+                    <button type="button" onclick="SuperAdmin.switchTab('plans')" id="nav-tab-plans" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_d65dfab7">
+                        <i class="fas fa-gem text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.span_f5cd91df">Gói cước &amp; Phí</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('billing')" id="nav-tab-billing" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_1c916c05">
+                        <i class="fas fa-receipt text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.span_32265069">Thu phí &amp; Hóa đơn</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('templates')" id="nav-tab-templates" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_32baceac">
+                        <i class="fas fa-file-signature text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.span_a42a9998">Biểu mẫu &amp; HĐ</span>
+                    </button>
+                </div>
 
-                <button type="button" onclick="SuperAdmin.switchTab('resellers')" id="nav-tab-resellers" class="saas-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap">
-                    <div class="flex items-center gap-2.5">
-                        <i class="fas fa-handshake text-teal-400 w-4 text-center shrink-0"></i>
-                        <span data-i18n="ui.sa_html.span_f62af0d5">Đại Lý Phân Phối</span>
-                    </div>
-                    <span id="badge-total-resellers" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">0</span>
-                </button>
+                <div class="sa-nav-group">
+                    <div class="sa-nav-group-title">Thương hiệu</div>
+                    <button type="button" onclick="SuperAdmin.switchTab('cms')" id="nav-tab-cms" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap">
+                        <i class="fas fa-palette text-center shrink-0"></i>
+                        <span>Poster &amp; Hướng dẫn</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('theme-studio')" id="nav-tab-theme-studio" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap">
+                        <i class="fas fa-swatchbook text-center shrink-0"></i>
+                        <span>Theme Studio</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('i18n-studio')" id="nav-tab-i18n-studio" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap">
+                        <i class="fas fa-language text-center shrink-0"></i>
+                        <span>Ngôn ngữ (i18n)</span>
+                    </button>
+                </div>
 
-                <button type="button" onclick="SuperAdmin.switchTab('plans')" id="nav-tab-plans" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_d65dfab7">
-                    <i class="fas fa-gem text-amber-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.span_f5cd91df">Gói Cước & Phí Dịch Vụ</span>
-                </button>
-
-                <button type="button" onclick="SuperAdmin.switchTab('billing')" id="nav-tab-billing" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_1c916c05">
-                    <i class="fas fa-receipt text-emerald-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.span_32265069">Thu Phí & Hóa Đơn</span>
-                </button>
-
-                <button type="button" onclick="SuperAdmin.switchTab('staff')" id="nav-tab-staff" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_cd72d59b">
-                    <i class="fas fa-users-gear text-indigo-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.button_cd72d59b">Phân Quyền Bộ Phận</span>
-                </button>
-
-                <button type="button" onclick="SuperAdmin.switchTab('audit')" id="nav-tab-audit" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_69af6cfd">
-                    <i class="fas fa-clock-rotate-left text-amber-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.button_69af6cfd">Nhật Ký Audit Trail</span>
-                </button>
-
-                <button type="button" onclick="SuperAdmin.switchTab('ai-vault')" id="nav-tab-ai-vault" class="saas-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_2b6f0f8e">
-                    <span class="flex items-center gap-2.5"><i class="fas fa-shield-halved text-purple-400 w-4 text-center shrink-0"></i><span>Master AI Vault</span></span>
-                </button>
-                <a href="/theme_studio" target="_blank" class="saas-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-sky-300 hover:text-white hover:bg-sky-500/10 transition-all whitespace-nowrap">
-                    <span class="flex items-center gap-2.5"><i class="fas fa-palette text-sky-400 w-4 text-center shrink-0"></i><span>Theme &amp; Brand Studio</span></span>
-                </a>
-                    <span id="nav-badge-ai-key" class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[9px] font-bold">KEY</span>
-                </button>
-
-                <button type="button" onclick="SuperAdmin.switchTab('templates')" id="nav-tab-templates" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_32baceac">
-                    <i class="fas fa-file-signature text-amber-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.span_a42a9998">Biểu Mẫu &amp; Hợp Đồng</span>
-                </button>
-
-                <button type="button" onclick="window.MasterMysqlBackup && MasterMysqlBackup.openConsole()" id="nav-tab-mysql-backup" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-sky-300 hover:text-white hover:bg-sky-500/15 transition">
-                    <i class="fas fa-database w-4 text-center text-sky-400"></i>
-                    <span>Sao Lưu MySQL Quán</span>
-                </button>
-                <button type="button" onclick="SuperAdmin.switchTab('cluster')" id="nav-tab-cluster" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:text-white hover:bg-emerald-500/15 transition-all whitespace-nowrap">
-                    <i class="fas fa-diagram-project text-emerald-400 w-4 text-center shrink-0"></i>
-                    <span>Quản Trị Cụm (Local ↔ VPS)</span>
-                </button>
-                <button type="button" onclick="SuperAdmin.switchTab('settings')" id="nav-tab-settings" class="saas-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all whitespace-nowrap" data-i18n="ui.sa_html.button_cbd2b71b">
-                    <i class="fas fa-sliders text-rose-400 w-4 text-center shrink-0"></i>
-                    <span data-i18n="ui.sa_html.span_c751c798">Cài Đặt SaaS & VietQR</span>
-                </button>
+                <div class="sa-nav-group">
+                    <div class="sa-nav-group-title">Hệ thống &amp; Bảo mật</div>
+                    <button type="button" onclick="SuperAdmin.switchTab('cluster')" id="nav-tab-cluster" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap">
+                        <i class="fas fa-diagram-project text-center shrink-0"></i>
+                        <span>Cụm (Local ↔ VPS)</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('mysql-backup')" id="nav-tab-mysql-backup" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap">
+                        <i class="fas fa-database text-center shrink-0"></i>
+                        <span>Sao lưu MySQL</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('staff')" id="nav-tab-staff" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_cd72d59b">
+                        <i class="fas fa-users-gear text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.button_cd72d59b">Phân quyền</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('audit')" id="nav-tab-audit" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_69af6cfd">
+                        <i class="fas fa-clock-rotate-left text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.button_69af6cfd">Audit Trail</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('ai-vault')" id="nav-tab-ai-vault" class="saas-nav-btn w-full flex items-center justify-between whitespace-nowrap" data-i18n="ui.sa_html.button_2b6f0f8e">
+                        <span class="flex items-center gap-2.5"><i class="fas fa-shield-halved text-center shrink-0"></i><span>AI Vault</span></span>
+                        <span id="nav-badge-ai-key" class="px-1.5 py-0.5 rounded-full text-[9px] font-bold">KEY</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('settings')" id="nav-tab-settings" class="saas-nav-btn w-full flex items-center gap-2.5 whitespace-nowrap" data-i18n="ui.sa_html.button_cbd2b71b">
+                        <i class="fas fa-sliders text-center shrink-0"></i>
+                        <span data-i18n="ui.sa_html.span_c751c798">Cài đặt &amp; VietQR</span>
+                    </button>
+                </div>
             </nav>
 
-            <!-- Bottom Hotline Card -->
-            <div class="p-3 rounded-2xl bg-gradient-to-b from-purple-900/30 to-slate-900/60 border border-purple-500/20 space-y-2 text-[11px]">
-                <div class="flex items-center gap-2 text-amber-300 font-bold">
-                    <i class="fas fa-headset"></i> <span data-i18n="ui.sa_html.span_95214473">Tổng Đài Hỗ Trợ:</span>
+            <!-- Bottom User Profile Card -->
+            <div class="sa-sidebar-user">
+                <div class="sa-sidebar-avatar">SA</div>
+                <div class="min-w-0 flex-1">
+                    <div id="sa-header-user-name" class="text-[12px] font-semibold truncate" style="color:var(--sa-text)">Super Admin</div>
+                    <div id="sa-header-user-dept" class="text-[10.5px] font-mono truncate" style="color:var(--sa-green)">ONLINE</div>
                 </div>
-                <div class="font-mono font-bold text-white text-xs pl-5"></div>
-                <div class="text-[10px] text-slate-400 pl-5" data-i18n="ui.sa_html.div_e2df1413">Hỗ trợ kích hoạt bản quyền 24/7</div>
             </div>
         </aside>
 
         <!-- Main Content Area (Dynamic Tabs) -->
-        <main class="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-6 space-y-6" style="padding-bottom: 5px;">
+        <main class="sa-apple-main flex-1 overflow-y-auto custom-scrollbar space-y-5">
 
             <!-- ============================================== -->
             <!-- TAB 1: DASHBOARD OVERVIEW -->
@@ -302,6 +311,22 @@
                     </div>
                 </div>
 
+                <!-- Mobile Quick Action Row (1:1 Apple iOS 18 Mockup) -->
+                <div class="sa-mob-quick-row">
+                    <button type="button" onclick="SuperAdmin.switchTab('haas')" class="sa-mob-quick-btn">
+                        <span class="sa-mob-quick-ico text-sky-400 bg-sky-500/15"><i class="fas fa-calculator"></i></span>
+                        <span>Báo giá</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('cluster')" class="sa-mob-quick-btn">
+                        <span class="sa-mob-quick-ico text-emerald-400 bg-emerald-500/15"><i class="fas fa-right-left"></i></span>
+                        <span>Đồng bộ</span>
+                    </button>
+                    <button type="button" onclick="SuperAdmin.switchTab('theme-studio')" class="sa-mob-quick-btn">
+                        <span class="sa-mob-quick-ico text-teal-300 bg-teal-500/15"><i class="fas fa-circle-half-stroke"></i></span>
+                        <span>Theme</span>
+                    </button>
+                </div>
+
                 <!-- Urgent Renewals Alert Box -->
                 <div class="liquid-glass p-5 rounded-2xl border border-amber-500/30 space-y-3">
                     <div class="flex items-center justify-between">
@@ -351,7 +376,7 @@
                             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
                             <input type="search" id="tenant-search-input" name="sa_tenant_kw" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" oninput="SuperAdmin.filterTenants()" placeholder="Tìm tên quán, chủ quán, SĐT, mã..." data-i18n-placeholder="ui.sa_html.ph_b3d34f5e" class="liquid-input py-1.5 pr-3 text-xs" style="width: 100%; padding-left: 2.25rem;" />
                         </div>
-                        <select id="tenant-filter-status" onchange="SuperAdmin.loadTenants()" class="liquid-input py-1.5 px-3 text-xs shrink-0" style="width: 175px;">
+                        <select id="tenant-filter-status" onchange="SuperAdmin.loadTenants()" class="liquid-input py-1.5 px-3 text-xs shrink-0" style="width: 150px;">
                             <option value="" data-i18n="ui.sa_html.option_7e414ee1">Tất cả trạng thái</option>
                             <option value="active" data-i18n="ui.sa_html.option_ff87d41f">Đang hoạt động</option>
                             <option value="trial" data-i18n="ui.sa_html.option_6b2cccb1">Đang dùng thử (Trial)</option>
@@ -360,6 +385,16 @@
                             <option value="suspended" data-i18n="ui.sa_html.option_e8f42043">Đã tạm khóa</option>
                             <option value="deleted" data-i18n="ui.sa_html.option_7d24e556">Thùng rác (Trash)</option>
                         </select>
+                        <select id="tenant-group-filter" onchange="SuperAdmin.renderTenantsTable(SuperAdmin.tenants || [])" class="liquid-input py-1.5 px-2.5 text-xs shrink-0" style="width: 145px;">
+                            <option value="all">Tất cả nhóm</option>
+                            <option value="direct">CyberNexus trực tiếp</option>
+                            <option value="reseller">Đại lý (DLxx)</option>
+                            <option value="chain">Chuỗi (AA / DLAA)</option>
+                        </select>
+                        <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer shrink-0 px-2 py-1 rounded-lg bg-white/5 border border-white/10">
+                            <input type="checkbox" id="tenant-group-mode" checked onchange="SuperAdmin.renderTenantsTable(SuperAdmin.tenants || [])" class="accent-sky-400" />
+                            <span>Gom nhóm</span>
+                        </label>
                         <button type="button" id="btn-toggle-trash" onclick="SuperAdmin.toggleTrashView()" class="btn-glass text-xs py-1.5 px-3 bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Xem danh sách quán đã xóa (Thùng rác)" data-i18n-title="ui.sa_html.button_title_bd3d5a79">
                             <i class="fas fa-trash-can"></i> <span data-i18n="ui.sa_html.span_d2352e1c">Thùng Rác</span>
                             <span id="badge-trash-tenants" class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-200 font-mono">0</span>
@@ -378,6 +413,9 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- Tenants Mobile Cards (iOS 18 Inset List) -->
+                <div id="sa-tenants-mobile" class="sa-mob-only"></div>
 
                 <!-- Tenants Table -->
                 <div class="saas-table-card shadow-2xl">
@@ -711,6 +749,40 @@
                                 </div>
                             </section>
 
+                            <section class="liquid-glass rounded-3xl border border-teal-400/20 p-5 sm:p-6 space-y-5">
+                                <div class="flex items-start gap-3 border-b border-white/10 pb-4">
+                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-400/10 text-teal-300"><i class="fab fa-google-drive"></i></div>
+                                    <div>
+                                        <h3 class="text-sm font-bold text-white">Google Drive API (OAuth2 — Tự động đẩy bộ cài cho Đại lý)</h3>
+                                        <p class="mt-1 text-xs text-slate-400">Master Local tự upload file <code>.zip</code> lên Google Drive khi đóng gói và chỉ đồng bộ link tải về Portal <code>/partner</code> (0 byte trên VPS).</p>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label for="cfg-gdrive-client-id" class="mb-1.5 block text-xs font-semibold text-slate-300">Client ID (<code>gdrive_client_id</code>)</label>
+                                        <input type="text" id="cfg-gdrive-client-id" autocomplete="off" class="liquid-input w-full text-xs font-mono" placeholder="xxxx.apps.googleusercontent.com" />
+                                    </div>
+                                    <div>
+                                        <label for="cfg-gdrive-folder-id" class="mb-1.5 block text-xs font-semibold text-slate-300">Folder ID Google Drive (tùy chọn)</label>
+                                        <input type="text" id="cfg-gdrive-folder-id" autocomplete="off" class="liquid-input w-full text-xs font-mono" placeholder="ID thư mục sau /folders/..." />
+                                    </div>
+                                    <div>
+                                        <label for="cfg-gdrive-client-secret" class="mb-1.5 block text-xs font-semibold text-slate-300">Client Secret <span id="cfg-gdrive-secret-badge" class="text-[10px] text-emerald-400 font-mono"></span></label>
+                                        <input type="password" id="cfg-gdrive-client-secret" name="cn_gdrive_sec" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" class="liquid-input w-full text-xs font-mono" placeholder="Để trống để giữ nguyên" />
+                                    </div>
+                                    <div>
+                                        <label for="cfg-gdrive-refresh-token" class="mb-1.5 block text-xs font-semibold text-slate-300">Refresh Token <span id="cfg-gdrive-token-badge" class="text-[10px] text-emerald-400 font-mono"></span></label>
+                                        <input type="password" id="cfg-gdrive-refresh-token" name="cn_gdrive_rtok" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" class="liquid-input w-full text-xs font-mono" placeholder="Để trống để giữ nguyên" />
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-3 pt-1">
+                                    <button type="button" id="btn-test-gdrive" onclick="SuperAdmin.testGdriveConnection()" class="liquid-btn border border-teal-400/40 bg-teal-500/15 px-4 py-2 text-xs font-bold text-teal-200 hover:bg-teal-500/25">
+                                        <i class="fas fa-plug mr-1.5"></i>Test Kết Nối Google Drive
+                                    </button>
+                                    <span id="gdrive-test-result" class="text-xs font-medium text-slate-300"></span>
+                                </div>
+                            </section>
+
                             <section class="liquid-glass rounded-3xl border border-sky-400/20 p-5 sm:p-6 space-y-5">
                                 <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
                                     <div class="flex items-start gap-3">
@@ -1021,10 +1093,10 @@
                     <button type="button" onclick="SuperAdmin.switchAiVaultSubTab('keys')" id="ai-subtab-btn-keys" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-purple-600/30 text-white border border-purple-400/40 transition-all">
                         <i class="fas fa-key mr-1.5 text-purple-300"></i>Kho Key &amp; Trạng Thái (<span id="ai-subtab-count-keys">0</span>)
                     </button>
-                    <button type="button" onclick="SuperAdmin.switchAiVaultSubTab('history')" id="ai-subtab-btn-history" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all" data-i18n="ui.sa_html.button_aaa72cc7">
+                    <button type="button" onclick="SuperAdmin.switchAiVaultSubTab('history')" id="ai-subtab-btn-history" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all">
                         <i class="fas fa-clock-rotate-left mr-1.5 text-amber-300"></i>Lịch Sử Nhập &amp; Xoay Key (<span id="ai-subtab-count-history">0</span>)
                     </button>
-                    <button type="button" onclick="SuperAdmin.switchAiVaultSubTab('quotas')" id="ai-subtab-btn-quotas" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all" data-i18n="ui.sa_html.button_43240869">
+                    <button type="button" onclick="SuperAdmin.switchAiVaultSubTab('quotas')" id="ai-subtab-btn-quotas" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all">
                         <i class="fas fa-store mr-1.5 text-sky-300"></i>Cấp Quota Theo Quán (<span id="ai-subtab-count-quotas">0</span>)
                     </button>
                 </div>
@@ -1263,16 +1335,16 @@
                 <!-- Page Title -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-lg font-black text-white flex items-center gap-2" data-i18n="ui.sa_html.h2_35784234">
+                        <h2 id="reseller-page-title" class="text-lg font-black text-white flex items-center gap-2" data-i18n="ui.sa_html.h2_35784234">
                             <i class="fas fa-handshake text-teal-400"></i> Quản Lý Kênh Đại Lý Phân Phối (Resellers)
                         </h2>
-                        <p class="text-xs text-slate-400 mt-0.5" data-i18n="ui.sa_html.p_4eaef49f">Mô hình đại lý ký quỹ trả trước, chiết khấu theo cấp bậc (15% - 55%), tự động cấp mã bản quyền CBNX và trích khấu trừ tức thì</p>
+                        <p id="reseller-page-subtitle" class="text-xs text-slate-400 mt-0.5" data-i18n="ui.sa_html.p_4eaef49f">Mô hình đại lý ký quỹ trả trước, chiết khấu theo cấp bậc (15% - 55%), tự động cấp mã bản quyền CBNX và trích khấu trừ tức thì</p>
                     </div>
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="SuperAdmin.openResellerIssueLicenseModal()" class="btn-glass text-xs py-2 px-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold flex items-center gap-1.5 shadow-lg shadow-teal-600/20" data-i18n="ui.sa_html.button_cad5f6d9">
                             <i class="fas fa-key"></i> <span data-i18n="ui.sa_html.button_cad5f6d9">Cấp Bản Quyền Cho Quán</span>
                         </button>
-                        <button type="button" onclick="SuperAdmin.openAddResellerModal()" class="btn-glass text-xs py-2 px-3.5 bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white font-bold flex items-center gap-1.5 shadow-lg shadow-teal-600/20" data-i18n="ui.sa_html.button_99519572">
+                        <button type="button" id="btn-add-reseller" onclick="SuperAdmin.openAddResellerModal()" class="btn-glass text-xs py-2 px-3.5 bg-gradient-to-r from-teal-600 to-sky-600 hover:from-teal-500 hover:to-sky-500 text-white font-bold flex items-center gap-1.5 shadow-lg shadow-teal-600/20" data-i18n="ui.sa_html.button_99519572">
                             <i class="fas fa-user-plus"></i> <span data-i18n="ui.sa_html.button_99519572">Thêm Đại Lý Mới</span>
                         </button>
                         <button type="button" onclick="SuperAdmin.loadResellers()" class="btn-glass text-xs py-2 px-3 text-slate-300 hover:text-white flex items-center gap-1" title="Làm mới" data-i18n-title="ui.pos_html.button_771032ac">
@@ -1364,6 +1436,9 @@
                     </div>
                 </div>
 
+                <!-- Resellers Mobile Cards (iOS 18 Inset List) -->
+                <div id="sa-resellers-mobile" class="sa-mob-only"></div>
+
                 <!-- Resellers Table Card -->
                 <div class="liquid-glass rounded-3xl border border-white/10 overflow-hidden shadow-2xl">
                     <div class="p-4 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/60">
@@ -1384,6 +1459,7 @@
                                 <tr class="border-b border-white/10 bg-slate-950/60 text-slate-400 text-[11px] uppercase tracking-wider">
                                     <th class="py-3 px-4 w-28" data-i18n="ui.sa_html.th_c1dd8890">Mã ĐL</th>
                                     <th class="py-3 px-4" data-i18n="ui.sa_html.th_d061c1d2">Doanh Nghiệp / Tên Đại Lý</th>
+                                    <th class="py-3 px-4">Mạng &amp; Vị Trí</th>
                                     <th class="py-3 px-4" data-i18n="ui.sa_html.th_eea94cf2">Cấp Bậc & Chiết Khấu</th>
                                     <th class="py-3 px-4 text-right" data-i18n="ui.sa_html.th_4a2d0974">Số Dư Ví Ký Quỹ</th>
                                     <th class="py-3 px-4 text-center" data-i18n="ui.sa_html.th_a3f58486">Số Cửa Hàng</th>
@@ -1393,12 +1469,31 @@
                                 </tr>
                             </thead>
                             <tbody id="reseller-table-tbody" class="divide-y divide-white/5 text-slate-300">
-                                <tr><td colspan="8" class="text-center py-6 text-slate-400" data-i18n="ui.sa_html.td_fbd0eef3"><i class="fas fa-spinner fa-spin mr-2"></i>Đang tải dữ liệu đại lý...</td></tr>
+                                <tr><td colspan="9" class="text-center py-6 text-slate-400" data-i18n="ui.sa_html.td_fbd0eef3"><i class="fas fa-spinner fa-spin mr-2"></i>Đang tải dữ liệu đại lý...</td></tr>
                             </tbody>
                         </table>
                     </div>
                 </div>
             </section>
+            <!-- ============================================== -->
+            <!-- TAB: BÁO GIÁ THIẾT BỊ CHO THUÊ (HAAS-QUOTE-06) -->
+            <!-- ============================================== -->
+            <section id="tab-content-haas" class="saas-tab-section hidden space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+                            <i class="fas fa-calculator text-cyan-400"></i>
+                            <span>Công Cụ Tạo Bảng Báo Giá Cho Thuê Thiết Bị (HaaS)</span>
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">4 gói chuẩn theo quy mô quán • Tùy chỉnh giá vốn, kỳ hoàn vốn 3–6 tháng, giá thuê chốt tay &amp; xuất PDF A4 chuyên nghiệp.</p>
+                    </div>
+                </div>
+                <div id="sa-haas-root"></div>
+            </section>
+            <!-- ============================================== -->
+            <!-- TAB: MYSQL BACKUP & RESTORE (INLINE PANEL)     -->
+            <!-- ============================================== -->
+            <section id="tab-content-mysql-backup" class="saas-tab-section hidden space-y-5"></section>
             <!-- ============================================== -->
             <!-- TAB: DUAL-MASTER CLUSTER COMMAND CENTER        -->
             <!-- ============================================== -->
@@ -1409,7 +1504,7 @@
                             <i class="fas fa-diagram-project text-emerald-400"></i>
                             <span>Trung Tâm Điều Phối Cụm Dual-Master (Local ↔ VPS)</span>
                         </h2>
-                        <p class="text-xs text-slate-400 mt-0.5">Điều khiển 1 màn hình duy nhất (Zero PowerShell / Zero SSH): Chuyển DB Profile, Đẩy OTA đã ký ECDSA lên VPS &amp; Đồng bộ Backup 100%.</p>
+                        <p class="text-xs text-slate-400 mt-0.5">Điều khiển 1 màn hình duy nhất: Chuyển hồ sơ dữ liệu, Đẩy cập nhật OTA đã xác thực lên Cloud &amp; Đồng bộ Backup 100%.</p>
                     </div>
                     <button type="button" onclick="SuperAdmin.loadClusterDashboard(true)" class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
                         <i class="fas fa-rotate"></i><span>Kiểm Tra Live 2 Node</span>
@@ -1420,7 +1515,7 @@
                 <div class="p-4 rounded-2xl bg-slate-900/80 border border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
                     <div class="lg:col-span-5">
                         <label class="block text-[11px] font-bold text-slate-300 mb-1">Địa chỉ VPS Master Chính Thức (URL)</label>
-                        <input id="clu-vps-url" type="text" placeholder="http://master.cybernexus.io.vn:8500" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-mono">
+                        <input id="clu-vps-url" type="text" placeholder="http://cybernexus.cloud:8500" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-xs text-white font-mono">
                     </div>
                     <div class="lg:col-span-3">
                         <label class="block text-[11px] font-bold text-slate-300 mb-1">Vai trò Node hiện tại</label>
@@ -1446,16 +1541,16 @@
                 <!-- 2 Live Node Cards -->
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <!-- Node 1: Local -->
-                    <div class="p-4 rounded-2xl bg-gradient-to-br from-sky-950/50 to-slate-900/90 border border-sky-500/30 space-y-3">
+                    <div id="clu-node1-card" class="p-4 rounded-2xl bg-gradient-to-br from-sky-950/50 to-slate-900/90 border border-sky-500/30 space-y-3">
                         <div class="flex items-center justify-between">
                             <div>
-                                <div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Node 1 • Engineering &amp; DR Vault</div>
-                                <h3 class="text-base font-black text-white">Master Kỹ Thuật (Node Hiện Tại)</h3>
+                                <div id="clu-node1-tag" class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Node 1 • Engineering &amp; DR Vault</div>
+                                <h3 id="clu-node1-title" class="text-base font-black text-white">Master Kỹ Thuật (Node Hiện Tại)</h3>
                             </div>
                             <span id="clu-loc-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40">ONLINE</span>
                         </div>
                         <div id="clu-loc-stats" class="grid grid-cols-2 gap-2 text-xs"></div>
-                        <div class="pt-2 border-t border-white/10 space-y-2">
+                        <div id="clu-profile-box" class="pt-2 border-t border-white/10 space-y-2">
                             <div class="text-[11px] font-bold text-slate-300">Chuyển Đổi Database Độc Lập (Multi-Profile Switcher):</div>
                             <div class="grid grid-cols-3 gap-2">
                                 <button type="button" onclick="SuperAdmin.switchClusterProfile('tech_lab')" id="clu-prof-tech_lab" class="px-2.5 py-2 rounded-xl border border-white/15 bg-slate-950/80 hover:border-sky-400 text-xs font-bold text-slate-200 cursor-pointer">🧪 Tech Lab</button>
@@ -1466,7 +1561,7 @@
                     </div>
 
                     <!-- Node 2: VPS -->
-                    <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/45 to-slate-900/90 border border-emerald-500/30 space-y-3">
+                    <div id="clu-node2-card" class="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/45 to-slate-900/90 border border-emerald-500/30 space-y-3">
                         <div class="flex items-center justify-between">
                             <div>
                                 <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Node 2 • Production Cloud 24/7</div>
@@ -1490,62 +1585,419 @@
                 </div>
                 <div id="clu-feedback" class="hidden p-3 rounded-xl text-xs font-semibold border"></div>
             </section>
+
+            <!-- TAB: CSKH & PHÂN TUYẾN KHÁCH HÀNG (TRƯỞNG CS) -->
+            <section id="tab-content-cs-leads" class="saas-tab-section hidden space-y-5">
+                <div class="glass-panel rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-sky-500/20">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+                            <i class="fas fa-headset text-sky-400"></i> Điều Phối Thông Báo CSKH (Trưởng CS)
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Trưởng CS tiếp nhận liên hệ và phân tuyến cho Đại Lý hoặc Nhân Viên CS. Đại lý / Nhân viên CS chỉ nhìn thấy các khách được phân công cho mình.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="cs-lead-filter-status" onchange="SuperAdmin.renderCsLeads()" class="bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white">
+                            <option value="">Tất cả trạng thái</option>
+                            <option value="new">Chưa phân tuyến (Mới)</option>
+                            <option value="assigned">Đã chuyển đại lý / CS</option>
+                            <option value="contacting">Đang tư vấn</option>
+                            <option value="done">Hoàn tất</option>
+                        </select>
+                        <input id="cs-lead-search" type="text" oninput="SuperAdmin.renderCsLeads()" placeholder="Tìm tên, SĐT, tên quán..." class="bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white w-48">
+                        <button type="button" onclick="SuperAdmin.openCreateCsLeadModal()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">
+                            <i class="fas fa-plus mr-1"></i> Tiếp Nhận Khách Mới
+                        </button>
+                        <button type="button" onclick="SuperAdmin.loadCsLeads()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs cursor-pointer">
+                            <i class="fas fa-rotate"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CSKH Mobile Cards -->
+                <div id="sa-cs-leads-mobile" class="sa-mob-only space-y-2.5"></div>
+
+                <div class="glass-panel rounded-2xl p-4 overflow-x-auto border border-white/10">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="border-b border-white/10 text-slate-400 uppercase text-[10px]">
+                                <th class="py-2.5 px-3">Mã / Ngày</th>
+                                <th class="py-2.5 px-3">Khách Hàng &amp; SĐT</th>
+                                <th class="py-2.5 px-3">Nội Dung Yêu Cầu</th>
+                                <th class="py-2.5 px-3">Phân Tuyến Cho</th>
+                                <th class="py-2.5 px-3">Trạng Thái</th>
+                                <th class="py-2.5 px-3 text-right">Thao Tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cs-leads-tbody" class="divide-y divide-white/5">
+                            <tr><td colspan="6" class="py-8 text-center text-slate-400">Đang tải danh sách liên hệ...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Modal Phân Tuyến Lead -->
+                <div id="modal-cs-assign" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="glass-panel w-full max-w-md rounded-2xl p-5 border border-sky-500/30 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-black text-sky-300"><i class="fas fa-share-nodes mr-1.5"></i>Chuyển Khách Hàng Xử Lý</h3>
+                            <button type="button" onclick="document.getElementById('modal-cs-assign').classList.add('hidden')" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
+                        </div>
+                        <input type="hidden" id="csa-lead-id">
+                        <div id="csa-lead-summary" class="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-xs text-slate-200"></div>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block text-slate-300 font-bold mb-1">Phân tuyến tới Bộ Phận</label>
+                                <select id="csa-role" onchange="SuperAdmin.populateAssignTargets()" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white">
+                                    <option value="reseller">Đại Lý Khu Vực (Partner Portal)</option>
+                                    <option value="cs_staff">Nhân Viên CS Nội Bộ</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-slate-300 font-bold mb-1">Chọn Người / Đại Lý Nhận</label>
+                                <select id="csa-target" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-slate-300 font-bold mb-1">Mức Độ Ưu Tiên</label>
+                                <select id="csa-priority" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white">
+                                    <option value="normal">Bình thường</option>
+                                    <option value="high">Ưu tiên cao</option>
+                                    <option value="urgent">Khẩn cấp (Gấp)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-slate-300 font-bold mb-1">Ghi chú của Trưởng CS</label>
+                                <textarea id="csa-note" rows="2" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white" placeholder="VD: Khách cần báo giá gói chuỗi 3 chi nhánh..."></textarea>
+                            </div>
+                        </div>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" onclick="document.getElementById('modal-cs-assign').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer">Hủy</button>
+                            <button type="button" onclick="SuperAdmin.submitAssignCsLead()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer">Xác Nhận Chuyển</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modal Tiếp Nhận Lead Thủ Công -->
+                <div id="modal-cs-create" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="glass-panel w-full max-w-md rounded-2xl p-5 border border-teal-500/30 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-black text-teal-300"><i class="fas fa-user-plus mr-1.5"></i>Tiếp Nhận Thông Báo Khách Hàng</h3>
+                            <button type="button" onclick="document.getElementById('modal-cs-create').classList.add('hidden')" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
+                        </div>
+                        <form onsubmit="SuperAdmin.createManualCsLead(event)" class="space-y-3 text-xs">
+                            <div><label class="block text-slate-300 font-bold mb-1">Tên Khách Hàng (*)</label><input id="csc-name" required class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></div>
+                            <div><label class="block text-slate-300 font-bold mb-1">Số Điện Thoại (*)</label><input id="csc-phone" required class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white font-mono"></div>
+                            <div><label class="block text-slate-300 font-bold mb-1">Tên Quán / Chuỗi</label><input id="csc-store" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></div>
+                            <div><label class="block text-slate-300 font-bold mb-1">Khu Vực &amp; Nhu Cầu</label><textarea id="csc-msg" rows="2" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></textarea></div>
+                            <div class="flex justify-end gap-2 pt-2">
+                                <button type="button" onclick="document.getElementById('modal-cs-create').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 font-semibold cursor-pointer">Hủy</button>
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black cursor-pointer">Lưu &amp; Đưa Vào Hàng Đợi</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Modal Xử Lý / Cập Nhật Trạng Thái Lead -->
+                <div id="modal-cs-edit" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="glass-panel w-full max-w-md rounded-2xl p-5 border border-emerald-500/30 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-black text-emerald-300"><i class="fas fa-pen-to-square mr-1.5"></i>Xử Lý Yêu Cầu Khách Hàng</h3>
+                            <button type="button" onclick="document.getElementById('modal-cs-edit').classList.add('hidden')" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
+                        </div>
+                        <input type="hidden" id="cse-lead-id">
+                        <div id="cse-lead-summary" class="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-xs text-slate-200"></div>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block text-slate-300 font-bold mb-1">Trạng Thái Xử Lý</label>
+                                <select id="cse-status" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white">
+                                    <option value="new">Mới (Chờ chuyển)</option>
+                                    <option value="assigned">Đã chuyển</option>
+                                    <option value="contacting">Đang tư vấn</option>
+                                    <option value="demo">Hẹn Demo</option>
+                                    <option value="won">Đã chốt</option>
+                                    <option value="lost">Không nhu cầu</option>
+                                    <option value="done">Hoàn tất</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-slate-300 font-bold mb-1">Ghi Chú CSKH</label>
+                                <textarea id="cse-note" rows="3" placeholder="Nhập nội dung tư vấn, lịch hẹn demo..." class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" onclick="document.getElementById('modal-cs-edit').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer">Hủy</button>
+                            <button type="button" onclick="SuperAdmin.submitEditCsLead()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer">Lưu Cập Nhật</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: CMS POSTER & HƯỚNG DẪN (CMS-PUB-31) -->
+            <section id="tab-content-cms" class="saas-tab-section hidden space-y-5">
+                <div class="glass-panel rounded-2xl p-5 border border-white/10 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-base font-black text-white flex items-center gap-2">
+                                <i class="fas fa-palette text-fuchsia-400"></i> Trình Biên Tập Poster &amp; Hướng Dẫn (Công Khai Web &amp; Partner)
+                            </h2>
+                            <p class="text-xs text-slate-400 mt-0.5">Chỉnh sửa trực tiếp nội dung Poster 4 gói và Tài liệu Hướng dẫn (tuyệt đối không hiển thị giá gói). Tự đồng bộ lên cybernexus.cloud, cybernexus.io.vn &amp; Partner.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="https://cybernexus.cloud/posters.html" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Xem Poster Live</a>
+                            <a href="https://cybernexus.cloud/guides.html" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Xem Hướng Dẫn Live</a>
+                            <button type="button" onclick="SuperAdmin.saveCmsBlock()" style="background:#d946ef;color:#ffffff;" class="px-4 py-2 rounded-xl text-xs font-black cursor-pointer">
+                                <i class="fas fa-cloud-arrow-up mr-1"></i> Lưu &amp; Xuất Bản
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <div class="inline-flex rounded-xl bg-slate-900/90 p-1 border border-white/10">
+                            <button type="button" id="cms-kind-posters" onclick="SuperAdmin.selectCmsTarget('posters')" style="background:#d946ef;color:#ffffff;" class="px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer">Poster 4 Gói</button>
+                            <button type="button" id="cms-kind-guides" onclick="SuperAdmin.selectCmsTarget('guides')" style="background:transparent;color:#cbd5e1;" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Hướng Dẫn Sử Dụng</button>
+                        </div>
+                        <div class="inline-flex rounded-xl bg-slate-900/90 p-1 border border-white/10">
+                            <button type="button" onclick="SuperAdmin.selectCmsTarget(null, 'sta')" data-cms-pkg="sta" style="background:#0ea5e9;color:#ffffff;" class="cms-pkg-btn px-3 py-1.5 rounded-lg text-xs font-black cursor-pointer">STA</button>
+                            <button type="button" onclick="SuperAdmin.selectCmsTarget(null, 'pro')" data-cms-pkg="pro" style="background:transparent;color:#cbd5e1;" class="cms-pkg-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Pro</button>
+                            <button type="button" onclick="SuperAdmin.selectCmsTarget(null, 'promax')" data-cms-pkg="promax" style="background:transparent;color:#cbd5e1;" class="cms-pkg-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Pro-Max</button>
+                            <button type="button" onclick="SuperAdmin.selectCmsTarget(null, 'ultra')" data-cms-pkg="ultra" style="background:transparent;color:#cbd5e1;" class="cms-pkg-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Ultra</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div class="glass-panel rounded-2xl p-5 border border-white/10 space-y-3 text-xs">
+                        <div class="text-sm font-black text-white">Soạn Thảo Nội Dung</div>
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Nhãn đối tượng / Kicker</label>
+                            <input id="cms-f-kicker" oninput="SuperAdmin.renderCmsPreview()" placeholder="VD: ☕ Quán Cafe • Trà Sữa • Bánh Mì" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white">
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Tiêu đề chính</label>
+                            <input id="cms-f-headline" oninput="SuperAdmin.renderCmsPreview()" placeholder="VD: Bán Hàng Siêu Mượt 2 Chạm — Mở Quán Nhàn Tênh!" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white font-semibold">
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Mô tả ngắn</label>
+                            <textarea id="cms-f-sub" rows="3" oninput="SuperAdmin.renderCmsPreview()" placeholder="Mô tả lợi ích nổi bật (không ghi giá)..." class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Điểm nhấn bổ sung / Ghi chú mới (mỗi dòng 1 ý)</label>
+                            <textarea id="cms-f-highlights" rows="5" oninput="SuperAdmin.renderCmsPreview()" placeholder="Ví dụ:&#10;• Hỗ trợ chuyển khoản VietQR động tức thì&#10;• Chạy mượt 100% khi mất Internet" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white font-mono"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="glass-panel rounded-2xl p-5 border border-fuchsia-500/25 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div class="text-sm font-black text-fuchsia-300">Live Preview (Hiển Thị Công Khai)</div>
+                            <span id="cms-preview-key" class="text-[11px] font-mono text-slate-400">posters_sta</span>
+                        </div>
+                        <div id="cms-live-preview" class="rounded-2xl p-5 bg-slate-950/90 border border-white/10 space-y-3 text-xs"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: THEME STUDIO (EMBEDDED) -->
+            <section id="tab-content-theme-studio" class="saas-tab-section hidden">
+                <div class="rounded-2xl overflow-hidden border border-white/10" style="height:calc(100vh - 135px);min-height:560px;">
+                    <iframe id="sa-theme-studio-frame" data-src="/theme_studio" title="Theme Studio" class="w-full h-full border-0"></iframe>
+                </div>
+            </section>
+
+            <!-- TAB: I18N STUDIO (EMBEDDED) -->
+            <section id="tab-content-i18n-studio" class="saas-tab-section hidden">
+                <div class="rounded-2xl overflow-hidden border border-white/10" style="height:calc(100vh - 135px);min-height:560px;">
+                    <iframe id="sa-i18n-studio-frame" data-src="/i18n_studio.html" title="i18n Studio" class="w-full h-full border-0"></iframe>
+                </div>
+            </section>
         </main>
     </div>
 
-    <!-- ==================================================== -->
-    <!-- MODAL 1: MA TRẬN CẤP QUYỀN MODULE (ON/OFF SWITCHES) -->
-    <!-- ==================================================== -->
-    <div id="modal-module-permissions" class="liquid-modal-overlay">
-        <div class="liquid-glass liquid-modal-content p-6 w-[750px] max-w-full text-white shadow-2xl border border-purple-500/30 space-y-5 my-auto max-h-[90vh] flex flex-col">
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center pb-3 border-b border-white/10 shrink-0">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center text-purple-400 text-lg">
-                        <i class="fas fa-sliders"></i>
+    <!-- Modal Sửa Giá Gói Cước (Apple-style) -->
+    <div id="modal-plan-price" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-md rounded-2xl p-5 border border-sky-500/30 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-sky-300"><i class="fas fa-gem mr-1.5"></i>Chỉnh Sửa Giá Gói Cước</h3>
+                <button type="button" onclick="document.getElementById('modal-plan-price').classList.add('hidden')" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
+            </div>
+            <input type="hidden" id="ep-plan-id">
+            <div id="ep-plan-header" class="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-xs text-slate-200"></div>
+            <form onsubmit="SuperAdmin.submitPlanPrice(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-300 font-bold mb-1">Giá Tháng (VNĐ)</label>
+                        <input id="ep-price-month" type="number" min="0" step="1000" required class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white font-mono font-bold">
                     </div>
                     <div>
-                        <h3 class="font-black text-sm text-white flex items-center gap-2">
+                        <label class="block text-slate-300 font-bold mb-1">Giá Năm (VNĐ)</label>
+                        <input id="ep-price-year" type="number" min="0" step="1000" required class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white font-mono font-bold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-300 font-bold mb-1">Mô tả gói</label>
+                    <textarea id="ep-plan-desc" rows="2" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-white"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="document.getElementById('modal-plan-price').classList.add('hidden')" style="background:#1e293b;color:#e2e8f0;" class="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">Hủy</button>
+                    <button type="submit" style="background:#0ea5e9;color:#ffffff;" class="px-4 py-2 rounded-xl text-xs font-black cursor-pointer">Lưu Giá Gói</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================================================== -->
+    <!-- MODAL 1: MA TRẬN CẤP QUYỀN MODULE (3-COLUMN TIER UI) -->
+    <!-- ==================================================== -->
+    <style>
+        #modal-module-permissions .sa-perm-dialog {
+            width: min(1380px, 96vw) !important;
+            max-width: 96vw !important;
+            height: min(90vh, 880px) !important;
+            max-height: 92vh !important;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #modal-perm-matrix-container {
+            flex: 1 1 0%;
+            min-height: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .sa-perm-3col {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            align-items: stretch;
+            flex: 1 1 0%;
+            min-height: 0;
+            height: 100%;
+        }
+        @media (max-width: 1120px) {
+            #modal-perm-matrix-container {
+                overflow-y: auto;
+            }
+            .sa-perm-3col {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                height: auto;
+            }
+        }
+        @media (max-width: 740px) {
+            .sa-perm-3col {
+                grid-template-columns: 1fr;
+            }
+        }
+        .sa-perm-col {
+            border-radius: 16px;
+            background: rgba(15, 23, 42, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            max-height: 100%;
+        }
+        .sa-perm-col-head {
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .sa-perm-col-body {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            flex: 1 1 0%;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .sa-perm-card {
+            border-radius: 12px;
+            padding: 11px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            background: rgba(15, 23, 42, 0.55);
+            transition: border-color .18s ease, background .18s ease, transform .15s ease;
+        }
+        .sa-perm-card:hover {
+            border-color: rgba(148, 163, 184, 0.28);
+        }
+        .sa-perm-card.is-enabled {
+            border-color: rgba(16, 185, 129, 0.34);
+            background: rgba(6, 78, 59, 0.14);
+        }
+        .sa-perm-card.is-blocked {
+            border-color: rgba(244, 63, 94, 0.55) !important;
+            background: rgba(136, 19, 55, 0.22) !important;
+        }
+        .sa-perm-nowrap {
+            white-space: nowrap;
+        }
+    </style>
+    <div id="modal-module-permissions" class="liquid-modal-overlay">
+        <div class="liquid-glass liquid-modal-content sa-perm-dialog p-5 sm:p-6 text-white shadow-2xl border border-purple-500/35 space-y-3.5 my-auto">
+            <!-- Modal Header -->
+            <div class="flex justify-between items-start gap-3 pb-3 border-b border-white/10 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/35 flex items-center justify-center text-purple-300 text-lg shrink-0">
+                        <i class="fas fa-sliders"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="font-black text-base text-white flex items-center gap-2 flex-wrap">
                             <span data-i18n="ui.sa_html.span_9eeb3535">Phân Quyền Module Chi Tiết:</span>
-                            <span id="modal-perm-store-name" class="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-sky-300">...</span>
+                            <span id="modal-perm-store-name" class="text-transparent bg-clip-text bg-gradient-to-r from-purple-300 to-sky-300">...</span>
                         </h3>
-                        <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                        <div class="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap mt-0.5">
                             <span data-i18n="ui.sa_html.span_aaec21ef">Mã Quán: <b id="modal-perm-code" class="text-sky-300 font-mono">...</b></span>
                             <span>&bull;</span>
                             <span data-i18n="ui.sa_html.span_28dcc65f">Gói: <b id="modal-perm-plan" class="text-amber-300">...</b></span>
                             <span>&bull;</span>
                             <span data-i18n="ui.sa_html.span_f8340f49">Hạn dùng: <b id="modal-perm-expire" class="text-emerald-400 font-mono">...</b></span>
+                            <span id="modal-perm-summary-pills" class="inline-flex items-center gap-1.5 ml-1"></span>
                         </div>
                     </div>
                 </div>
-                <button type="button" class="text-slate-400 hover:text-white text-2xl" onclick="SuperAdmin.closeModal('modal-module-permissions')">&times;</button>
+                <button type="button" class="text-slate-400 hover:text-white text-2xl leading-none px-1 cursor-pointer" onclick="SuperAdmin.closeModal('modal-module-permissions')">&times;</button>
             </div>
 
-            <!-- Quick Action Toolbar -->
-            <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/60 border border-white/5 text-xs shrink-0">
-                <span class="text-slate-400" data-i18n="ui.sa_html.span_fd95e1e6">Thao tác nhanh:</span>
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="SuperAdmin.setAllModules('all')" class="btn-glass text-[11px] py-1 px-3 bg-purple-600/20 hover:bg-purple-600/30 text-purple-200 border border-purple-500/30 font-semibold flex items-center gap-1" data-i18n="ui.sa_html.button_e25cbe4d">
-                        <i class="fas fa-check-double text-purple-400"></i> Bật Tất Cả (Full VIP)
-                    </button>
-                    <button type="button" onclick="SuperAdmin.setAllModules('plan_default')" class="btn-glass text-[11px] py-1 px-3 bg-sky-600/20 hover:bg-sky-600/30 text-sky-200 border border-sky-500/30 font-semibold flex items-center gap-1" data-i18n="ui.sa_html.button_4d5f0cb2">
-                        <i class="fas fa-rotate-left text-sky-400"></i> Khôi Phục Theo Gói
-                    </button>
+            <!-- Smart Search, Filter & Quick Action Toolbar -->
+            <div class="px-3.5 py-2.5 rounded-xl bg-slate-900/75 border border-white/10 shrink-0">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+                    <div class="relative" style="flex:1 1 260px;max-width:420px;">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                        <input id="modal-perm-search" type="text" placeholder="Tìm nhanh theo tên, mã hoặc công dụng (VD: payos, qr, ai, kho)..." oninput="SuperAdmin.applyModuleFilters()" class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-950/80 border border-white/10 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400/60" />
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                        <select id="modal-perm-state-filter" onchange="SuperAdmin.applyModuleFilters()" class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-white/10 text-[11px] font-semibold text-slate-200 focus:outline-none focus:border-sky-400/60">
+                            <option value="all">Tất cả trạng thái</option>
+                            <option value="on">✅ Đang Bật (ON)</option>
+                            <option value="off">⚪ Đang Tắt (OFF)</option>
+                            <option value="blocked">🚫 Đang Block</option>
+                        </select>
+                        <button type="button" onclick="SuperAdmin.setAllModules('all')" class="btn-glass text-[11px] py-1.5 px-3 bg-purple-600/20 hover:bg-purple-600/35 text-purple-200 border border-purple-500/35 font-semibold flex items-center gap-1 sa-perm-nowrap" data-i18n="ui.sa_html.button_e25cbe4d">
+                            <i class="fas fa-check-double text-purple-400"></i> Bật Tất Cả (Full VIP)
+                        </button>
+                        <button type="button" onclick="SuperAdmin.setAllModules('plan_default')" class="btn-glass text-[11px] py-1.5 px-3 bg-sky-600/20 hover:bg-sky-600/35 text-sky-200 border border-sky-500/35 font-semibold flex items-center gap-1 sa-perm-nowrap" data-i18n="ui.sa_html.button_4d5f0cb2">
+                            <i class="fas fa-rotate-left text-sky-400"></i> Khôi Phục Theo Gói
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Module Matrix Scrollable List -->
-            <div id="modal-perm-matrix-container" class="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 pr-1">
-                <!-- Dynamically rendered licensed modules with ON/OFF switches -->
+            <!-- Module Matrix Fixed-Header 3-Column Independent Scroll Layout -->
+            <div id="modal-perm-matrix-container" class="flex-1 min-h-0">
+                <!-- Dynamically rendered 3-column tiers: Cơ Bản | Nâng Cao | Cao Cấp (AI) -->
             </div>
 
             <!-- Modal Footer -->
             <div class="pt-3 border-t border-white/10 flex items-center justify-between shrink-0">
                 <span class="text-[11px] text-slate-400 italic" data-i18n="ui.sa_html.span_977e0b3f">
-                    <i class="fas fa-circle-info text-sky-400 mr-1"></i> Công tắc ON/OFF lưu tự động ngay khi gạt.
+                    <i class="fas fa-circle-info text-sky-400 mr-1"></i> Công tắc ON/OFF lưu tự động &amp; đẩy xuống quán ngay khi gạt.
                 </span>
-                <button type="button" onclick="SuperAdmin.closeModal('modal-module-permissions')" class="btn-glass text-xs py-2 px-5 font-bold" data-i18n="ui.sa_html.button_7ac236f1">
-                    Hoàn Tất & Đóng
+                <button type="button" onclick="SuperAdmin.closeModal('modal-module-permissions')" class="btn-glass text-xs py-2 px-5 font-bold bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-200 border-emerald-500/40" data-i18n="ui.sa_html.button_7ac236f1">
+                    Hoàn Tất &amp; Đóng
                 </button>
             </div>
         </div>
@@ -1658,14 +2110,16 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_6628480d">Mã Quán (Unique):</label>
-                        <input type="text" id="form-tenant-code" data-central="" placeholder="" class="liquid-input w-full text-xs font-mono" />
-                        
-                        <p class="mt-1 text-[10px] text-slate-400" data-i18n="ui.sa_html.p_73ddd36a">Tối đa 32 ký tự: chữ thường, số, gạch ngang. Mã cũng là tên database và tài khoản MySQL.</p>
-                        
+                        <div class="flex items-center gap-1.5">
+                            <input type="text" id="form-tenant-code" data-central="" placeholder="VD: CN-01 hoặc DL02-01" oninput="SuperAdmin._tenantCodeManual = true" class="liquid-input w-full text-xs font-mono uppercase" />
+                            <button type="button" id="btn-suggest-tenant-code" onclick="SuperAdmin.applySuggestedTenantCode(true)" title="Gợi ý mã quán tự động theo rule" class="btn-glass shrink-0 px-2.5 py-2 text-xs font-bold" style="border-radius:10px">↻</button>
+                        </div>
+                        <div id="tenant-code-suggest-wrap" class="mt-1.5 flex flex-wrap items-center gap-1.5"></div>
+                        <p class="mt-1 text-[10px] text-slate-400" data-i18n="ui.sa_html.p_73ddd36a">Rule: Trực tiếp CN-xx / AA-xx · Đại lý DLxx-yy / DLAA-yy. Tối đa 32 ký tự.</p>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_19e6aad8">Tên Cửa Hàng / Quán Cafe:</label>
-                        <input type="text" id="form-tenant-store-name" placeholder="Tên cửa hàng..." data-i18n-placeholder="ui.sa_html.ph_4ff30935" class="liquid-input w-full text-xs font-bold" required />
+                        <input type="text" id="form-tenant-store-name" placeholder="Tên cửa hàng..." data-i18n-placeholder="ui.sa_html.ph_4ff30935" oninput="SuperAdmin.refreshTenantCodeSuggestions()" class="liquid-input w-full text-xs font-bold" required />
                     </div>
                 </div>
 
@@ -1709,7 +2163,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_e55497ac">Địa Chỉ Trụ Sở / Xuất Hóa Đơn (*):</label>
-                        <input type="text" id="form-tenant-billing-address" placeholder="Địa chỉ ghi trên Hợp đồng &amp; VAT..." data-i18n-placeholder="ui.sa_html.ph_fa410015" class="liquid-input w-full text-xs" required />
+                        <input type="text" id="form-tenant-billing-address" placeholder="Địa chỉ ghi trên Hợp đồng & VAT..." data-i18n-placeholder="ui.sa_html.ph_fa410015" class="liquid-input w-full text-xs" required />
                     </div>
                 </div>
 
@@ -1729,14 +2183,17 @@
                 <div id="form-tenant-start-mode-wrap">
                     <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_c66dee5b">Chế Độ Khởi Tạo (Workflow):</label>
                     <select id="form-tenant-start-mode" class="liquid-input w-full text-xs">
-                        <option value="standard" data-i18n="ui.sa_html.option_634eefc0">Quy trình chuẩn (Chờ Hợp đồng &rarr; Thanh toán &rarr; Đóng gói chính thức)</option>
+                        <option value="standard" data-i18n="ui.sa_html.option_634eefc0">Quy trình chuẩn (Chờ Hợp đồng → Thanh toán → Đóng gói chính thức)</option>
                         <option value="trial" data-i18n="ui.sa_html.option_b7d4717b">Cấp Dùng Thử 07 Ngày (Mở đóng gói bản Trial ngay)</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_9082c535">Ghi Chú Hợp Đồng:</label>
-                    <input type="text" id="form-tenant-note" placeholder="Ghi chú thêm về khách hàng..." data-i18n-placeholder="ui.sa_html.ph_46a4acc6" class="liquid-input w-full text-xs" />
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Đại Lý Cấp Phép / Quản Lý:</label>
+                    <select id="form-tenant-reseller" onchange="SuperAdmin.refreshTenantCodeSuggestions()" class="liquid-input w-full text-xs">
+                        <option value="0">CyberNexus OS</option>
+                    </select>
+                    <input type="hidden" id="form-tenant-note" value="" />
                 </div>
 
                 <div class="flex justify-end gap-2 pt-2">
@@ -1860,23 +2317,46 @@
     <!-- MODAL: QUẢN LÝ HỒ SƠ, HỢP ĐỒNG & ĐÓNG GÓI CÀI ĐẶT (SOP-09) -->
     <!-- ==================================================== -->
     <div id="modal-tenant-packages" class="liquid-modal-overlay">
-        <div class="liquid-glass liquid-modal-content p-6 text-white shadow-2xl border border-amber-500/30 space-y-4 my-auto max-h-[92vh] overflow-y-auto custom-scrollbar" style="width: 920px; max-width: 95vw;">
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center pb-3 border-b border-white/10">
-                <div class="flex items-center gap-3">
+        <div class="liquid-glass liquid-modal-content p-5 text-white shadow-2xl border border-amber-500/30 flex flex-col max-h-[90vh] overflow-hidden" style="width: 1020px; max-width: 96vw;">
+            <!-- Modal Header (Cố định) -->
+            <div class="flex justify-between items-center pb-3 border-b border-white/10 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-lg shadow-inner shrink-0">
                         <i class="fas fa-box-archive"></i>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <h3 class="font-black text-sm text-amber-300 flex items-center gap-2 flex-wrap">
-                            <span class="whitespace-nowrap" data-i18n="ui.sa_html.span_52bd3dc8">Quản Lý Hồ Sơ Khách Hàng &amp; Gói Cài Đặt (SOP-09)</span>
+                            <span class="whitespace-nowrap">Quản Lý Hồ Sơ &amp; Gói Cài Đặt (SOP-09)</span>
                             <span id="pkg-modal-badge" class="px-2 py-0.5 rounded-full text-[10px] bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono whitespace-nowrap">GP001</span>
                         </h3>
-                        <p id="pkg-modal-store-name" class="text-xs text-slate-300 font-semibold" data-i18n="ui.sa_html.p_3f99d29a">GÓC PHỐ COFFEE &amp; TEA</p>
+                        <p id="pkg-modal-store-name" class="text-xs text-slate-300 font-semibold truncate">CyberNexus POS</p>
                     </div>
                 </div>
-                <button type="button" class="text-slate-400 hover:text-white text-2xl shrink-0" onclick="SuperAdmin.closeModal('modal-tenant-packages')">&times;</button>
+                <button type="button" class="text-slate-400 hover:text-white text-2xl shrink-0 ml-2" onclick="SuperAdmin.closeModal('modal-tenant-packages')">&times;</button>
             </div>
+
+            <!-- 3 Tab Gọn Sạch (Không nhồi nhét) -->
+            <div class="flex items-center gap-2 py-2.5 border-b border-white/10 shrink-0 flex-wrap">
+                <button type="button" id="pkg-tab-btn-release" onclick="SuperAdmin.switchPkgTab('release')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border transition bg-amber-500/20 text-amber-300 border-amber-500/40 inline-flex items-center gap-1.5">
+                    <i class="fas fa-box-open"></i> <span>Đóng Gói &amp; Quy Trình</span>
+                </button>
+                <button type="button" id="pkg-tab-btn-templates" onclick="SuperAdmin.switchPkgTab('templates')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border transition bg-slate-900/70 text-slate-300 border-white/10 hover:border-sky-400/40 inline-flex items-center gap-1.5">
+                    <i class="fas fa-file-contract"></i> <span>5 Biểu Mẫu Pháp Lý</span>
+                    <span id="pkg-cnt-templates" class="px-1.5 py-0.2 rounded-full text-[10px] bg-sky-500/20 text-sky-300 font-mono">0</span>
+                </button>
+                <button type="button" id="pkg-tab-btn-signed" onclick="SuperAdmin.switchPkgTab('signed')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border transition bg-slate-900/70 text-slate-300 border-white/10 hover:border-emerald-400/40 inline-flex items-center gap-1.5">
+                    <i class="fas fa-file-signature"></i> <span>Hồ Sơ Đã Ký (Upload)</span>
+                    <span id="pkg-cnt-signed" class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 font-mono">0</span>
+                </button>
+                <span class="ml-auto text-[10px] text-slate-400 font-mono hidden sm:inline" id="pkg-storage-dir">master/packages/</span>
+                <span id="pkg-doc-count" class="hidden">0</span>
+            </div>
+
+            <!-- Modal Scrollable Body -->
+            <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar pt-3 pr-1">
+            <!-- TAB 1: ĐÓNG GÓI & QUY TRÌNH -->
+            <div id="pkg-tab-panel-release" class="space-y-4">
+            <div id="pkg-action-feedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-bold border"></div>
 
             <!-- Thanh Tiến Trình Workflow 5 Bước Theo Bộ Phận -->
             <div class="p-3 rounded-xl bg-slate-950/70 border border-white/10 space-y-2">
@@ -1962,13 +2442,27 @@
                 </div>
             </div>
 
-            <!-- Khối Tải Lên Tài Liệu Mới (Upload Document) -->
+            <!-- Gói cài đặt & Tài khoản khởi tạo hiện hành -->
+            <div id="pkg-release-list" class="space-y-2"></div>
+            </div><!-- /TAB 1 -->
+
+            <!-- TAB 2: 5 BIỂU MẪU PHÁP LÝ -->
+            <div id="pkg-tab-panel-templates" class="hidden space-y-2.5">
+                <div class="text-[11px] text-slate-400">
+                    5 biểu mẫu chuẩn SOP-09 đã tự động điền thông tin quán, pháp nhân, MST &amp; gói đăng ký. Bấm <b class="text-emerald-300">Xem / In PDF</b> để in gửi khách ký.
+                </div>
+                <div id="pkg-templates-list" class="space-y-2"></div>
+            </div><!-- /TAB 2 -->
+
+            <!-- TAB 3: HỒ SƠ ĐÃ KÝ (UPLOAD) -->
+            <div id="pkg-tab-panel-signed" class="hidden space-y-4">
+            <!-- Khối Tải Lên Tài Liệu Đã Ký (Chỉ Ảnh / PDF -> Tự gắn _signed) -->
             <div class="p-4 rounded-xl bg-slate-900/80 border border-white/10 space-y-3">
-                <div class="flex items-center justify-between pb-1 border-b border-white/5">
-                    <span class="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5" data-i18n="ui.sa_html.span_e7fc06c9">
-                        <i class="fas fa-cloud-arrow-up text-sky-400"></i> Tải Lên Tài Liệu / Hợp Đồng / Biên Bản Mới
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-white/5">
+                    <span class="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                        <i class="fas fa-cloud-arrow-up text-sky-400"></i> Tải Lên Hồ Sơ Đã Ký (Ảnh / PDF)
                     </span>
-                    <span class="text-[10px] text-slate-400" data-i18n="ui.sa_html.span_02a65784">Hỗ trợ PDF, DOCX, PNG, JPG, ZIP (Lưu vào /packages/)</span>
+                    <span class="text-[10px] text-emerald-300/90 font-medium">Chỉ hỗ trợ Ảnh (PNG, JPG, WEBP) hoặc PDF đã ký • Tự gắn đuôi <code class="font-mono text-amber-300">_signed</code></span>
                 </div>
 
                 <form id="pkg-upload-form" onsubmit="SuperAdmin.uploadTenantDocument(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
@@ -1992,7 +2486,7 @@
 
                     <div class="sm:col-span-3">
                         <label class="block text-[10px] font-bold text-slate-300 mb-1" data-i18n="ui.sa_html.label_0c411d44">Chọn Tệp Tin (*):</label>
-                        <input type="file" id="pkg-upload-file" class="liquid-input w-full py-1 text-[11px] text-slate-300" required />
+                        <input type="file" id="pkg-upload-file" accept=".pdf,image/png,image/jpeg,image/webp" class="liquid-input w-full py-1 text-[11px] text-slate-300" required />
                     </div>
 
                     <div class="sm:col-span-2">
@@ -2003,31 +2497,8 @@
                 </form>
             </div>
 
-            <!-- Bảng Danh Sách Tài Liệu Đã Lưu Trữ -->
-            <div class="space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5 whitespace-nowrap" data-i18n="ui.sa_html.span_ce5f7730">
-                        <i class="fas fa-folder-open text-amber-400"></i> Kho Hồ Sơ Đã Lưu Trữ Trên Đĩa (<span id="pkg-doc-count">0</span> tài liệu)
-                    </span>
-                    <span class="text-[10px] text-slate-400 font-mono whitespace-nowrap" id="pkg-storage-dir">packages/GP001/</span>
-                </div>
-
-                <div class="rounded-xl border border-white/10 bg-slate-950/60 overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-900/90 text-[10px] uppercase font-bold text-slate-400 border-b border-white/10">
-                            <tr>
-                                <th class="py-2.5 px-3" data-i18n="ui.sa_html.th_6c078fb5">Tên Tài Liệu & Ghi Chú</th>
-                                <th class="py-2.5 px-3" data-i18n="ui.sa_html.th_1e2479ee">Phân Loại</th>
-                                <th class="py-2.5 px-3" data-i18n="ui.sa_html.th_fadbc081">Dung Lượng</th>
-                                <th class="py-2.5 px-3" data-i18n="ui.sa_html.th_0b341cc4">Ngày Tải</th>
-                                <th class="py-2.5 px-3 text-right" data-i18n="ui.sa_html.th_3aecfab5">Thao Tác</th>
-                            </tr>
-                        </thead>
-                        <tbody id="pkg-documents-tbody" class="divide-y divide-white/5 font-medium">
-                            <!-- Populated dynamically via JS -->
-                        </tbody>
-                    </table>
-                </div>
+            <div id="pkg-documents-tbody" class="space-y-2"></div>
+            </div><!-- /TAB 3 -->
             </div>
         </div>
     </div>
@@ -2059,7 +2530,7 @@
                     </div>
                     <div>
                         <label class="block text-[11px] text-slate-300 font-bold mb-1" data-i18n="ui.sa_html.label_be8cd9da">Mật Khẩu (Để trống nếu giữ nguyên)</label>
-                        <input type="password" id="staff-input-password" class="liquid-input w-full" placeholder="Mặc định: admin123" data-i18n-placeholder="ui.sa_html.ph_edb3b674" />
+                        <input type="password" id="staff-input-password" class="liquid-input w-full" placeholder="Nhập mật khẩu" />
                     </div>
                 </div>
 
@@ -2217,6 +2688,50 @@
                     </div>
                 </div>
 
+                <!-- Tài khoản đăng nhập Reseller Portal -->
+                <div class="p-3 rounded-xl bg-slate-950/60 border border-teal-500/20 space-y-2">
+                    <div class="text-[11px] font-bold text-teal-300 flex items-center gap-1.5">
+                        <i class="fas fa-user-lock"></i> Tài Khoản Đăng Nhập Portal Đại Lý (Reseller Portal)
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="block text-[11px] text-slate-300 font-bold mb-1">Tên Đăng Nhập Portal</label>
+                            <input type="text" id="reseller-input-username" class="liquid-input w-full font-mono" placeholder="VD: daily_annam (Tùy chọn)" />
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-300 font-bold mb-1">Mật Khẩu (Để trống nếu giữ nguyên)</label>
+                            <input type="password" id="reseller-input-password" class="liquid-input w-full" placeholder="Nhập mật khẩu" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Phân quyền Công cụ Báo Giá Thiết Bị (HaaS) -->
+                <div class="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/25 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
+                            <i class="fas fa-calculator"></i> Cấp Quyền Công Cụ Báo Giá Cho Thuê Thiết Bị (HaaS)
+                        </div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">Khi bật, Đại lý thấy tab Báo Giá Thiết Bị trên Partner Portal (ẩn hoàn toàn giá vốn, thời hạn hoàn vốn &amp; mã model).</div>
+                    </div>
+                    <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
+                        <input type="checkbox" id="reseller-input-allow-haas" class="w-4 h-4 accent-cyan-400 cursor-pointer" />
+                        <span class="text-xs font-bold text-cyan-200">Cho phép</span>
+                    </label>
+                </div>
+
+                <div class="p-3 rounded-xl border border-emerald-500/30 bg-emerald-950/20 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                            <i class="fas fa-palette"></i> Cho phép dùng Theme Studio (Đổi giao diện quán)
+                        </div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">Khi bật, Đại lý thấy tab Giao diện trên Partner Portal (chỉ chỉnh được quán thuộc đại lý mình).</div>
+                    </div>
+                    <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
+                        <input type="checkbox" id="reseller-input-allow-theme" class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+                        <span class="text-xs font-bold text-emerald-200">Cho phép</span>
+                    </label>
+                </div>
+
                 <div class="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
                     <button type="button" onclick="SuperAdmin.closeModal('modal-reseller-form')" class="btn-glass px-4 py-2 text-xs text-slate-300 hover:text-white" data-i18n="ui.sa_html.button_306d46c0">Hủy</button>
                     <button type="submit" class="btn-glass px-5 py-2 text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white flex items-center gap-1.5 shadow-md shadow-teal-600/30" data-i18n="ui.sa_html.button_b17586e4">
@@ -2341,15 +2856,40 @@
                         <label class="block text-[11px] text-slate-300 font-bold mb-1" data-i18n="ui.sa_html.label_af45cc68">Số Điện Thoại Chủ Quán (*)</label>
                         <input type="text" id="issue-lic-owner-phone" required class="liquid-input w-full font-mono" placeholder="0909.xxx.xxx" />
                     </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-300 font-bold mb-1">Tên Chủ Quán / Người Đại Diện</label>
+                        <input type="text" id="issue-lic-owner-name" class="liquid-input w-full" placeholder="Nguyễn Văn A" />
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-300 font-bold mb-1">Email Chủ Quán</label>
+                        <input type="email" id="issue-lic-owner-email" class="liquid-input w-full" placeholder="owner@example.com" />
+                    </div>
+                </div>
+                <div class="text-xs">
+                    <label class="block text-[11px] text-slate-300 font-bold mb-1">Địa Chỉ Lắp Đặt</label>
+                    <input type="text" id="issue-lic-store-address" class="liquid-input w-full" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." />
                 </div>
 
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_4f5e5ce3">Thời Hạn Gói Cước Bản Quyền (*):</label>
-                    <select id="issue-lic-period" onchange="SuperAdmin.updateIssueLicPriceCalc()" class="liquid-input w-full text-xs cursor-pointer">
-                        <option value="1m" data-i18n="ui.sa_html.option_d3cba1c9">Gói 1 Tháng (Thử nghiệm) - Niêm yết: 399.000 đ</option>
-                        <option value="1y" selected data-i18n="ui.sa_html.option_5b6ba8f9">Gói 1 Năm (Tiêu chuẩn F&B) - Niêm yết: 3.990.000 đ</option>
-                        <option value="lifetime" data-i18n="ui.sa_html.option_30ee2a73">Bản Quyền Trọn Đời (Lifetime VIP) - Niêm yết: 4.990.000 đ</option>
-                    </select>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">Gói Phần Mềm CyberNexus (*):</label>
+                        <select id="issue-lic-plan-select" onchange="SuperAdmin.updateIssueLicPriceCalc()" class="liquid-input w-full text-xs font-semibold cursor-pointer">
+                            <option value="STA">Gói Khởi Nghiệp (STA)</option>
+                            <option value="PRO">Gói Chuyên Nghiệp (Pro)</option>
+                            <option value="PRO-MAX">Gói Cao Cấp (Pro-Max)</option>
+                            <option value="ULTRA" selected>Gói Siêu Cấp (Ultra)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1" data-i18n="ui.sa_html.label_4f5e5ce3">Thời Hạn Gói Cước Bản Quyền (*):</label>
+                        <select id="issue-lic-period" onchange="SuperAdmin.updateIssueLicPriceCalc()" class="liquid-input w-full text-xs cursor-pointer">
+                            <option value="14d" hidden>Gói 14 Ngày (Dùng thử cố định)</option>
+                            <option value="1m">Gói 1 Tháng</option>
+                            <option value="3m">Gói 3 Tháng</option>
+                            <option value="6m">Gói 6 Tháng</option>
+                            <option value="1y" selected data-i18n="ui.sa_html.option_5b6ba8f9">Gói 1 Năm (Tiêu chuẩn F&B)</option>
+                        </select>
+                    </div>
                 </div>
 
                 <!-- Bảng Khấu Trừ & Chiết Khấu Tức Thì -->
@@ -2400,7 +2940,7 @@
     <!-- MODAL: LỊCH SỬ BIẾN ĐỘNG VÍ ĐẠI LÝ (WALLET LOGS) -->
     <!-- ==================================================== -->
     <div id="modal-reseller-wallet-logs" class="liquid-modal-overlay">
-        <div class="liquid-glass liquid-modal-content p-6 w-[850px] max-w-full text-white shadow-2xl border border-teal-500/30 space-y-4 my-auto max-h-[90vh] flex flex-col">
+        <div class="liquid-glass liquid-modal-content p-6 max-w-full text-white shadow-2xl border border-teal-500/30 space-y-4 my-auto max-h-[90vh] flex flex-col" style="width: 920px; max-width: 95vw;">
             <div class="flex justify-between items-center pb-3 border-b border-white/10 shrink-0">
                 <div class="flex items-center gap-2.5">
                     <div class="w-9 h-9 rounded-xl bg-teal-500/20 text-teal-400 border border-teal-500/30 flex items-center justify-center text-lg">
@@ -2418,12 +2958,12 @@
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="border-b border-white/10 bg-slate-950/60 text-slate-400 text-[11px] uppercase tracking-wider">
-                            <th class="py-2.5 px-3 w-36" data-i18n="ui.sa_html.th_80ba11f1">Thời Gian</th>
-                            <th class="py-2.5 px-3 w-28" data-i18n="ui.sa_html.th_fb286dd7">Loại GD</th>
-                            <th class="py-2.5 px-3 text-right" data-i18n="ui.sa_html.th_da321a08">Số Tiền (VNĐ)</th>
-                            <th class="py-2.5 px-3 text-right" data-i18n="ui.sa_html.th_c68377b6">Số Dư Sau</th>
-                            <th class="py-2.5 px-3" data-i18n="ui.sa_html.th_052d69a0">Mã License / Cửa Hàng</th>
-                            <th class="py-2.5 px-3" data-i18n="ui.sa_html.th_67612dc4">Ghi Chú</th>
+                            <th class="py-2.5 px-3 whitespace-nowrap" data-i18n="ui.sa_html.th_80ba11f1">Thời Gian</th>
+                            <th class="py-2.5 px-3 whitespace-nowrap" data-i18n="ui.sa_html.th_fb286dd7">Loại GD</th>
+                            <th class="py-2.5 px-3 text-right whitespace-nowrap" data-i18n="ui.sa_html.th_da321a08">Số Tiền (VNĐ)</th>
+                            <th class="py-2.5 px-3 text-right whitespace-nowrap" data-i18n="ui.sa_html.th_c68377b6">Số Dư Sau</th>
+                            <th class="py-2.5 px-3 whitespace-nowrap" data-i18n="ui.sa_html.th_052d69a0">Mã License / Cửa Hàng</th>
+                            <th class="py-2.5 px-3 whitespace-nowrap" data-i18n="ui.sa_html.th_67612dc4">Ghi Chú</th>
                         </tr>
                     </thead>
                     <tbody id="wallet-logs-tbody" class="divide-y divide-white/5 text-slate-300 font-mono">
@@ -2496,21 +3036,28 @@
 
 <script src="assets/js/i18n.js?v=2"></script>
 <script src="assets/js/security_utils.js?v=2"></script>
-<script src="assets/js/super_admin.js?v=2.3.5"></script>
-<script src="assets/js/super_admin_ext.js?v=1"></script>
+<script src="assets/vendor/html2canvas.min.js"></script>
+<script src="assets/vendor/jspdf.umd.min.js"></script>
+<script src="assets/js/haas_quote.js?v=2.2.8"></script>
+<script src="assets/js/super_admin.js?v=3.3.16"></script>
+<script src="assets/js/super_admin_ext.js?v=3.1.6"></script>
 <script>
 (function() {
     function hideLogin() {
         const wrap = document.querySelector('.sa-login-wrap');
         if (wrap) wrap.style.display = 'none';
+        document.body.classList.remove('sa-unauth');
     }
     function showLogin() {
         const wrap = document.querySelector('.sa-login-wrap');
         if (wrap) wrap.style.display = 'flex';
+        document.body.classList.add('sa-unauth');
     }
 
     if (sessionStorage.getItem('sa_logged_in') === '1' || document.cookie.includes('sa_token')) {
         hideLogin();
+    } else {
+        document.body.classList.add('sa-unauth');
     }
 
     if (typeof SuperAdmin !== 'undefined') {
@@ -2522,6 +3069,8 @@
             const errMsg = document.getElementById('login-error-msg');
             const submitBtn = document.getElementById('btn-login-submit');
 
+            const totpCode = document.getElementById('login-totp-code')?.value.trim() || '';
+
             if (errBox) errBox.classList.add('hidden');
             if (submitBtn) submitBtn.disabled = true;
 
@@ -2529,10 +3078,25 @@
                 const res = await fetch('api/super_admin?action=login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
+                    body: JSON.stringify({ username, password, totp_code: totpCode })
                 });
                 const data = await res.json();
+                if (data.requires_2fa) {
+                    const wrap2fa = document.getElementById('login-2fa-wrap');
+                    if (wrap2fa) wrap2fa.classList.remove('hidden');
+                    const inp2fa = document.getElementById('login-totp-code');
+                    if (inp2fa) inp2fa.focus();
+                    if (!data.success && errBox && errMsg) {
+                        errMsg.innerText = data.message || 'Mã 2FA không hợp lệ!';
+                        errBox.classList.remove('hidden');
+                    }
+                    return;
+                }
                 if (data.success) {
+                    const wrap2fa = document.getElementById('login-2fa-wrap');
+                    if (wrap2fa) wrap2fa.classList.add('hidden');
+                    const inp2fa = document.getElementById('login-totp-code');
+                    if (inp2fa) inp2fa.value = '';
                     sessionStorage.setItem('sa_logged_in', '1');
                     if (data.user) sessionStorage.setItem('sa_user', JSON.stringify(data.user));
                     hideLogin();
@@ -2566,6 +3130,140 @@
     }
 })();
 </script>
-<script src="assets/js/super_admin_mysql_backup.js?v=1"></script>
+<div id="modal-sa-2fa" class="liquid-modal-overlay">
+    <div class="liquid-modal max-w-md w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+            <h3 class="text-base font-black text-emerald-300 flex items-center gap-2"><i class="fas fa-shield-halved"></i> Bảo Mật 2FA (Microsoft Authenticator)</h3>
+            <button type="button" class="text-slate-400 hover:text-white text-xl" onclick="SuperAdmin.closeModal('modal-sa-2fa')">&times;</button>
+        </div>
+        <div id="sa-2fa-body" class="space-y-3 text-xs text-slate-300">Đang kiểm tra trạng thái...</div>
+    </div>
+</div>
+<script src="assets/vendor/qrcode.min.js"></script>
+<script src="assets/js/super_admin_mysql_backup.js?v=20261220a"></script>
+<script src="assets/js/super_admin_cluster_guard.js?v=20261220b"></script>
+
+<!-- MASTER-MOBILE-APPLE-48: iOS 18 Bottom Tab Bar & More Sheet (hidden on desktop > 768px) -->
+<nav id="sa-mobile-tabbar" aria-label="Điều hướng di động">
+    <button type="button" class="sa-mtab active" data-mtab="dashboard" onclick="saMobileGo('dashboard')"><i class="fas fa-chart-line"></i><span>Tổng quan</span></button>
+    <button type="button" class="sa-mtab" data-mtab="tenants" onclick="saMobileGo('tenants')"><i class="fas fa-shop"></i><span>Cửa hàng</span></button>
+    <button type="button" class="sa-mtab" data-mtab="resellers" onclick="saMobileGo('resellers')"><i class="fas fa-handshake"></i><span>Đại lý</span></button>
+    <button type="button" class="sa-mtab" data-mtab="cs-leads" onclick="saMobileGo('cs-leads')"><i class="fas fa-headset"></i><span>CSKH</span><span id="sa-mtab-cs-badge" class="sa-mtab-badge hidden">0</span></button>
+    <button type="button" class="sa-mtab" data-mtab="more" onclick="document.getElementById('sa-mobile-more-sheet').classList.add('open')"><i class="fas fa-ellipsis"></i><span>Thêm</span></button>
+</nav>
+<div id="sa-mobile-more-sheet" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="sa-msheet-panel">
+        <div class="sa-msheet-grabber"></div>
+        <div class="sa-msheet-group">Kinh doanh &amp; Thương hiệu</div>
+        <div class="sa-msheet-list">
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('haas')"><span><i class="fas fa-calculator"></i>Tạo báo giá HaaS</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('theme-studio')"><span><i class="fas fa-palette"></i>Theme Studio</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('i18n-studio')"><span><i class="fas fa-language"></i>Ngôn ngữ (i18n)</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('plans')"><span><i class="fas fa-gem"></i>Gói cước &amp; Phí</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('billing')"><span><i class="fas fa-receipt"></i>Thu phí &amp; Hóa đơn</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('templates')"><span><i class="fas fa-file-signature"></i>Biểu mẫu &amp; HĐ</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('cms')"><span><i class="fas fa-images"></i>Poster &amp; Hướng dẫn</span><span>›</span></button>
+        </div>
+        <div class="sa-msheet-group">Hệ thống &amp; Bảo mật</div>
+        <div class="sa-msheet-list">
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('cluster')"><span><i class="fas fa-diagram-project"></i>Cụm (Local ↔ VPS)</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('mysql-backup')"><span><i class="fas fa-database"></i>Sao lưu MySQL</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('staff')"><span><i class="fas fa-users-gear"></i>Phân quyền</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('audit')"><span><i class="fas fa-clock-rotate-left"></i>Audit Trail</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('ai-vault')"><span><i class="fas fa-shield-halved"></i>AI Vault</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="saMobileGo('settings')"><span><i class="fas fa-sliders"></i>Cài đặt &amp; VietQR</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-lang-cycle-btn')?.click()"><span><i class="fas fa-globe"></i>Đổi ngôn ngữ (VI / EN)</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');SuperAdmin.open2faModal()"><span><i class="fas fa-lock"></i>Bảo mật 2FA</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');window.saOpenSslModal()"><span><i class="fas fa-certificate"></i>Cài HTTPS / CA (iPhone)</span><span>›</span></button>
+            <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');SuperAdmin.handleLogout()"><span style="color:#ef4444"><i class="fas fa-sign-out-alt" style="color:#ef4444"></i>Đăng xuất</span><span>›</span></button>
+        </div>
+    </div>
+</div>
+<div id="modal-sa-ssl-qr" class="liquid-modal-overlay" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="liquid-modal liquid-modal-content max-w-sm w-full p-5 space-y-3 text-center">
+        <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <h3 class="text-sm font-black text-emerald-300 flex items-center gap-2"><i class="fas fa-lock"></i> Master Local CA (iPhone)</h3>
+            <button type="button" class="text-slate-400 hover:text-white text-xl" onclick="document.getElementById('modal-sa-ssl-qr').classList.remove('open')">&times;</button>
+        </div>
+        <div id="sa-ssl-sub" class="text-xs text-slate-400">Đang tải thông tin chứng chỉ...</div>
+        <div class="inline-flex bg-white p-3 rounded-2xl mx-auto">
+            <div id="sa-ssl-qr-box" class="w-44 h-44 flex items-center justify-center text-slate-900 text-xs">QR</div>
+        </div>
+        <div class="flex gap-2">
+            <a id="sa-ssl-dl-ios" href="/api/ssl/cybernexus-master-ca.mobileconfig" class="btn-glass-primary flex-1 py-2 rounded-xl text-xs font-bold text-center">Tải CA iPhone</a>
+            <a id="sa-ssl-dl-crt" href="/api/ssl/cybernexus-master-ca.crt" class="btn-glass px-3 py-2 rounded-xl text-xs font-bold">Tải .CRT</a>
+        </div>
+        <a id="sa-ssl-open-https" href="#" class="block text-xs text-sky-400 underline">Mở bản HTTPS :8442</a>
+    </div>
+</div>
+<script>
+window.saOpenSslModal = async function() {
+    var m = document.getElementById('modal-sa-ssl-qr');
+    if (m) m.classList.add('open');
+    try {
+        var r = await fetch('/api/ssl/info', { cache: 'no-store' });
+        var d = await r.json();
+        var sub = document.getElementById('sa-ssl-sub');
+        if (!d || !d.success || !d.ready) {
+            if (sub) sub.textContent = 'Chứng chỉ Master Local chỉ hoạt động trên máy Local';
+            return;
+        }
+        if (sub) sub.textContent = d.lan_ip + ' · HTTPS :' + d.https_port;
+        var aIos = document.getElementById('sa-ssl-dl-ios'); if (aIos) aIos.href = d.mobileconfig_url;
+        var aCrt = document.getElementById('sa-ssl-dl-crt'); if (aCrt) aCrt.href = d.ca_crt_url;
+        var aHttps = document.getElementById('sa-ssl-open-https');
+        if (aHttps) { aHttps.href = d.https_mobile_url; aHttps.textContent = 'Mở ' + d.https_mobile_url; }
+        var box = document.getElementById('sa-ssl-qr-box');
+        if (box) {
+            box.innerHTML = '';
+            if (window.QRCode) new QRCode(box, { text: d.mobileconfig_url, width: 176, height: 176, colorDark: '#0f172a', colorLight: '#ffffff' });
+            else box.textContent = d.mobileconfig_url;
+        }
+    } catch (_) {
+        var sub2 = document.getElementById('sa-ssl-sub');
+        if (sub2) sub2.textContent = 'Không đọc được thông tin SSL Local';
+    }
+};
+</script>
+<script>
+window.saMobileGo = function(tab) {
+    var sh = document.getElementById('sa-mobile-more-sheet');
+    if (sh) sh.classList.remove('open');
+    if (window.SuperAdmin && SuperAdmin.switchTab) SuperAdmin.switchTab(tab);
+    document.querySelectorAll('#sa-mobile-tabbar .sa-mtab').forEach(function(b) {
+        var m = b.dataset.mtab;
+        var isCore = ['dashboard','tenants','resellers','cs-leads'].indexOf(tab) >= 0;
+        b.classList.toggle('active', m === (isCore ? tab : 'more'));
+    });
+    var main = document.querySelector('main.sa-apple-main');
+    if (main) main.scrollTop = 0;
+};
+(function() {
+    var src = document.getElementById('badge-cs-leads-new');
+    var dst = document.getElementById('sa-mtab-cs-badge');
+    if (!src || !dst || !window.MutationObserver) return;
+    function sync() {
+        var t = (src.textContent || '').trim();
+        var show = t && t !== '0' && !src.classList.contains('hidden');
+        dst.textContent = t;
+        dst.classList.toggle('hidden', !show);
+    }
+    sync();
+    new MutationObserver(sync).observe(src, { childList: true, characterData: true, attributes: true, subtree: true });
+})();
+</script>
+<div id="sa-mob-action-sheet" onclick="if(event.target===this)SuperAdmin.closeMobileActionSheet()">
+    <div class="sa-asheet-panel">
+        <div class="sa-msheet-grabber"></div>
+        <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+                <div id="sa-asheet-title" class="text-[15px] font-extrabold truncate"></div>
+                <div id="sa-asheet-sub" class="text-xs opacity-75 mt-0.5 truncate"></div>
+            </div>
+            <button type="button" onclick="SuperAdmin.closeMobileActionSheet()" class="text-xl leading-none px-1 opacity-70">&times;</button>
+        </div>
+        <div id="sa-asheet-grid" class="sa-asheet-grid"></div>
+    </div>
+</div>
 </body>
 </html>

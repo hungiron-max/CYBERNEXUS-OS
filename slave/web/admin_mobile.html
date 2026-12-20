@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CyberNexus Admin — Mobile</title>
+<meta name="theme-color" content="#0c1714">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nhân viên">
+<link rel="icon" type="image/png" href="/assets/images/favicon-cn.png?v=20261219z">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-cn.png?v=20261219z">
+<link rel="manifest" href="/manifest.webmanifest?v=20261219z">
+<style>
+  :root {
+    --bg: var(--cn-bg-end, #0c1714); --surface: var(--cn-card-bg, #13241f); --surface-2: #1a3029;
+    --border: var(--cn-card-border, rgba(167,243,208,0.14)); --text: var(--cn-text, #f2fbf7); --muted: #96b8ab;
+    --accent: var(--cn-primary, #34d399); --accent-solid: #059669; --accent-soft: rgba(52,211,153,0.16);
+    --green: #4ade80; --green-soft: rgba(74,222,128,0.15);
+    --amber: #fbbf24; --amber-soft: rgba(251,191,36,0.15);
+    --blue: #38bdf8; --blue-soft: rgba(56,189,248,0.15);
+    --tab-bg: rgba(12,23,20,0.94);
+  }
+  html[data-theme="light"] {
+    --bg: var(--cn-light-bg-end, #f2f7f4); --surface: var(--cn-light-card-bg, #ffffff); --surface-2: #e9f2ed;
+    --border: var(--cn-light-card-border, rgba(6,78,59,0.12)); --text: var(--cn-light-text, #0f172a); --muted: #3f5a50;
+    --accent: var(--cn-light-primary, #059669); --accent-solid: #047857; --accent-soft: rgba(5,150,105,0.12);
+    --green: #15803d; --green-soft: rgba(21,128,61,0.12);
+    --amber: #b45309; --amber-soft: rgba(180,83,9,0.12);
+    --blue: #0369a1; --blue-soft: rgba(3,105,161,0.11);
+    --tab-bg: rgba(255,255,255,0.96);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100dvh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { display: flex; flex-direction: column; height: 100dvh; max-width: 520px; margin: 0 auto; background: var(--bg); }
+  .app-hd {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--bg); flex-shrink: 0;
+  }
+  .app-title { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; margin: 0; }
+  .app-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .circle-btn {
+    width: 32px; height: 32px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pill-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    padding: 6px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .screen { flex: 1; overflow-y: auto; padding: 4px 16px calc(92px + env(safe-area-inset-bottom, 0px)); -webkit-overflow-scrolling: touch; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 13px 14px; display: flex; flex-direction: column; justify-content: space-between; min-height: 86px;
+  }
+  .kpi-lbl { font-size: 11px; font-weight: 650; color: var(--muted); }
+  .kpi-val { font-size: 22px; font-weight: 800; margin-top: 5px; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+  .kpi-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 13px 14px; margin-bottom: 11px; }
+  .list-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; margin-bottom: 12px; }
+  .list-row {
+    width: 100%; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px; text-align: left; cursor: pointer; font-family: inherit;
+  }
+  .list-row:last-child { border-bottom: 0; }
+  .row-main { font-size: 13.5px; font-weight: 650; }
+  .row-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .sec-hd { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .45px; margin: 12px 2px 7px; }
+  .tag { display: inline-flex; align-items: center; padding: 2.5px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+  .tag.acc { background: var(--accent-soft); color: var(--accent); }
+  .tag.green { background: var(--green-soft); color: var(--green); }
+  .tag.amber { background: var(--amber-soft); color: var(--amber); }
+  .tag.blue { background: var(--blue-soft); color: var(--blue); }
+
+  .search {
+    width: 100%; padding: 9px 12px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    font-size: 13px; margin-bottom: 10px; outline: none;
+  }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface-2); padding: 3px; border-radius: 10px; margin-bottom: 10px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px; border-radius: 8px; font-size: 11.5px; font-weight: 650; cursor: pointer; }
+  .seg button.active { background: var(--surface); color: var(--text); }
+
+  .ios-sw { position: relative; width: 44px; height: 26px; flex-shrink: 0; display: inline-block; cursor: pointer; }
+  .ios-sw input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .ios-sw span { position: absolute; inset: 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); transition: .18s; }
+  .ios-sw span::before { content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; left: 2px; top: 2px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: .18s; }
+  .ios-sw input:checked + span { background: var(--green); border-color: var(--green); }
+  .ios-sw input:checked + span::before { transform: translateX(18px); }
+
+  .tabbar {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 520px;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 4px env(safe-area-inset-bottom, 0px);
+    background: var(--tab-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 40;
+  }
+  html[data-theme="light"] .tabbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tab-btn { border: 0; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .tab-btn .ico { font-size: 18px; line-height: 1; }
+  .tab-btn.active { color: var(--accent); }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); z-index: 80; background: var(--surface-2); border: 1px solid var(--accent); color: var(--text); padding: 9px 15px; border-radius: 14px; font-size: 12px; font-weight: 650; display: none; max-width: 90vw; text-align: center; }
+  .empty { text-align: center; padding: 20px 12px; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="app-hd">
+    <div style="min-width:0">
+      <h1 class="app-title" id="hdr-title">Tổng quan</h1>
+      <div class="app-sub" id="hdr-sub">Quản trị cửa hàng · Hôm nay</div>
+    </div>
+    <div style="display:flex;gap:6px">
+      <button class="circle-btn" onclick="window.CNXJukeboxSheet && CNXJukeboxSheet.open()" title="Nhạc quán">🎵</button>
+      <button class="circle-btn" onclick="loadAll();toast('Đã làm mới dữ liệu')" title="Làm mới">↻</button>
+      <button class="circle-btn" id="theme-btn" onclick="toggleTheme()" title="Sáng / Tối">☀</button>
+    </div>
+  </header>
+
+  <main class="screen">
+    <!-- TAB 1: TỔNG QUAN -->
+    <section class="view active" id="v-dash">
+      <div id="dash-pending-devs" class="card" style="display:none;border-color:var(--amber);background:var(--amber-soft);"></div>
+      <div class="kpi-grid">
+        <div class="kpi"><span class="kpi-lbl">Doanh thu hôm nay</span><span class="kpi-val" style="color:var(--green)" id="k-rev">0đ</span><span class="kpi-sub" id="k-rev-sub">Đơn hoàn thành</span></div>
+        <div class="kpi"><span class="kpi-lbl">Số hóa đơn</span><span class="kpi-val" id="k-orders">0</span><span class="kpi-sub" id="k-avg">TB: 0đ/đơn</span></div>
+        <div class="kpi"><span class="kpi-lbl">Bàn đang phục vụ</span><span class="kpi-val" id="k-tables">0 / 0</span><span class="kpi-sub">Tại quán &amp; Mang về</span></div>
+        <div class="kpi"><span class="kpi-lbl">Món đang tạm hết</span><span class="kpi-val" style="color:var(--amber)" id="k-oos">0</span><span class="kpi-sub">Trong thực đơn</span></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b style="font-size:13px">Doanh thu 7 ngày qua</b>
+          <span class="tag acc" onclick="go('orders', document.querySelectorAll('.tab-btn')[1])" style="cursor:pointer">Đơn hàng ›</span>
+        </div>
+        <svg id="rev-chart" viewBox="0 0 320 96" style="width:100%;height:auto;display:block"></svg>
+      </div>
+
+      <div class="sec-hd"><span>Món bán chạy hôm nay</span></div>
+      <div class="list-card" id="top-items"><div class="empty">Đang tải...</div></div>
+    </section>
+
+    <!-- TAB 2: ĐƠN HÀNG -->
+    <section class="view" id="v-orders">
+      <div class="seg" id="ord-seg">
+        <button class="active" onclick="setOrdRange('today', this)">Hôm nay</button>
+        <button onclick="setOrdRange('yesterday', this)">Hôm qua</button>
+        <button onclick="setOrdRange('7d', this)">7 ngày</button>
+      </div>
+      <input class="search" id="ord-search" placeholder="Tìm mã đơn, bàn, nhân viên…" oninput="renderOrders()">
+      <div class="list-card" id="ord-list"><div class="empty">Đang tải...</div></div>
+    </section>
+
+    <!-- TAB 3: THỰC ĐƠN -->
+    <section class="view" id="v-menu">
+      <div class="seg" id="menu-seg">
+        <button class="active" onclick="setMenuFilter('all', this)">Tất cả</button>
+        <button onclick="setMenuFilter('avail', this)">Còn hàng</button>
+        <button onclick="setMenuFilter('oos', this)">Hết hàng</button>
+      </div>
+      <input class="search" id="menu-search" placeholder="Tìm món, giá…" oninput="renderMenu()">
+      <div class="list-card" id="menu-list"><div class="empty">Đang tải...</div></div>
+    </section>
+
+    <!-- TAB 4: THU CHI -->
+    <section class="view" id="v-finance">
+      <div class="kpi-grid">
+        <div class="kpi"><span class="kpi-lbl">Thu hôm nay</span><span class="kpi-val" style="color:var(--green)" id="f-in">0đ</span><span class="kpi-sub" id="f-in-sub">Tiền mặt &amp; CK</span></div>
+        <div class="kpi"><span class="kpi-lbl">Số đơn đã thu</span><span class="kpi-val" id="f-cnt">0</span><span class="kpi-sub">Đã thanh toán</span></div>
+      </div>
+      <div class="list-card" id="fin-list"><div class="empty">Đang tải...</div></div>
+      <button class="pill-btn" style="width:100%;padding:11px;border-radius:12px;background:var(--accent-solid);color:#fff;border:0;font-weight:700" onclick="location.href='/admin?desktop=1'">Mở sổ quỹ đầy đủ (Desktop)</button>
+    </section>
+
+    <!-- TAB 5: THÊM -->
+    <section class="view" id="v-more">
+      <div class="sec-hd"><span>Quản lý cửa hàng</span></div>
+      <div class="list-card">
+        <button class="list-row" onclick="openSub('sub-tables','Bàn & Khu vực','Danh sách bàn & QR')"><span class="row-main">⊞ Bàn &amp; Khu vực (QR)</span><span class="row-sub" id="m-tbl-cnt">›</span></button>
+        <button class="list-row" onclick="openSub('sub-staff','Nhân viên & Chấm công','Danh sách nhân sự')"><span class="row-main">👥 Nhân viên &amp; Chấm công</span><span class="row-sub" id="m-stf-cnt">›</span></button>
+        <button class="list-row" onclick="location.href='/admin?desktop=1'"><span class="row-main">📦 Kho, Báo cáo &amp; Cài đặt đầy đủ</span><span class="row-sub">›</span></button>
+      </div>
+      <div class="sec-hd"><span>Chuyển trạm &amp; Hệ thống</span></div>
+      <div class="list-card">
+        <button class="list-row" onclick="openSub('sub-stations','Mở trạm POS / KDS','Chuyển nhanh màn hình nội bộ')"><span class="row-main">⇄ Mở trạm POS / KDS</span><span class="row-sub">›</span></button>
+        <button class="list-row" onclick="location.href='/staff?stay=1'"><span class="row-main">📱 Chế độ nhân viên (/staff)</span><span class="row-sub">›</span></button>
+        <button class="list-row" onclick="doLogout()"><span class="row-main" style="color:var(--accent)">Đăng xuất</span><span class="row-sub">›</span></button>
+      </div>
+    </section>
+
+    <!-- SUB: BÀN & QR -->
+    <section class="view" id="v-sub-tables">
+      <button class="pill-btn" onclick="go('more', document.querySelectorAll('.tab-btn')[4])" style="margin-bottom:10px">‹ Thêm</button>
+      <div class="list-card" id="tbl-list"><div class="empty">Đang tải...</div></div>
+    </section>
+
+    <!-- SUB: NHÂN VIÊN -->
+    <section class="view" id="v-sub-staff">
+      <button class="pill-btn" onclick="go('more', document.querySelectorAll('.tab-btn')[4])" style="margin-bottom:10px">‹ Thêm</button>
+      <div class="list-card" id="stf-list"><div class="empty">Đang tải...</div></div>
+    </section>
+
+    <!-- SUB: MỞ TRẠM -->
+    <section class="view" id="v-sub-stations">
+      <button class="pill-btn" onclick="go('more', document.querySelectorAll('.tab-btn')[4])" style="margin-bottom:10px">‹ Thêm</button>
+      <div class="kpi-grid">
+        <button class="kpi" style="cursor:pointer;text-align:left;color:var(--text)" onclick="location.href='/pos'"><span style="font-size:22px">🖥</span><span class="row-main" style="margin-top:8px">POS Thu Ngân</span><span class="row-sub">/pos</span></button>
+        <button class="kpi" style="cursor:pointer;text-align:left;color:var(--text)" onclick="location.href='/kitchen'"><span style="font-size:22px">🔥</span><span class="row-main" style="margin-top:8px">KDS Bếp</span><span class="row-sub">/kitchen</span></button>
+        <button class="kpi" style="cursor:pointer;text-align:left;color:var(--text)" onclick="location.href='/order'"><span style="font-size:22px">📱</span><span class="row-main" style="margin-top:8px">Order Mobile</span><span class="row-sub">/order</span></button>
+        <button class="kpi" style="cursor:pointer;text-align:left;color:var(--text)" onclick="location.href='/menu'"><span style="font-size:22px">☕</span><span class="row-main" style="margin-top:8px">Menu Khách</span><span class="row-sub">/menu</span></button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" onclick="go('dash', this)"><span class="ico">◉</span>Tổng quan</button>
+    <button class="tab-btn" onclick="go('orders', this)"><span class="ico">🧾</span>Đơn hàng</button>
+    <button class="tab-btn" onclick="go('menu', this)"><span class="ico">☕</span>Thực đơn</button>
+    <button class="tab-btn" onclick="go('finance', this)"><span class="ico">▤</span>Thu chi</button>
+    <button class="tab-btn" onclick="go('more', this)"><span class="ico">⋯</span>Thêm</button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/assets/js/store_brand.js"></script>
+<script src="/assets/js/jukebox_mobile_sheet.js?v=20261219z7"></script>
+<script>
+const S = { orders: [], products: [], tables: [], users: [], ordRange: 'today', menuFilter: 'all' };
+const TITLES = {
+  dash: ['Tổng quan', 'Quản trị cửa hàng · Hôm nay'],
+  orders: ['Đơn hàng', 'Lọc ngày & xem chi tiết'],
+  menu: ['Thực đơn', 'Gạt công tắc bật/tắt còn hàng'],
+  finance: ['Thu chi', 'Doanh thu & thanh toán hôm nay'],
+  more: ['Thêm', 'Bàn, Nhân viên, Trạm POS & Cài đặt']
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString('vi-VN');
+const fmtK = n => { n = Number(n || 0); return n >= 1e6 ? (n/1e6).toFixed(2).replace('.',',') + 'tr' : (n >= 1000 ? Math.round(n/1000) + 'k' : fmt(n) + 'đ'); };
+function toast(m){ const el=document.getElementById('toast'); el.textContent=m; el.style.display='block'; clearTimeout(window._t); window._t=setTimeout(()=>el.style.display='none',2200); }
+function toggleTheme(){
+  const h=document.documentElement, nx=h.getAttribute('data-theme')==='light'?'dark':'light';
+  h.setAttribute('data-theme',nx); localStorage.setItem('cn_theme',nx);
+  document.getElementById('theme-btn').textContent=nx==='light'?'☾':'☀';
+}
+(function(){ if(localStorage.getItem('cn_theme')==='light'){ document.documentElement.setAttribute('data-theme','light'); document.getElementById('theme-btn').textContent='☾'; } })();
+function go(id, btn){
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('v-'+id).classList.add('active');
+  document.getElementById('hdr-title').textContent=TITLES[id][0];
+  document.getElementById('hdr-sub').textContent=TITLES[id][1];
+}
+function openSub(id, t, s){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('v-'+id).classList.add('active');
+  document.getElementById('hdr-title').textContent=t;
+  document.getElementById('hdr-sub').textContent=s;
+}
+async function api(url, opts){
+  const tok = localStorage.getItem('pos_token') || '';
+  const o = Object.assign({ credentials:'same-origin', cache:'no-store' }, opts||{});
+  o.headers = Object.assign(tok ? { Authorization:'Bearer '+tok } : {}, o.headers||{});
+  const r = await fetch(url, o);
+  if(r.status===401){ location.replace('/login'); throw new Error('401'); }
+  return r.json();
+}
+async function doLogout(){
+  await fetch('/api/auth?action=logout', { method:'POST', credentials:'same-origin' }).catch(()=>{});
+  localStorage.clear(); sessionStorage.clear(); location.replace('/login');
+}
+async function loadAll(){
+  try {
+    const [sumRes, chRes, topRes, o, p, t, u, devRes] = await Promise.all([
+      api('/api/reports?action=summary').catch(()=>({})),
+      api('/api/reports?action=chart').catch(()=>({})),
+      api('/api/reports?action=top_selling&limit=6').catch(()=>({})),
+      api('/api/orders?action=history').catch(()=>({})),
+      api('/api/products').catch(()=>({})),
+      api('/api/tables').catch(()=>({})),
+      api('/api/users').catch(()=>({})),
+      api('/api/staff/devices').catch(()=>({}))
+    ]);
+    S.summary = (sumRes && sumRes.success && sumRes.data) ? sumRes.data : null;
+    S.chart = (chRes && chRes.success && chRes.data) ? chRes.data : null;
+    S.top = (topRes && topRes.success && Array.isArray(topRes.data)) ? topRes.data : [];
+    S.orders = o.orders || o.data || (Array.isArray(o) ? o : []);
+    S.products = p.products || p.data || (Array.isArray(p) ? p : []);
+    S.tables = t.tables || t.data || (Array.isArray(t) ? t : []);
+    S.users = u.users || u.data || (Array.isArray(u) ? u : []);
+    S.devices = (devRes && Array.isArray(devRes.data)) ? devRes.data : [];
+    renderDash(); renderOrders(); renderMenu(); renderFinance(); renderTables(); renderStaff();
+  } catch(e){ if(e.message!=='401') toast('Không tải được dữ liệu'); }
+}
+function sameDay(dateStr, offsetDays){
+  const d = new Date(); d.setDate(d.getDate() + (offsetDays||0));
+  const ymd = d.toISOString().slice(0,10);
+  return String(dateStr||'').slice(0,10) === ymd;
+}
+function renderDash(){
+  const sm = S.summary;
+  const todayPaid = S.orders.filter(o => sameDay(o.created_at || o.order_time, 0) && o.status !== 'cancelled');
+  const rev = sm ? Number(sm.today_revenue || 0) : todayPaid.reduce((a,b) => a + Number(b.total_amount || b.final_amount || 0), 0);
+  const cnt = sm ? Number(sm.today_orders || 0) : todayPaid.length;
+  const avg = sm ? Number(sm.today_avg_order || 0) : (cnt ? Math.round(rev / cnt) : 0);
+  const activeTbl = sm ? Number(sm.occupied_tables || 0) : S.tables.filter(t => t.status === 'occupied' || Number(t.is_occupied)===1).length;
+  const totalTbl = sm ? Number(sm.total_tables || S.tables.length) : S.tables.length;
+  const oos = S.products.filter(p => Number(p.is_available ?? p.status ?? 1) === 0).length;
+  document.getElementById('k-rev').textContent = fmtK(rev);
+  document.getElementById('k-orders').textContent = cnt;
+  document.getElementById('k-avg').textContent = 'TB: ' + fmt(avg) + 'đ/đơn';
+  document.getElementById('k-tables').textContent = `${activeTbl} / ${totalTbl}`;
+  document.getElementById('k-oos').textContent = oos;
+  document.getElementById('m-tbl-cnt').textContent = `${S.tables.length} bàn ›`;
+  document.getElementById('m-stf-cnt').textContent = `${S.users.length} người ›`;
+
+  // 7-day SVG area chart (prefer API chart data, fallback to orders)
+  let vals = [], labels = ['T-6','','','T-3','','','Nay'];
+  if (S.chart && Array.isArray(S.chart.values) && S.chart.values.length) {
+    vals = S.chart.values.slice(-7).map(v => Number(v) || 0);
+    if (Array.isArray(S.chart.labels) && S.chart.labels.length) {
+      const lb = S.chart.labels.slice(-7);
+      labels = [lb[0]||'', '', '', lb[Math.floor(lb.length/2)]||'', '', '', lb[lb.length-1]||'Nay'];
+    }
+  } else {
+    for(let i=-6;i<=0;i++){
+      const s = S.orders.filter(o => sameDay(o.created_at||o.order_time, i) && o.status!=='cancelled')
+        .reduce((a,b)=>a+Number(b.total_amount||b.final_amount||0),0);
+      vals.push(s);
+    }
+  }
+  const max = Math.max(...vals, 1);
+  const stepX = vals.length > 1 ? 291 / (vals.length - 1) : 291;
+  const pts = vals.map((v,i) => [12 + i*stepX, 80 - (v/max)*62]);
+  const line = pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area = line + ' L303 82 L12 82 Z';
+  const last = pts[pts.length-1] || [303,80];
+  document.getElementById('rev-chart').innerHTML = `
+    <path d="${area}" fill="var(--accent-soft)"/>
+    <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="var(--accent)"/>
+    <text x="12" y="94" fill="var(--muted)" font-size="9">${esc(labels[0]||'T-6')}</text>
+    <text x="148" y="94" fill="var(--muted)" font-size="9">${esc(labels[3]||'T-3')}</text>
+    <text x="278" y="94" fill="var(--muted)" font-size="9">${esc(labels[6]||'Nay')}</text>`;
+
+  // Top selling items (API top_selling)
+  document.getElementById('top-items').innerHTML = S.top.length
+    ? S.top.map((it, idx) => `<div class="list-row"><div><div class="row-main">${esc(it.product_name || it.name || 'Món')}</div><div class="row-sub">${it.total_qty ?? it.qty ?? 0} món · ${fmt(it.total_revenue ?? it.revenue ?? 0)}đ</div></div><span class="tag ${idx===0?'green':idx===1?'blue':'amber'}">#${idx+1}</span></div>`).join('')
+    : '<div class="empty">Chưa có món bán hôm nay</div>';
+}
+function setOrdRange(r, btn){ S.ordRange=r; document.querySelectorAll('#ord-seg button').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderOrders(); }
+function renderOrders(){
+  const q = (document.getElementById('ord-search').value||'').toLowerCase();
+  const rows = S.orders.filter(o => {
+    const dt = o.created_at || o.order_time;
+    if(S.ordRange==='today' && !sameDay(dt,0)) return false;
+    if(S.ordRange==='yesterday' && !sameDay(dt,-1)) return false;
+    return !q || `${o.order_code||o.id} ${o.table_name||''} ${o.staff_name||''}`.toLowerCase().includes(q);
+  }).slice(0,80);
+  document.getElementById('ord-list').innerHTML = rows.length ? rows.map(o => {
+    const amt = Number(o.total_amount || o.final_amount || 0);
+    const cancelled = o.status === 'cancelled';
+    const time = String(o.created_at || o.order_time || '').slice(11,16);
+    return `<div class="list-row"><div><div class="row-main">#${esc(o.order_code||o.id)} · ${esc(o.table_name||'Mang về')}</div><div class="row-sub">${esc(time)} · ${esc(o.payment_method||'—')} ${o.staff_name?'· '+esc(o.staff_name):''}</div></div>${cancelled?'<span class="tag acc">Đã hủy</span>':`<b style="color:var(--green);font-size:12.5px">${fmt(amt)}đ</b>`}</div>`;
+  }).join('') : '<div class="empty">Không có đơn hàng</div>';
+}
+function setMenuFilter(f, btn){ S.menuFilter=f; document.querySelectorAll('#menu-seg button').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderMenu(); }
+function renderMenu(){
+  const q = (document.getElementById('menu-search').value||'').toLowerCase();
+  const rows = S.products.filter(p => {
+    const avail = Number(p.is_available ?? p.available ?? 1) === 1;
+    if(S.menuFilter==='avail' && !avail) return false;
+    if(S.menuFilter==='oos' && avail) return false;
+    return !q || `${p.name||''} ${p.category_name||''}`.toLowerCase().includes(q);
+  });
+  document.getElementById('menu-list').innerHTML = rows.length ? rows.map(p => {
+    const avail = Number(p.is_available ?? p.available ?? 1) === 1;
+    return `<div class="list-row"><div><div class="row-main">${esc(p.name)}</div><div class="row-sub">${esc(p.category_name||'—')} · <b>${fmt(p.price||0)}đ</b></div></div><label class="ios-sw"><input type="checkbox" ${avail?'checked':''} onchange="toggleProduct(${p.id}, this.checked)"><span></span></label></div>`;
+  }).join('') : '<div class="empty">Không có món phù hợp</div>';
+}
+async function toggleProduct(id, avail){
+  try {
+    await api('/api/products?action=toggle_status', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id, is_available: avail?1:0 }) });
+    toast(avail ? 'Đã bật CÒN HÀNG' : 'Đã chuyển TẠM HẾT');
+    const p = S.products.find(x => Number(x.id)===Number(id));
+    if(p) p.is_available = avail?1:0;
+    renderDash();
+  } catch(_) { toast('Không cập nhật được trạng thái món'); }
+}
+function renderFinance(){
+  const paid = S.orders.filter(o => sameDay(o.created_at||o.order_time,0) && o.status!=='cancelled');
+  const sum = paid.reduce((a,b)=>a+Number(b.total_amount||b.final_amount||0),0);
+  const cash = paid.filter(o=>/cash|tiền/i.test(o.payment_method||'')).reduce((a,b)=>a+Number(b.total_amount||b.final_amount||0),0);
+  const bank = sum - cash;
+  document.getElementById('f-in').textContent = fmtK(sum);
+  document.getElementById('f-in-sub').textContent = `TM: ${fmtK(cash)} · CK: ${fmtK(bank)}`;
+  document.getElementById('f-cnt').textContent = paid.length;
+  document.getElementById('fin-list').innerHTML = paid.length ? paid.slice(0,30).map(o => `
+    <div class="list-row"><div><div class="row-main">#${esc(o.order_code||o.id)} · ${esc(o.table_name||'Mang về')}</div><div class="row-sub">${esc(o.payment_method||'—')}</div></div><b style="color:var(--green);font-size:12.5px">+${fmt(o.total_amount||o.final_amount||0)}đ</b></div>`).join('') : '<div class="empty">Chưa có giao dịch hôm nay</div>';
+}
+function renderTables(){
+  document.getElementById('tbl-list').innerHTML = S.tables.length ? S.tables.map(t => {
+    const busy = t.status==='occupied' || Number(t.is_occupied)===1;
+    return `<div class="list-row"><div><div class="row-main">${esc(t.name||t.table_name||('Bàn '+t.id))}</div><div class="row-sub">${esc(t.zone_name||t.area||'Khu chung')}</div></div><span class="tag ${busy?'amber':'green'}">${busy?'Đang dùng':'Trống'}</span></div>`;
+  }).join('') : '<div class="empty">Chưa có bàn</div>';
+}
+function renderStaff(){
+  const devs = S.devices || [];
+  const pendAll = devs.filter(d => d.status === 'pending');
+  const box = document.getElementById('dash-pending-devs');
+  if (box) {
+    if (pendAll.length) {
+      box.style.display = 'block';
+      box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b style="font-size:13px;color:var(--amber);">⚠️ ${pendAll.length} chờ duyệt</b></div>` +
+        pendAll.map(d => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><div class="row-main">${esc(d.fullname||'Nhân viên')}</div><div class="row-sub">${esc(d.device_label||'Thiết bị mới')} · ${esc(d.last_ip||'')}</div></div><div style="display:flex;gap:5px;flex-shrink:0;"><button type="button" class="pill-btn" style="background:var(--green-soft);color:var(--green);border-color:var(--green);" onclick="approveMobDev(${d.id},'approve')">✓ Duyệt</button><button type="button" class="pill-btn" onclick="approveMobDev(${d.id},'delete')">✕</button></div></div>`).join('');
+    } else {
+      box.style.display = 'none';
+      box.innerHTML = '';
+    }
+  }
+  document.getElementById('stf-list').innerHTML = S.users.length ? S.users.map(u => {
+    const pend = devs.filter(d => Number(d.user_id) === Number(u.id) && d.status === 'pending');
+    const actHtml = pend.length
+      ? `<button type="button" class="pill-btn" style="background:var(--amber-soft);color:var(--amber);border-color:var(--amber);" onclick="approveMobDev(${pend[0].id},'approve')">⚠️ Duyệt (${pend.length})</button>`
+      : `<span class="tag ${u.is_active!==0?'green':'acc'}">${u.is_active!==0?'Hoạt động':'Khóa'}</span>`;
+    return `<div class="list-row"><div><div class="row-main">${esc(u.full_name||u.fullname||u.username)}</div><div class="row-sub">${esc(String(u.role||'').toUpperCase())}</div></div>${actHtml}</div>`;
+  }).join('') : '<div class="empty">Chưa có nhân viên</div>';
+}
+async function approveMobDev(devId, act){
+  try {
+    const r = await api('/api/staff/devices/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id: devId, action: act || 'approve' }) });
+    if(r && r.success){ toast(act === 'delete' ? 'Đã xóa yêu cầu' : '✓ Đã duyệt thiết bị nhân viên'); loadAll(); }
+    else toast((r && r.message) || 'Không duyệt được thiết bị');
+  } catch(_){ toast('Lỗi kết nối'); }
+}
+loadAll();
+</script>
+</body>
+</html>

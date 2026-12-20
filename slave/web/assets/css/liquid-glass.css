@@ -233,6 +233,15 @@ button[data-i18n], .btn-glass[data-i18n], .btn-glass-primary[data-i18n], .btn-gl
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   min-height: 80px;
 }
+.cn-pos-tables-compact .table-card {
+  min-height: 46px;
+  min-width: 92px;
+  max-width: 118px;
+  padding: 0.28rem 0.48rem;
+  border-radius: 10px;
+  text-align: left;
+  flex-shrink: 0;
+}
 
 .table-card.free {
   background: rgba(30, 41, 59, 0.7);
@@ -371,6 +380,21 @@ button[data-i18n], .btn-glass[data-i18n], .btn-glass-primary[data-i18n], .btn-gl
 .liquid-modal-content.modal-xl {
   width: 1180px !important;
   max-width: 96vw !important;
+}
+
+#reprint-search-modal .liquid-modal-content {
+  width: 50vw !important;
+  min-width: 680px !important;
+  max-width: 96vw !important;
+  height: 84vh !important;
+  max-height: 92vh !important;
+}
+
+@media (max-width: 767px) {
+  #reprint-search-modal .liquid-modal-content {
+    width: 96vw !important;
+    min-width: 0 !important;
+  }
 }
 
 .liquid-modal-overlay.open .liquid-modal-content {

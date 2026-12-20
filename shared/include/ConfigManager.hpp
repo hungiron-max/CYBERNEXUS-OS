@@ -48,6 +48,25 @@ public:
         m_bindHost = "0.0.0.0";
         m_bindPort = (appRole == "master") ? 8500 : 8501;
 
+        // 2.5 Check explicit --config or CYBERNEXUS_CONFIG_PATH before loading config.json
+        if (const char* envCfg = std::getenv("CYBERNEXUS_CONFIG_PATH")) {
+            if (envCfg[0] != '\0') m_explicitConfigPath = envCfg;
+        }
+        if (argv && argc > 1) {
+            for (int i = 1; i < argc; ++i) {
+                std::string a = argv[i];
+                if ((a == "-c" || a == "--config") && i + 1 < argc) {
+                    m_explicitConfigPath = argv[++i];
+                }
+            }
+        }
+        if (!m_explicitConfigPath.empty()) {
+            fs::path cp(m_explicitConfigPath);
+            if (fs::exists(cp) && cp.has_parent_path()) {
+                m_baseDir = fs::canonical(cp.parent_path());
+            }
+        }
+
         // 3. Load from config.json if exists in exeDir or baseDir
         loadConfigFile();
 
@@ -56,6 +75,13 @@ public:
 
         // 5. Override with Command Line Arguments
         parseCommandLine(argc, argv);
+
+        // 5.5 Hard-lock Sandbox LAB isolation (CLU-AUTH-03): localhost only, zero VPS link
+        if (m_nodeRole == "sandbox_lab") {
+            m_bindHost = "127.0.0.1";
+            m_vpsMasterUrl.clear();
+            m_clusterAutoSync = false;
+        }
 
         // 6. Ensure default paths are absolute and directories exist
         resolvePaths();
@@ -116,6 +142,13 @@ public:
     std::string getNodeRole() const {
         std::lock_guard<std::mutex> lk(m_cfgMutex);
         return m_nodeRole;
+    }
+    bool isSandboxLab() const {
+        std::lock_guard<std::mutex> lk(m_cfgMutex);
+        return m_nodeRole == "sandbox_lab";
+    }
+    std::string getMysqlSchemaPrefix() const {
+        return isSandboxLab() ? "cn_lab_" : "cn_store_";
     }
     std::string getActiveDbProfile() const {
         std::lock_guard<std::mutex> lk(m_cfgMutex);
@@ -217,11 +250,13 @@ private:
     }
 
     void loadConfigFile() {
-        std::vector<fs::path> candidateConfigs = {
-            m_exeDir / "config.json",
-            m_baseDir / "config.json",
-            fs::current_path() / "config.json"
-        };
+        std::vector<fs::path> candidateConfigs;
+        if (!m_explicitConfigPath.empty()) {
+            candidateConfigs.push_back(fs::path(m_explicitConfigPath));
+        }
+        candidateConfigs.push_back(m_exeDir / "config.json");
+        candidateConfigs.push_back(m_baseDir / "config.json");
+        candidateConfigs.push_back(fs::current_path() / "config.json");
 
         for (const auto& p : candidateConfigs) {
             if (fs::exists(p)) {
@@ -352,12 +387,7 @@ private:
         if (m_masterServerUrl.empty()) {
             m_masterServerUrl = "http://127.0.0.1:8500";
         }
-        if (m_masterFallbackUrl.empty()) {
-            m_masterFallbackUrl = "http://10.0.126.159:8500";
-        }
-        if (m_tenantCode.empty()) {
-            m_tenantCode = "GP001";
-        }
+        // CLEAN-DEMO-01: Không hard-code IP LAN cũ hay mã quán mẫu GP001
     }
 
     std::string m_appRole = "slave";
@@ -371,6 +401,7 @@ private:
     std::string m_customWebDir;
     std::string m_customUploadsDir;
     std::string m_customDbPath;
+    std::string m_explicitConfigPath;
     std::string m_masterServerUrl;
     std::string m_masterFallbackUrl;
     std::string m_tenantCode;

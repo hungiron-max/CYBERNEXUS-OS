@@ -47,7 +47,7 @@
 
         async checkMediaLicense() {
             try {
-                const res = await fetch('/api/license.php?action=status', { cache: 'no-store' });
+                const res = await fetch('/api/license?action=status', { cache: 'no-store' });
                 const json = await res.json();
                 const mods = (json && json.success && json.data && Array.isArray(json.data.modules)) ? json.data.modules : [];
                 const blocked = (json && json.success && json.data && Array.isArray(json.data.blocked_modules)) ? json.data.blocked_modules : [];
@@ -108,6 +108,10 @@
 
         openModal() {
             if (!this._mediaAllowed) return;
+            if (window.innerWidth <= 768 && window.CNXJukeboxSheet) {
+                window.CNXJukeboxSheet.open();
+                return;
+            }
             let modal = document.getElementById('pos-jukebox-modal');
             if (!modal) {
                 this._createModalDOM();
@@ -441,7 +445,7 @@
                     <div class="px-5 py-2.5 border-t border-white/10 bg-slate-950 flex items-center justify-between text-xs text-slate-400 shrink-0">
                         <div class="flex items-center gap-2">
                             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span class="text-slate-300 font-mono text-[11px]">DSP Studio 24-bit PCM • SQLite Media Queue</span>
+                            <span class="text-slate-300 font-mono text-[11px]">DSP Studio 24-bit PCM • CyberNexus OS Media Queue</span>
                         </div>
                         <button type="button" onclick="POSJukebox.closeModal()" class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer">
                             ${window.cnxT?window.cnxT('js.s_pjuke.43ef8d0f','Đóng cửa sổ'):'Đóng cửa sổ'}

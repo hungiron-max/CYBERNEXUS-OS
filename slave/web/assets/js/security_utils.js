@@ -185,7 +185,7 @@
             let synced = 0;
             for (const it of items) {
                 try {
-                    const res = await fetch('/api/orders.php?action=save_order', {
+                    const res = await fetch('/api/orders?action=save_order', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(it)

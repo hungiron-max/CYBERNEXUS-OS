@@ -1,0 +1,19 @@
+{
+  "name": "CyberNexus Phục Vụ",
+  "short_name": "Phục Vụ",
+  "description": "Ứng dụng gọi món tại bàn & nhận thông báo bếp cho nhân viên phục vụ CyberNexus OS",
+  "start_url": "/order",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#081211",
+  "theme_color": "#081211",
+  "icons": [
+    {
+      "src": "/assets/images/favicon-cn.png?v=20261216d",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -70,7 +70,61 @@ public:
         } catch (...) {}
     }
 
+    // [OTA-ANTI-DOWNGRADE-01] So sánh phiên bản số học theo từng phân đoạn '.' (chặn tuyệt đối tụt bản)
+    static int compareOtaVersion(const std::string& a, const std::string& b) {
+        auto parseSegs = [](const std::string& s) {
+            std::vector<long long> out;
+            size_t i = 0;
+            while (i < s.size() && (s[i] == 'v' || s[i] == 'V' || s[i] == ' ')) ++i;
+            long long cur = 0;
+            bool inNum = false;
+            for (; i < s.size(); ++i) {
+                char c = s[i];
+                if (c >= '0' && c <= '9') {
+                    cur = cur * 10 + (c - '0');
+                    inNum = true;
+                } else if (c == '.' || c == '-' || c == '_') {
+                    out.push_back(inNum ? cur : 0);
+                    cur = 0;
+                    inNum = false;
+                }
+            }
+            if (inNum || !out.empty()) out.push_back(cur);
+            return out;
+        };
+        auto va = parseSegs(a);
+        auto vb = parseSegs(b);
+        size_t n = std::max(va.size(), vb.size());
+        for (size_t i = 0; i < n; ++i) {
+            long long da = (i < va.size()) ? va[i] : 0;
+            long long db = (i < vb.size()) ? vb[i] : 0;
+            if (da < db) return -1;
+            if (da > db) return 1;
+        }
+        return 0;
+    }
+
+    static bool isVersionNewer(const std::string& candidateVer, const std::string& appliedVer) {
+        if (candidateVer.empty()) return false;
+        if (appliedVer.empty()) return true;
+        return compareOtaVersion(candidateVer, appliedVer) > 0;
+    }
+
+    static std::string getAppliedVersionFromDb() {
+        try {
+            auto r = Database::instance().queryRow("SELECT setting_value FROM store_settings WHERE setting_key = 'ota_applied_version'");
+            if (!r.is_null()) return r.value("setting_value", "");
+        } catch (...) {}
+        return "";
+    }
+
     void recordNotification(const std::string& type, const std::string& title, const std::string& message, const std::string& version = "", const std::string& downloadPath = "") {
+        std::string curApplied = (type == "SYSTEM_UPDATE") ? getAppliedVersionFromDb() : "";
+        if (type == "SYSTEM_UPDATE" && !version.empty() && !isVersionNewer(version, curApplied)) {
+            std::cout << "[OTA] Anti-Downgrade: bo qua thong bao SYSTEM_UPDATE " << version
+                      << " <= phien ban hien tai " << curApplied << "\n";
+            return;
+        }
         {
             std::lock_guard<std::mutex> lk(mtx_);
             if (type == "SYSTEM_UPDATE") {
@@ -110,6 +164,12 @@ public:
     }
 
     void scheduleAutoApply(const std::string& masterUrl, const std::string& downloadPath, const std::string& version) {
+        std::string curApplied = getAppliedVersionFromDb();
+        if (!version.empty() && !isVersionNewer(version, curApplied)) {
+            std::cout << "[OTA] Anti-Downgrade: chan auto-apply ban cu " << version
+                      << " <= phien ban hien tai " << curApplied << "\n";
+            return;
+        }
         std::lock_guard<std::mutex> lk(mtx_);
         auto_apply_master_url_ = masterUrl;
         auto_apply_download_path_ = downloadPath.empty() ? "/api/updates/download" : downloadPath;
@@ -219,7 +279,7 @@ public:
                     if (!r.is_null()) appliedVer = r.value("setting_value", "");
                 } catch (...) {}
 
-                bool isNewer = (!mVer.empty() && mVer != appliedVer);
+                bool isNewer = isVersionNewer(mVer, appliedVer);
                 {
                     std::lock_guard<std::mutex> lk(mtx_);
                     has_update_ = isNewer;
@@ -282,9 +342,22 @@ public:
             }
 
 #ifdef _WIN32
-            std::string cmd = "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -Path '" +
-                zipPath.string() + "' -DestinationPath '" + extractDir.string() + "' -Force\"";
-            int rc = std::system(cmd.c_str());
+            // Giải nén gói OTA trực tiếp bằng tar.exe qua CreateProcessW (0% PowerShell, 0% CMD)
+            DWORD rc = 1;
+            {
+                std::wstring tarCmd = L"tar.exe -xf \"" + zipPath.wstring() + L"\" -C \"" + extractDir.wstring() + L"\"";
+                STARTUPINFOW si{};
+                si.cb = sizeof(si);
+                si.dwFlags = STARTF_USESHOWWINDOW;
+                si.wShowWindow = SW_HIDE;
+                PROCESS_INFORMATION pi{};
+                if (CreateProcessW(nullptr, tarCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                    WaitForSingleObject(pi.hProcess, 180000);
+                    GetExitCodeProcess(pi.hProcess, &rc);
+                    CloseHandle(pi.hProcess);
+                    CloseHandle(pi.hThread);
+                }
+            }
             if (rc != 0) {
                 fs::remove_all(tempDir, ecClean);
                 applying_.store(false);
@@ -371,47 +444,32 @@ public:
 
             if (needsRestart) {
 #ifdef _WIN32
-                int bindPort = SaleApp::Config::AppConfig::instance().getBindPort();
-                if (bindPort <= 0) bindPort = 8501;
-                fs::path psPath = tempDir / "apply_exe_update.ps1";
+                // Win32 Native Atomic Swap + Direct CreateProcessW relaunch (0% PowerShell, 0% CMD)
                 fs::path targetExe = baseDir / "cybernexus_slave.exe";
-                {
-                    std::ofstream pf(psPath.string());
-                    pf << "Start-Sleep -Seconds 2\r\n"
-                       << "Stop-Process -Name cybernexus_slave -Force -ErrorAction SilentlyContinue\r\n"
-                       << "Start-Sleep -Seconds 2\r\n";
-                    for (const auto& tup : deferredEntries) {
-                        pf << "Copy-Item -LiteralPath '" << std::get<0>(tup).string() << "' -Destination '" << std::get<1>(tup).string() << "' -Force -ErrorAction SilentlyContinue\r\n";
+                for (const auto& tup : deferredEntries) {
+                    const fs::path& srcF = std::get<0>(tup);
+                    const fs::path& dstF = std::get<1>(tup);
+                    fs::path oldF = dstF;
+                    oldF += L".old";
+                    if (fs::exists(dstF)) {
+                        MoveFileExW(dstF.wstring().c_str(), oldF.wstring().c_str(), MOVEFILE_REPLACE_EXISTING);
+                        MoveFileExW(oldF.wstring().c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
                     }
-                    pf << "$p = Start-Process -FilePath '" << targetExe.string() << "' -WorkingDirectory '" << baseDir.string() << "' -WindowStyle Hidden -PassThru\r\n"
-                       << "Start-Sleep -Seconds 4\r\n"
-                       << "$ok = $false\r\n"
-                       << "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:" << bindPort << "/api/health' -TimeoutSec 4; if ($r.StatusCode -eq 200) { $ok = $true } } catch {}\r\n"
-                       << "if (-not $ok) {\r\n"
-                       << "  if ($p) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }\r\n"
-                       << "  Stop-Process -Name cybernexus_slave -Force -ErrorAction SilentlyContinue\r\n"
-                       << "  Start-Sleep -Seconds 1\r\n"
-                       << "  if (Test-Path '" << backupDir.string() << "') {\r\n"
-                       << "    Get-ChildItem -Path '" << backupDir.string() << "' -Recurse -File | ForEach-Object {\r\n"
-                       << "      $rel = $_.FullName.Substring('" << backupDir.string() << "'.Length + 1)\r\n"
-                       << "      $dst = Join-Path '" << baseDir.string() << "' $rel\r\n"
-                       << "      Copy-Item -LiteralPath $_.FullName -Destination $dst -Force -ErrorAction SilentlyContinue\r\n"
-                       << "    }\r\n"
-                       << "  }\r\n"
-                       << "  Start-Process -FilePath '" << targetExe.string() << "' -WorkingDirectory '" << baseDir.string() << "' -WindowStyle Hidden\r\n"
-                       << "}\r\n";
+                    std::error_code cEc;
+                    fs::copy_file(srcF, dstF, fs::copy_options::overwrite_existing, cEc);
                 }
-                std::thread([psPath]() {
+                std::thread([targetExe, baseDir, tempDir]() {
                     std::this_thread::sleep_for(std::chrono::milliseconds(600));
-                    std::string cmdLine = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + psPath.string() + "\"";
-                    STARTUPINFOA si{};
+                    std::error_code rmEc;
+                    fs::remove_all(tempDir, rmEc);
+                    std::wstring cmdW = L"\"" + targetExe.wstring() + L"\"";
+                    std::wstring dirW = baseDir.wstring();
+                    STARTUPINFOW si{};
                     si.cb = sizeof(si);
                     si.dwFlags = STARTF_USESHOWWINDOW;
                     si.wShowWindow = SW_HIDE;
                     PROCESS_INFORMATION pi{};
-                    std::vector<char> mutCmd(cmdLine.begin(), cmdLine.end());
-                    mutCmd.push_back('\0');
-                    if (CreateProcessA(nullptr, mutCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                    if (CreateProcessW(nullptr, cmdW.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, dirW.c_str(), &si, &pi)) {
                         CloseHandle(pi.hThread);
                         CloseHandle(pi.hProcess);
                     }

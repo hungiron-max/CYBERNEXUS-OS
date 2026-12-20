@@ -25,7 +25,7 @@ Object.assign(POS, {
         modal.classList.add('open');
 
         try {
-            const res = await fetch('api/finance.php?action=shift_status');
+            const res = await fetch('api/finance?action=shift_status');
             const data = await res.json();
             if (!data.success) throw new Error(data.message || (window.cnxT?window.cnxT('js.s_shift.571fa29c','Lỗi tải trạng thái ca'):'Lỗi tải trạng thái ca'));
 
@@ -229,7 +229,7 @@ Object.assign(POS, {
         const openingCash = parseFloat(document.getElementById('shift-opening-cash-input')?.value) || 0;
         const note = document.getElementById('shift-opening-note-input')?.value.trim() || (window.cnxT?window.cnxT('js.s_shift.4806c247','Mở ca chuẩn'):'Mở ca chuẩn');
         try {
-            const res = await fetch('api/finance.php?action=open_shift', {
+            const res = await fetch('api/finance?action=open_shift', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ opening_cash: openingCash, note })
@@ -257,7 +257,7 @@ Object.assign(POS, {
         }
 
         try {
-            const res = await fetch('api/finance.php?action=add_cash_tx', {
+            const res = await fetch('api/finance?action=add_cash_tx', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ trans_type: transType, category, amount, reason })
@@ -285,7 +285,7 @@ Object.assign(POS, {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_shift.55ee8b8c','Xác nhận chốt kết ca và gửi biên bản đối soát két tiền lên Quản trị / Kế toán?'):'Xác nhận chốt kết ca và gửi biên bản đối soát két tiền lên Quản trị / Kế toán?')))) return;
 
         try {
-            const res = await fetch('api/finance.php?action=close_shift', {
+            const res = await fetch('api/finance?action=close_shift', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -329,7 +329,7 @@ Object.assign(POS, {
         }
 
         // Ghi nhận Kiểm toán nội bộ hành vi In tạm tính
-        fetch('api/orders.php?action=log_audit', {
+        fetch('api/orders?action=log_audit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -625,7 +625,7 @@ Object.assign(POS, {
         `;
 
         try {
-            let url = `api/orders.php?action=history&limit=150`;
+            let url = `api/orders?action=history&limit=150`;
             if (search) url += `&search=${encodeURIComponent(search)}`;
             if (dateFrom) url += `&date_from=${encodeURIComponent(dateFrom)}`;
             if (dateTo) url += `&date_to=${encodeURIComponent(dateTo)}`;
@@ -687,6 +687,35 @@ Object.assign(POS, {
             if (sCount) sCount.innerText = `${completedOrders} / ${orders.length} ${window.cnxT?window.cnxT('js.m_sa.61abc818','đơn'):'đơn'}`;
 
             let html = '';
+            const getSourceBadge = (o) => {
+                const code = String(o.order_code || '').toUpperCase();
+                const cname = String(o.customer_name || '');
+                const ot = String(o.order_type || 'pos').toLowerCase();
+                const tcode = String(o.table_code || '').toUpperCase();
+                const role = String(o.created_by_role || '').toLowerCase();
+                if (/^GR\d/.test(code) || /\[GrabFood\]/i.test(cname)) {
+                    return '<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 font-bold text-[10px] whitespace-nowrap">🟢 GrabFood</span>';
+                }
+                if (/^SP\d/.test(code) || /\[ShopeeFood\]/i.test(cname)) {
+                    return '<span class="px-2 py-0.5 rounded-md bg-orange-500/20 border border-orange-500/30 text-orange-300 font-bold text-[10px] whitespace-nowrap">🟠 ShopeeFood</span>';
+                }
+                if (/^BE\d/.test(code) || /\[BeFood\]/i.test(cname)) {
+                    return '<span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold text-[10px] whitespace-nowrap">🟡 BeFood</span>';
+                }
+                if (/^ON\d|^ONL/i.test(code) || tcode === 'ONLINE' || ot === 'delivery' || ot === 'online') {
+                    return '<span class="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-500/30 text-sky-300 font-bold text-[10px] whitespace-nowrap">🌐 Web / Ship</span>';
+                }
+                if (ot === 'takeaway' || /^MV\d*/i.test(tcode)) {
+                    return '<span class="px-2 py-0.5 rounded-md bg-teal-500/20 border border-teal-500/30 text-teal-300 font-bold text-[10px] whitespace-nowrap">🛍️ Mang về</span>';
+                }
+                if (ot === 'dine_in') {
+                    return '<span class="px-2 py-0.5 rounded-md bg-fuchsia-500/20 border border-fuchsia-500/30 text-fuchsia-300 font-bold text-[10px] whitespace-nowrap">📱 QR Bàn</span>';
+                }
+                if (role === 'waiter') {
+                    return '<span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold text-[10px] whitespace-nowrap">🧑‍🍳 Phục vụ</span>';
+                }
+                return '<span class="px-2 py-0.5 rounded-md bg-slate-700/70 border border-slate-500/30 text-slate-200 font-bold text-[10px] whitespace-nowrap">💻 POS</span>';
+            };
             orders.forEach(o => {
                 const isPaid = (o.status === 'completed');
                 const payMethodLabel = (o.payment_method === 'banking') ? 'VietQR / CK' : ((o.payment_method === 'card') ? 'Thẻ' : (window.cnxT?window.cnxT('ui.admin_html.option_7d2970d9','Tiền mặt'):'Tiền mặt'));
@@ -706,6 +735,7 @@ Object.assign(POS, {
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-mono font-bold text-sky-400 text-sm whitespace-nowrap">${o.order_code}</span>
+                                    ${getSourceBadge(o)}
                                     <span class="px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-500/30 text-purple-300 font-bold text-xs whitespace-nowrap">${o.table_code || (window.cnxT?window.cnxT('js.s_shift.3083a73f','MANG VỀ'):'MANG VỀ')}</span>
                                     <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase whitespace-nowrap ${isPaid ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">
                                         ${isPaid ? 'Đã thanh toán' : (window.cnxT?window.cnxT('js.s_inv.9d5347dd','Chưa thanh toán'):'Chưa thanh toán')}
@@ -756,7 +786,7 @@ Object.assign(POS, {
 
     async previewOrderReceipt(orderId) {
         try {
-            const res = await fetch(`api/orders.php?action=detail&order_id=${orderId}`);
+            const res = await fetch(`api/orders?action=detail&order_id=${orderId}`);
             const data = await res.json();
             if (!data.success || !data.order) {
                 alert(data.message || (window.cnxT?window.cnxT('js.s_shift.d1a7217c','Không tìm thấy thông tin hóa đơn!'):'Không tìm thấy thông tin hóa đơn!'));
@@ -772,7 +802,7 @@ Object.assign(POS, {
 
     async reprintOrderReceipt(orderId) {
         try {
-            const res = await fetch(`api/orders.php?action=detail&order_id=${orderId}`);
+            const res = await fetch(`api/orders?action=detail&order_id=${orderId}`);
             const data = await res.json();
             if (!data.success || !data.order) {
                 alert(data.message || (window.cnxT?window.cnxT('js.s_shift.d1a7217c','Không tìm thấy thông tin hóa đơn!'):'Không tìm thấy thông tin hóa đơn!'));
@@ -852,7 +882,7 @@ Object.assign(POS, {
         }
 
         try {
-            const res = await fetch(`api/reports.php?action=pos_shift_report&date_from=${dateFrom}&date_to=${dateTo}`);
+            const res = await fetch(`api/reports?action=pos_shift_report&date_from=${dateFrom}&date_to=${dateTo}`);
             const json = await res.json();
             if (!json.success || !json.data) {
                 contentEl.innerHTML = `<div class="p-8 text-center text-rose-400">${window.cnxT?window.cnxT('js.s_shift.c47188ac','Không thể tải báo cáo doanh thu'):'Không thể tải báo cáo doanh thu'}</div>`;

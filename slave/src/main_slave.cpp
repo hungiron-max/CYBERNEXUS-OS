@@ -13,6 +13,8 @@
 #include "auth.hpp"
 #include "slave_handlers.hpp"
 #include "slave_tunnel.h"
+#include "slave_local_ssl.hpp"
+#include "slave_mobile_staff.hpp"
 #include "pin_vault.hpp"
 #include "slave_net_info.h"
 #include "slave_updater.h"
@@ -160,9 +162,11 @@ static nlohmann::json verifyWebIntegrity(const fs::path& webRoot) {
 }
 
 static httplib::Server* g_server = nullptr;
+static httplib::Server* g_httpsServer = nullptr;
 
 void signalHandler(int signum) {
     std::cout << "\n[Slave] Nhan tin hieu dung (" << signum << "), dang dong may chu an toan..." << std::endl;
+    if (g_httpsServer) g_httpsServer->stop();
     if (g_server) g_server->stop();
     Database::instance().close();
     std::cout << "[Slave] May chu POS Slave da dung hoan toan." << std::endl;
@@ -190,6 +194,45 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     std::cout << "[DB Slave] Mo CSDL POS thanh cong: " << dbPath << std::endl;
+
+    // 2b. Auto-Backup định kỳ nội bộ tại quán (mỗi 6 giờ, chỉ lưu cục bộ & giữ 7 bản — KHÔNG tự đẩy lên VPS)
+    std::thread([dbPath]() {
+        std::this_thread::sleep_for(std::chrono::seconds(120));
+        while (true) {
+            try {
+                namespace fs = std::filesystem;
+                fs::path backupDir = AppConfig::instance().getBaseDir() / "backups";
+                std::error_code ec;
+                fs::create_directories(backupDir, ec);
+                std::time_t now = std::time(nullptr);
+                std::tm tmBuf{};
+#ifdef _WIN32
+                localtime_s(&tmBuf, &now);
+#else
+                localtime_r(&now, &tmBuf);
+#endif
+                char ts[32];
+                std::strftime(ts, sizeof(ts), "%Y%m%d_%H%M%S", &tmBuf);
+                fs::path snapPath = backupDir / (std::string("auto_") + ts + ".db");
+                std::string esc = snapPath.string();
+                size_t pos = 0;
+                while ((pos = esc.find("'", pos)) != std::string::npos) { esc.replace(pos, 1, "''"); pos += 2; }
+                Database::instance().execute("VACUUM INTO '" + esc + "'");
+
+                // Rotate: keep 7 newest auto_*.db
+                std::vector<fs::path> autos;
+                for (const auto& e : fs::directory_iterator(backupDir, ec)) {
+                    if (e.is_regular_file(ec) && e.path().filename().string().rfind("auto_", 0) == 0 && e.path().extension() == ".db")
+                        autos.push_back(e.path());
+                }
+                if (autos.size() > 7) {
+                    std::sort(autos.begin(), autos.end(), [](const fs::path& a, const fs::path& b) { return a.filename().string() < b.filename().string(); });
+                    for (size_t i = 0; i + 7 < autos.size(); ++i) fs::remove(autos[i], ec);
+                }
+            } catch (...) {}
+            std::this_thread::sleep_for(std::chrono::hours(6));
+        }
+    }).detach();
 
     // 3. Chế độ Slave POS: SuperAdmin bị vô hiệu hóa 100% & đảm bảo cột schema local_license_cache
     LicenseService::instance().setSuperAdminMode(false);
@@ -266,10 +309,35 @@ int main(int argc, char* argv[]) {
         )");
     } catch (...) {}
 
-    // 4. Khởi tạo HTTP Server
+    // 4. Khởi tạo Local Root CA + HTTPS 8443 song song với HTTP 8501
+    SlaveMobileStaff::ensureSchema(Database::instance());
+    int httpsPort = 8443;
+    if (const char* envHttpsPort = std::getenv("CYBERNEXUS_HTTPS_PORT"); envHttpsPort && *envHttpsPort) {
+        int p = std::atoi(envHttpsPort);
+        if (p > 0 && p < 65536) httpsPort = p;
+    }
+    LocalSslPaths sslInfo;
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    sslInfo = LocalSslManager::ensureReady(config.getDatabasePath().parent_path(), httpsPort, false);
+    if (sslInfo.ready) {
+        std::cout << "[Slave SSL] Local Root CA & Server Cert san sang cho IP: " << sslInfo.primaryLanIp << " (HTTPS :" << sslInfo.httpsPort << ")" << std::endl;
+    } else {
+        std::cerr << "[Slave SSL] Khong khoi tao duoc HTTPS Local CA: " << sslInfo.error << std::endl;
+    }
+#endif
+
+    // Khởi tạo HTTP Server (8501)
     httplib::Server svr;
     g_server = &svr;
 
+    fs::path webDir = config.getWebDir();
+    fs::path assetsDir = webDir / "assets";
+    fs::path uploadsDir = config.getUploadsDir();
+    fs::path baseMediaDir = config.getBaseDir() / "assets" / "media";
+    try { fs::create_directories(baseMediaDir); } catch (...) {}
+
+    // Đóng gói toàn bộ đăng ký route để dùng chung 100% cho cả HTTP 8501 và HTTPS 8443
+    auto configureServerRoutes = [&](httplib::Server& svr) {
     svr.set_default_headers({
         {"X-Content-Type-Options", "nosniff"},
         {"X-Frame-Options", "SAMEORIGIN"},
@@ -277,7 +345,7 @@ int main(int argc, char* argv[]) {
         {"Access-Control-Allow-Origin", "*"},
         {"Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"},
         {"Access-Control-Allow-Headers", "Content-Type, Authorization, X-Idempotency-Key"},
-        {"Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"}
+        {"Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"}
     });
 
     svr.Options(".*", [](const httplib::Request&, httplib::Response& res) {
@@ -289,6 +357,26 @@ int main(int argc, char* argv[]) {
     svr.set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
         const std::string& p = req.path;
         if (req.method == "OPTIONS") return httplib::Server::HandlerResponse::Unhandled;
+
+        // PERF-SLAVE-IDM-01: Chặn IDM / trình bắt link download thăm dò các route âm thanh/media
+        {
+            bool isMediaPath = (p == "/api/media/play" ||
+                                p.rfind("/assets/audio/", 0) == 0 ||
+                                p.rfind("/assets/media/", 0) == 0 ||
+                                p.rfind("/uploads/music/", 0) == 0);
+            if (isMediaPath && req.has_header("User-Agent")) {
+                std::string ua = req.get_header_value("User-Agent");
+                std::transform(ua.begin(), ua.end(), ua.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (ua.find("internet download manager") != std::string::npos ||
+                    ua.find("idm") != std::string::npos ||
+                    ua.find("download master") != std::string::npos ||
+                    ua.find("fdm") != std::string::npos) {
+                    res.status = 403;
+                    res.set_content("{\"success\":false,\"code\":\"DOWNLOADER_BLOCKED\",\"message\":\"IDM/Download Manager is blocked on media streams.\"}", "application/json; charset=utf-8");
+                    return httplib::Server::HandlerResponse::Handled;
+                }
+            }
+        }
 
         // ANTISPAM-07: Chống Payload Flood (> 2MB cho mọi API không phải upload media)
         bool isUploadPath = (p.find("/upload") != std::string::npos);
@@ -354,16 +442,24 @@ int main(int argc, char* argv[]) {
                             st.winStart = nowIps;
                             st.winCount = 0;
                         }
-                        st.winCount++;
 
                         // WAF Signature probe detection
                         std::string lowP = p;
                         std::transform(lowP.begin(), lowP.end(), lowP.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                        bool isStaticAsset = (lowP.rfind("/assets/", 0) == 0 || lowP.rfind("/uploads/", 0) == 0 ||
+                                              lowP.rfind("/img/", 0) == 0 || lowP.rfind("/locales/", 0) == 0 ||
+                                              lowP.rfind("/favicon", 0) == 0 || lowP == "/staff-manifest.json" ||
+                                              lowP == "/staff-sw.js" || lowP == "/customer-sw.js");
+                        bool hasStaffAuth = req.has_header("Authorization") ||
+                                            (req.has_header("Cookie") && req.get_header_value("Cookie").find("pos_token=") != std::string::npos);
+                        if (!isStaticAsset) {
+                            st.winCount++;
+                        }
                         bool isProbe = (lowP.find("/.env") != std::string::npos || lowP.find("/wp-admin") != std::string::npos ||
                                         lowP.find("/wp-login") != std::string::npos || lowP.find("/phpmyadmin") != std::string::npos ||
                                         lowP.find("..") != std::string::npos || lowP.find("<script") != std::string::npos ||
                                         lowP.find("union%20select") != std::string::npos);
-                        bool isFlood = (st.winCount > 80);
+                        bool isFlood = (!isStaticAsset && !hasStaffAuth && st.winCount == 300);
                         if (isProbe || isFlood) {
                             st.strikes++;
                             std::string reason = isProbe ? ("WAF Probe: " + p.substr(0, 64)) : ("HTTP Flood (" + std::to_string(st.winCount) + " req/10s)");
@@ -406,6 +502,7 @@ int main(int argc, char* argv[]) {
             p.rfind("/api/license", 0) != 0 &&
             p.rfind("/api/wan_tunnel", 0) != 0 &&
             p.rfind("/api/health", 0) != 0 &&
+            p.rfind("/api/ssl", 0) != 0 &&
             p.rfind("/api/system/integrity", 0) != 0 &&
             p.rfind("/api/system/updates", 0) != 0 &&
             !LicenseService::instance().isSystemActive(&licCode, &licReason)) {
@@ -517,13 +614,44 @@ int main(int argc, char* argv[]) {
         if (!isMediaPath) return httplib::Server::HandlerResponse::Unhandled;
         auto userOpt = AuthService::instance().authenticate(req);
         if (!userOpt.has_value()) {
+            bool isGuestJukeboxPath = (
+                p == "/api/media/tracks" ||
+                p == "/api/media/jukebox/status" ||
+                p == "/api/media/jukebox/request" ||
+                p == "/api/media/jukebox/vote"
+            );
+            if (isGuestJukeboxPath) {
+                std::string clientIp = req.remote_addr.empty() ? "127.0.0.1" : req.remote_addr;
+                int vipMins = 180;
+                try {
+                    fs::path qCfg = SaleApp::Config::AppConfig::instance().getBaseDir() / "config" / "router_qos.json";
+                    if (!fs::exists(qCfg)) qCfg = fs::path("config/router_qos.json");
+                    if (fs::exists(qCfg)) {
+                        std::ifstream qf(qCfg);
+                        nlohmann::json qj = nlohmann::json::parse(qf, nullptr, false);
+                        if (qj.is_object()) vipMins = std::max(5, qj.value("vip_minutes", 180));
+                    }
+                } catch (...) {}
+                auto vipRow = Database::instance().queryRow(
+                    "SELECT CAST((julianday('now', 'localtime') - julianday(o.created_at)) * 1440 AS INTEGER) AS age_mins "
+                    "FROM wifi_marketing_leads w "
+                    "JOIN orders o ON UPPER(o.order_code) = UPPER(w.order_code) "
+                    "WHERE w.unlock_type = 'vip_order' AND w.client_ip = :ip "
+                    "AND date(o.created_at) = date('now', 'localtime') AND o.status != 'cancelled' AND o.payment_status = 'paid' "
+                    "ORDER BY w.id DESC LIMIT 1",
+                    {{":ip", clientIp}}
+                );
+                if (!vipRow.is_null() && vipRow.value("age_mins", 9999) <= vipMins) {
+                    return httplib::Server::HandlerResponse::Unhandled;
+                }
+            }
             res.status = 401;
             res.set_header("Cache-Control", "no-store");
-            res.set_content("{\"success\":false,\"authenticated\":false,\"message\":\"Vui lòng đăng nhập để truy cập kho nhạc Jukebox.\"}", "application/json; charset=utf-8");
+            res.set_content("{\"success\":false,\"authenticated\":false,\"message\":\"Vui lòng thanh toán hóa đơn và quét mã QR Jukebox để truy cập kho nhạc!\"}", "application/json; charset=utf-8");
             return httplib::Server::HandlerResponse::Handled;
         }
         // ANTISPAM-06: Chỉ Admin / Thu ngân mới được Skip, Xóa bài, Chỉnh EQ hoặc Ducking
-        if (p == "/api/media/jukebox/skip" || p == "/api/media/jukebox/remove" || p == "/api/media/eq/apply" || p == "/api/media/ducking") {
+        if (p == "/api/media/jukebox/skip" || p == "/api/media/jukebox/remove" || p == "/api/media/jukebox/playback" || p == "/api/media/eq/apply" || p == "/api/media/ducking") {
             if (userOpt->role != "admin" && userOpt->role != "cashier" && !userOpt->is_super_admin) {
                 res.status = 403;
                 res.set_content("{\"success\":false,\"message\":\"Chỉ Chủ quán hoặc Thu ngân mới có quyền điều khiển Jukebox/EQ!\"}", "application/json; charset=utf-8");
@@ -536,29 +664,18 @@ int main(int argc, char* argv[]) {
     });
 
     // Static files mount
-    fs::path webDir = config.getWebDir();
-    fs::path assetsDir = webDir / "assets";
-    fs::path uploadsDir = config.getUploadsDir();
-
     if (fs::exists(assetsDir)) {
         svr.set_mount_point("/assets", assetsDir.string());
-        std::cout << "[Slave Static] Mount /assets -> " << assetsDir.string() << std::endl;
     }
-    fs::path baseMediaDir = config.getBaseDir() / "assets" / "media";
-    try { fs::create_directories(baseMediaDir); } catch (...) {}
     svr.set_mount_point("/assets/media", baseMediaDir.string());
-    std::cout << "[Slave Static] Mount /assets/media -> " << baseMediaDir.string() << std::endl;
     if (fs::exists(uploadsDir)) {
         svr.set_mount_point("/uploads", uploadsDir.string());
-        std::cout << "[Slave Static] Mount /uploads -> " << uploadsDir.string() << std::endl;
     }
     if (fs::exists(webDir / "img")) {
         svr.set_mount_point("/img", (webDir / "img").string());
-        std::cout << "[Slave Static] Mount /img -> " << (webDir / "img").string() << std::endl;
     }
     if (fs::exists(webDir / "locales")) {
         svr.set_mount_point("/locales", (webDir / "locales").string());
-        std::cout << "[Slave Static] Mount /locales -> " << (webDir / "locales").string() << std::endl;
     }
 
     // Cache tài nguyên tĩnh hợp lý (1 giờ) để chuyển trang tức thì; không áp dụng cho /api/ hoặc HTML view
@@ -711,28 +828,29 @@ int main(int argc, char* argv[]) {
     svr.Get("/pos", serveProtectedView("index", "cashier"));
     svr.Get("/index", redirectClean("/pos"));
     svr.Get("/index.html", redirectClean("/pos"));
-    svr.Get("/index.php", redirectClean("/pos"));
 
     // Quản Trị: Chỉ Admin
     svr.Get("/admin", serveProtectedView("admin", "admin"));
+    svr.Get("/admin_mobile", serveProtectedView("admin_mobile", "admin"));
+    svr.Get("/admin_mobile.html", redirectClean("/admin_mobile"));
     svr.Get("/admin.html", redirectClean("/admin"));
-    svr.Get("/admin.php", redirectClean("/admin"));
 
     // Bếp & Pha chế: Chỉ Admin, Thu ngân, Bếp (kitchen)
     svr.Get("/kitchen", serveProtectedView("kitchen", "kitchen"));
     svr.Get("/kitchen.html", redirectClean("/kitchen"));
-    svr.Get("/kitchen.php", redirectClean("/kitchen"));
 
     // Phục vụ: Chỉ Admin, Thu ngân, Phục vụ (waiter)
     svr.Get("/order", serveProtectedView("order", "waiter"));
     svr.Get("/order.html", redirectClean("/order"));
-    svr.Get("/order.php", redirectClean("/order"));
 
     // Menu Khách Hàng Gọi Món (Customer Menu - Quét QR xem menu tự do, giữ tương thích QR cũ)
     svr.Get("/menu", serveView("customer"));
     svr.Get("/customer", redirectClean("/menu"));
     svr.Get("/customer.html", redirectClean("/menu"));
-    svr.Get("/customer.php", redirectClean("/menu"));
+
+    // POS-CFD-01: Màn Hình Phụ Khách Hàng tại Quầy (Dual-Screen 0ms & Wireless LAN Tablet)
+    svr.Get("/customer_display", serveView("customer_display"));
+    svr.Get("/customer_display.html", serveView("customer_display"));
 
     // Trang WiFi Marketing (Captive Portal)
     svr.Get("/wifi", serveView("wifi"));
@@ -751,39 +869,76 @@ int main(int argc, char* argv[]) {
         serveView("login")(req, res);
     });
     svr.Get("/login.html", redirectClean("/login"));
-    svr.Get("/login.php", redirectClean("/login"));
 
-    // Đơn Online: Chỉ Admin và Thu ngân (cashier)
-    svr.Get("/online", serveProtectedView("online_orders", "cashier"));
-    svr.Get("/online_orders", redirectClean("/online"));
-    svr.Get("/online_orders.html", redirectClean("/online"));
-    svr.Get("/online_orders.php", redirectClean("/online"));
+    // Đơn Online: Gộp toàn bộ xử lý về POS (/pos)
+    svr.Get("/online", redirectClean("/pos"));
+    svr.Get("/online_orders", redirectClean("/pos"));
+    svr.Get("/online_orders.html", redirectClean("/pos"));
 
-    // Catch-all .php alias
-    svr.Get(R"(/([\w-]+)\.php)", [serveProtectedView, serveView](const httplib::Request& req, httplib::Response& res) {
-        std::string viewName = req.matches[1];
-        if (viewName == "login") {
-            serveView(viewName)(req, res);
-        } else if (viewName == "customer") {
-            serveProtectedView(viewName, "all_authenticated")(req, res);
-        } else if (viewName == "admin") {
-            serveProtectedView(viewName, "admin")(req, res);
-        } else if (viewName == "kitchen") {
-            serveProtectedView(viewName, "kitchen")(req, res);
-        } else if (viewName == "order") {
-            serveProtectedView(viewName, "waiter")(req, res);
-        } else {
-            serveProtectedView(viewName, "cashier")(req, res);
-        }
+    // Register all Store POS APIs + Mobile Staff HTTPS/FaceID/SSL APIs
+    ApiHandlers::registerRoutes(svr);
+    SlaveMobileStaff::registerRoutes(svr, webDir, uploadsDir, sslInfo, config.getBindPort());
+    CyberNexus::PluginManager::instance().registerAllActiveRoutes(svr);
+
+    // Plugins Matrix API
+    svr.Get("/api/plugins/matrix", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(CyberNexus::PluginManager::instance().getModulesStatusMatrix().dump(2), "application/json; charset=utf-8");
     });
 
-    // Register all Store POS APIs
-    ApiHandlers::registerRoutes(svr);
+    svr.Get("/api/health", [sslInfo](const httplib::Request&, httplib::Response& res) {
+        res.set_content("{\"status\":\"healthy\",\"role\":\"slave\",\"https_port\":" + std::to_string(sslInfo.ready ? sslInfo.httpsPort : 0) + ",\"time\":" + std::to_string(std::time(nullptr)) + "}", "application/json");
+    });
+    svr.Get("/api/system/integrity", [webDir](const httplib::Request& req, httplib::Response& res) {
+        bool useCached = req.has_param("cached") && req.get_param_value("cached") == "1";
+        nlohmann::json rep;
+        if (!useCached) {
+            rep = verifyWebIntegrity(webDir);
+        } else {
+            std::lock_guard<std::mutex> lk(g_webIntegrityMtx);
+            rep = g_lastWebIntegrityReport;
+        }
+        bool isOk = rep.value("ok", false);
+        rep["success"] = isOk;
+        if (!isOk) {
+            try {
+                Database::instance().execute(R"(
+                    INSERT INTO audit_logs (action_code, action_label, severity, order_id, order_code, table_code, amount_impact, reason, user_id, user_name, user_role, details, created_at)
+                    VALUES ('WEB_INTEGRITY_TAMPERED', 'Cảnh báo file JS/HTML bị chỉnh sửa trái phép', 'CRITICAL', 0, 'INTEGRITY', 'SYSTEM', 0, 'sha256_mismatch', 0, 'System Watchdog', 'system', :dtl, datetime('now','localtime'))
+                )", {{":dtl", rep.dump()}});
+            } catch (...) {}
+        }
+        res.set_content(rep.dump(), "application/json; charset=utf-8");
+    });
 
-    // 5. Nạp các Dynamic DLL Plugin (mod_pos_core, mod_network_qos, mod_media_stream...)
+    svr.set_payload_max_length(105ULL * 1024ULL * 1024ULL);
+    }; // end configureServerRoutes
+
+    // 5. Nạp các Dynamic DLL Plugin (mod_network_qos, mod_media_stream, mod_card_payment)
+    auto readSlaveManifestVersion = [](const fs::path& baseDir) -> std::string {
+        try {
+            fs::path mf = baseDir / "build_manifest.json";
+            if (fs::exists(mf)) {
+                std::ifstream ifs(mf);
+                json j = json::parse(ifs, nullptr, false);
+                if (j.is_object() && !j.value("app_version", "").empty()) {
+                    return j.value("app_version", "");
+                }
+            }
+            fs::path vf = baseDir / "version.txt";
+            if (fs::exists(vf)) {
+                std::ifstream vfs(vf);
+                std::string vl;
+                if (std::getline(vfs, vl)) {
+                    while (!vl.empty() && (vl.back() == '\r' || vl.back() == '\n' || vl.back() == ' ')) vl.pop_back();
+                    if (!vl.empty()) return vl;
+                }
+            }
+        } catch (...) {}
+        return "unknown";
+    };
     CyberNexus::CoreContext ctx;
     ctx.dbHandle = Database::instance().getHandle();
-    ctx.appVersion = "v2.5.0";
+    ctx.appVersion = readSlaveManifestVersion(config.getBaseDir());
     ctx.hardwareHash = LicenseService::instance().getMachineId();
     ctx.isSuperAdminMode = false;
     ctx.checkLicenseStatus = [](const std::string& code) { return LicenseService::instance().isModuleEnabled(code); };
@@ -800,13 +955,10 @@ int main(int argc, char* argv[]) {
         modulesDir = envMods;
     }
     size_t nPlugins = CyberNexus::PluginManager::instance().scanAndLoadDirectory(modulesDir.string(), ctx);
-    CyberNexus::PluginManager::instance().registerAllActiveRoutes(svr);
     std::cout << "[Slave Plugins] Da quet va nap " << nPlugins << " dynamic plugin DLL tu: " << modulesDir.string() << std::endl;
 
-    // Plugins Matrix API
-    svr.Get("/api/plugins/matrix", [](const httplib::Request&, httplib::Response& res) {
-        res.set_content(CyberNexus::PluginManager::instance().getModulesStatusMatrix().dump(2), "application/json; charset=utf-8");
-    });
+    // Gắn toàn bộ route vào HTTP Server (8501)
+    configureServerRoutes(svr);
 
     // 6. Background Heartbeat Worker Thread (Auto-Sync License với Master mỗi 30 phút)
     static std::atomic<bool> s_heartbeatRunning{true};
@@ -906,29 +1058,33 @@ int main(int argc, char* argv[]) {
                 continue;
             }
 
-            std::string masterUrl = AppConfig::instance().getMasterServerUrl();
-            if (masterUrl.empty()) masterUrl = "http://127.0.0.1:8500";
+            std::string primaryUrl = AppConfig::instance().getMasterServerUrl();
+            if (primaryUrl.empty()) primaryUrl = "http://127.0.0.1:8500";
             std::string fbUrl = AppConfig::instance().getMasterFallbackUrl();
-            if (retryCount >= 1 && !fbUrl.empty() && fbUrl != masterUrl && (retryCount % 2 == 1)) {
-                masterUrl = fbUrl;
-            }
+            std::string masterUrl = primaryUrl;
             std::string mid = LicenseService::instance().getMachineId();
 
-            std::string curAppVer = "2.1.8";
+            std::string curAppVer = "unknown";
             try {
-                std::ifstream vfs(AppConfig::instance().getBaseDir() / "version.txt");
-                std::string vl;
-                if (std::getline(vfs, vl) && !vl.empty()) {
-                    while (!vl.empty() && (vl.back() == '\r' || vl.back() == '\n' || vl.back() == ' ')) vl.pop_back();
-                    if (!vl.empty()) curAppVer = vl;
+                fs::path mf = AppConfig::instance().getBaseDir() / "build_manifest.json";
+                if (fs::exists(mf)) {
+                    std::ifstream mfs(mf);
+                    json mj = json::parse(mfs, nullptr, false);
+                    if (mj.is_object() && !mj.value("app_version", "").empty()) {
+                        curAppVer = mj.value("app_version", "");
+                    }
+                }
+                if (curAppVer == "unknown") {
+                    std::ifstream vfs(AppConfig::instance().getBaseDir() / "version.txt");
+                    std::string vl;
+                    if (std::getline(vfs, vl) && !vl.empty()) {
+                        while (!vl.empty() && (vl.back() == '\r' || vl.back() == '\n' || vl.back() == ' ')) vl.pop_back();
+                        if (!vl.empty()) curAppVer = vl;
+                    }
                 }
             } catch (...) {}
 
             try {
-                httplib::Client cli(masterUrl);
-                cli.set_connection_timeout(5, 0);
-                cli.set_read_timeout(pollTimeoutSec + 15, 0);
-
                 json netGeo = SlaveNetInfoService::instance().toJson();
                 json runtime = {
                     {"uptime_sec", SlaveTunnelStatus::instance().getUptimeSec()},
@@ -952,7 +1108,24 @@ int main(int argc, char* argv[]) {
                     {"runtime", runtime}
                 };
 
-                auto res = cli.Post("/api/license/poll", pollReq.dump(), "application/json");
+                auto doPoll = [&](const std::string& targetUrl) {
+                    httplib::Client cli(targetUrl);
+                    cli.set_connection_timeout(5, 0);
+                    cli.set_read_timeout(pollTimeoutSec + 15, 0);
+                    return cli.Post("/api/license/poll", pollReq.dump(), "application/json");
+                };
+
+                // [NET-LAN-TUN-01] Luon uu tien Master Chinh truoc; chi fallback tuc thi khi loi mang (!res)
+                // Khong bao gio de loi timeout cua Master Du Phong che mat ma loi HTTP that (403/404) tu Master Chinh!
+                masterUrl = primaryUrl;
+                auto res = doPoll(primaryUrl);
+                if (!res && !fbUrl.empty() && fbUrl != primaryUrl) {
+                    auto fbRes = doPoll(fbUrl);
+                    if (fbRes) {
+                        res = std::move(fbRes);
+                        masterUrl = fbUrl;
+                    }
+                }
                 if (res && res->status == 200) {
                     json resp = json::parse(res->body, nullptr, false);
                     if (resp.is_object() && resp.value("success", false)) {
@@ -1023,8 +1196,11 @@ int main(int argc, char* argv[]) {
                                     LicenseService::instance().verifyLicenseOnline(key, mid);
                                     sendAckAfter = !cmdId.empty();
                                 } else if (cmdType == "SYNC_DB_BACKUP") {
-                                    // SYNC-01: On-demand SQLite snapshot -> upload to Master (only when Master commands)
-                                    try {
+                                    // SYNC-01: On-demand SQLite snapshot -> upload to Master (only when cloud_sync_backup is enabled by SuperAdmin)
+                                    if (!LicenseService::instance().isModuleEnabled("cloud_sync_backup")) {
+                                        cmdOk = false;
+                                        sendAckAfter = !cmdId.empty();
+                                    } else try {
                                         namespace fs = std::filesystem;
                                         fs::path backupDir = AppConfig::instance().getBaseDir() / "backups";
                                         std::error_code ec;
@@ -1057,6 +1233,89 @@ int main(int argc, char* argv[]) {
                                         cmdOk = false;
                                     }
                                     sendAckAfter = !cmdId.empty();
+                                } else if (cmdType == "RESTORE_DB_BACKUP") {
+                                    // Restore toàn phần hoặc Nhân bản Menu/Công thức từ chuỗi quán
+                                    try {
+                                        namespace fs = std::filesystem;
+                                        json payload = cmd.contains("payload") && cmd["payload"].is_object() ? cmd["payload"] : json::object();
+                                        std::string dlUrl = payload.value("download_url", "");
+                                        std::string expSha = payload.value("sha256", "");
+                                        std::string mode = payload.value("mode", "full");
+                                        if (dlUrl.empty()) {
+                                            cmdOk = false;
+                                        } else {
+                                            httplib::Client dcli(masterUrl);
+                                            dcli.set_connection_timeout(10);
+                                            dcli.set_read_timeout(120);
+                                            httplib::Headers dhdrs = {{"X-License-Key", key}, {"X-Machine-Id", mid}};
+                                            auto dres = dcli.Get(dlUrl.c_str(), dhdrs);
+                                            if (!dres || dres->status != 200 || dres->body.size() < 100 ||
+                                                dres->body.rfind("SQLite format 3", 0) != 0 ||
+                                                (!expSha.empty() && AuthService::sha256(dres->body) != expSha)) {
+                                                cmdOk = false;
+                                            } else {
+                                                fs::path backupDir = AppConfig::instance().getBaseDir() / "backups";
+                                                std::error_code ec;
+                                                fs::create_directories(backupDir, ec);
+                                                std::time_t now = std::time(nullptr);
+                                                std::string tsStr = std::to_string(static_cast<long long>(now));
+                                                fs::path preSnap = backupDir / ("pre_" + mode + "_" + tsStr + ".db");
+                                                std::string escPre = preSnap.string();
+                                                size_t p1 = 0; while ((p1 = escPre.find("'", p1)) != std::string::npos) { escPre.replace(p1, 1, "''"); p1 += 2; }
+                                                Database::instance().execute("VACUUM INTO '" + escPre + "'");
+
+                                                std::string curDbPath = AppConfig::instance().getDatabasePath().string();
+                                                if (mode == "full") {
+                                                    Database::instance().close();
+                                                    fs::remove(curDbPath + "-wal", ec);
+                                                    fs::remove(curDbPath + "-shm", ec);
+                                                    {
+                                                        std::ofstream ofs(curDbPath, std::ios::binary | std::ios::trunc);
+                                                        ofs.write(dres->body.data(), static_cast<std::streamsize>(dres->body.size()));
+                                                    }
+                                                    cmdOk = Database::instance().open(curDbPath);
+                                                } else {
+                                                    fs::path srcTmp = backupDir / ("clone_src_" + tsStr + ".db");
+                                                    {
+                                                        std::ofstream ofs(srcTmp, std::ios::binary | std::ios::trunc);
+                                                        ofs.write(dres->body.data(), static_cast<std::streamsize>(dres->body.size()));
+                                                    }
+                                                    std::string escSrc = srcTmp.string();
+                                                    size_t p2 = 0; while ((p2 = escSrc.find("'", p2)) != std::string::npos) { escSrc.replace(p2, 1, "''"); p2 += 2; }
+                                                    auto& db = Database::instance();
+                                                    db.execute("ATTACH DATABASE '" + escSrc + "' AS src_db");
+                                                    const char* tplTables[] = {"categories", "menu_items", "materials", "product_recipes", "promotions", "customers"};
+                                                    for (const char* tbl : tplTables) {
+                                                        try {
+                                                            auto mainCols = db.query("SELECT name FROM pragma_table_info('" + std::string(tbl) + "')");
+                                                            auto srcCols = db.query("SELECT name FROM pragma_table_info('" + std::string(tbl) + "', 'src_db')");
+                                                            if (mainCols.empty() || srcCols.empty()) continue;
+                                                            std::unordered_set<std::string> srcSet;
+                                                            for (const auto& sc : srcCols) srcSet.insert(sc.value("name", ""));
+                                                            std::string colList;
+                                                            for (const auto& mc : mainCols) {
+                                                                std::string cn = mc.value("name", "");
+                                                                if (srcSet.count(cn)) {
+                                                                    if (!colList.empty()) colList += ",";
+                                                                    colList += "\"" + cn + "\"";
+                                                                }
+                                                            }
+                                                            if (!colList.empty()) {
+                                                                db.execute("DELETE FROM main.\"" + std::string(tbl) + "\"");
+                                                                db.execute("INSERT INTO main.\"" + std::string(tbl) + "\" (" + colList + ") SELECT " + colList + " FROM src_db.\"" + std::string(tbl) + "\"");
+                                                            }
+                                                        } catch (...) {}
+                                                    }
+                                                    db.execute("DETACH DATABASE src_db");
+                                                    fs::remove(srcTmp, ec);
+                                                    cmdOk = true;
+                                                }
+                                            }
+                                        }
+                                    } catch (...) {
+                                        cmdOk = false;
+                                    }
+                                    sendAckAfter = !cmdId.empty();
                                 } else if (cmdType == "CHECK_DB_SYNC") {
                                     // SYNC-01: On-demand lightweight table row-count check -> report to Master
                                     try {
@@ -1077,6 +1336,89 @@ int main(int argc, char* argv[]) {
                                         httplib::Headers shdrs = {{"X-License-Key", key}, {"X-Machine-Id", mid}};
                                         auto sres = scli.Post("/api/slave/db_stats", shdrs, statsBody.dump(), "application/json");
                                         cmdOk = (sres && sres->status == 200);
+                                    } catch (...) {
+                                        cmdOk = false;
+                                    }
+                                    sendAckAfter = !cmdId.empty();
+                                } else if (cmdType == "RESTORE_DB_BACKUP") {
+                                    // Restore toàn phần hoặc Nhân bản Menu/Công thức từ chuỗi quán
+                                    try {
+                                        namespace fs = std::filesystem;
+                                        json payload = cmd.contains("payload") && cmd["payload"].is_object() ? cmd["payload"] : json::object();
+                                        std::string dlUrl = payload.value("download_url", "");
+                                        std::string expSha = payload.value("sha256", "");
+                                        std::string mode = payload.value("mode", "full");
+                                        if (dlUrl.empty()) {
+                                            cmdOk = false;
+                                        } else {
+                                            httplib::Client dcli(masterUrl);
+                                            dcli.set_connection_timeout(10);
+                                            dcli.set_read_timeout(120);
+                                            httplib::Headers dhdrs = {{"X-License-Key", key}, {"X-Machine-Id", mid}};
+                                            auto dres = dcli.Get(dlUrl.c_str(), dhdrs);
+                                            if (!dres || dres->status != 200 || dres->body.size() < 100 ||
+                                                dres->body.rfind("SQLite format 3", 0) != 0 ||
+                                                (!expSha.empty() && AuthService::sha256(dres->body) != expSha)) {
+                                                cmdOk = false;
+                                            } else {
+                                                fs::path backupDir = AppConfig::instance().getBaseDir() / "backups";
+                                                std::error_code ec;
+                                                fs::create_directories(backupDir, ec);
+                                                std::time_t now = std::time(nullptr);
+                                                std::string tsStr = std::to_string(static_cast<long long>(now));
+                                                fs::path preSnap = backupDir / ("pre_" + mode + "_" + tsStr + ".db");
+                                                std::string escPre = preSnap.string();
+                                                size_t p1 = 0; while ((p1 = escPre.find("'", p1)) != std::string::npos) { escPre.replace(p1, 1, "''"); p1 += 2; }
+                                                Database::instance().execute("VACUUM INTO '" + escPre + "'");
+
+                                                std::string curDbPath = AppConfig::instance().getDatabasePath().string();
+                                                if (mode == "full") {
+                                                    Database::instance().close();
+                                                    fs::remove(curDbPath + "-wal", ec);
+                                                    fs::remove(curDbPath + "-shm", ec);
+                                                    {
+                                                        std::ofstream ofs(curDbPath, std::ios::binary | std::ios::trunc);
+                                                        ofs.write(dres->body.data(), static_cast<std::streamsize>(dres->body.size()));
+                                                    }
+                                                    cmdOk = Database::instance().open(curDbPath);
+                                                } else {
+                                                    fs::path srcTmp = backupDir / ("clone_src_" + tsStr + ".db");
+                                                    {
+                                                        std::ofstream ofs(srcTmp, std::ios::binary | std::ios::trunc);
+                                                        ofs.write(dres->body.data(), static_cast<std::streamsize>(dres->body.size()));
+                                                    }
+                                                    std::string escSrc = srcTmp.string();
+                                                    size_t p2 = 0; while ((p2 = escSrc.find("'", p2)) != std::string::npos) { escSrc.replace(p2, 1, "''"); p2 += 2; }
+                                                    auto& db = Database::instance();
+                                                    db.execute("ATTACH DATABASE '" + escSrc + "' AS src_db");
+                                                    const char* tplTables[] = {"categories", "menu_items", "materials", "product_recipes", "promotions", "customers"};
+                                                    for (const char* tbl : tplTables) {
+                                                        try {
+                                                            auto mainCols = db.query("SELECT name FROM pragma_table_info('" + std::string(tbl) + "')");
+                                                            auto srcCols = db.query("SELECT name FROM pragma_table_info('" + std::string(tbl) + "', 'src_db')");
+                                                            if (mainCols.empty() || srcCols.empty()) continue;
+                                                            std::unordered_set<std::string> srcSet;
+                                                            for (const auto& sc : srcCols) srcSet.insert(sc.value("name", ""));
+                                                            std::string colList;
+                                                            for (const auto& mc : mainCols) {
+                                                                std::string cn = mc.value("name", "");
+                                                                if (srcSet.count(cn)) {
+                                                                    if (!colList.empty()) colList += ",";
+                                                                    colList += "\"" + cn + "\"";
+                                                                }
+                                                            }
+                                                            if (!colList.empty()) {
+                                                                db.execute("DELETE FROM main.\"" + std::string(tbl) + "\"");
+                                                                db.execute("INSERT INTO main.\"" + std::string(tbl) + "\" (" + colList + ") SELECT " + colList + " FROM src_db.\"" + std::string(tbl) + "\"");
+                                                            }
+                                                        } catch (...) {}
+                                                    }
+                                                    db.execute("DETACH DATABASE src_db");
+                                                    fs::remove(srcTmp, ec);
+                                                    cmdOk = true;
+                                                }
+                                            }
+                                        }
                                     } catch (...) {
                                         cmdOk = false;
                                     }
@@ -1121,6 +1463,89 @@ int main(int argc, char* argv[]) {
                                             {{":tj", themeStr}}
                                         );
                                         std::cout << "[Theme Studio] Da dong bo giao dien moi tu Master!\n";
+                                    } catch (...) {
+                                        cmdOk = false;
+                                    }
+                                    sendAckAfter = !cmdId.empty();
+                                } else if (cmdType == "RESTORE_DB_BACKUP") {
+                                    // Restore toàn phần hoặc Nhân bản Menu/Công thức từ chuỗi quán
+                                    try {
+                                        namespace fs = std::filesystem;
+                                        json payload = cmd.contains("payload") && cmd["payload"].is_object() ? cmd["payload"] : json::object();
+                                        std::string dlUrl = payload.value("download_url", "");
+                                        std::string expSha = payload.value("sha256", "");
+                                        std::string mode = payload.value("mode", "full");
+                                        if (dlUrl.empty()) {
+                                            cmdOk = false;
+                                        } else {
+                                            httplib::Client dcli(masterUrl);
+                                            dcli.set_connection_timeout(10);
+                                            dcli.set_read_timeout(120);
+                                            httplib::Headers dhdrs = {{"X-License-Key", key}, {"X-Machine-Id", mid}};
+                                            auto dres = dcli.Get(dlUrl.c_str(), dhdrs);
+                                            if (!dres || dres->status != 200 || dres->body.size() < 100 ||
+                                                dres->body.rfind("SQLite format 3", 0) != 0 ||
+                                                (!expSha.empty() && AuthService::sha256(dres->body) != expSha)) {
+                                                cmdOk = false;
+                                            } else {
+                                                fs::path backupDir = AppConfig::instance().getBaseDir() / "backups";
+                                                std::error_code ec;
+                                                fs::create_directories(backupDir, ec);
+                                                std::time_t now = std::time(nullptr);
+                                                std::string tsStr = std::to_string(static_cast<long long>(now));
+                                                fs::path preSnap = backupDir / ("pre_" + mode + "_" + tsStr + ".db");
+                                                std::string escPre = preSnap.string();
+                                                size_t p1 = 0; while ((p1 = escPre.find("'", p1)) != std::string::npos) { escPre.replace(p1, 1, "''"); p1 += 2; }
+                                                Database::instance().execute("VACUUM INTO '" + escPre + "'");
+
+                                                std::string curDbPath = AppConfig::instance().getDatabasePath().string();
+                                                if (mode == "full") {
+                                                    Database::instance().close();
+                                                    fs::remove(curDbPath + "-wal", ec);
+                                                    fs::remove(curDbPath + "-shm", ec);
+                                                    {
+                                                        std::ofstream ofs(curDbPath, std::ios::binary | std::ios::trunc);
+                                                        ofs.write(dres->body.data(), static_cast<std::streamsize>(dres->body.size()));
+                                                    }
+                                                    cmdOk = Database::instance().open(curDbPath);
+                                                } else {
+                                                    fs::path srcTmp = backupDir / ("clone_src_" + tsStr + ".db");
+                                                    {
+                                                        std::ofstream ofs(srcTmp, std::ios::binary | std::ios::trunc);
+                                                        ofs.write(dres->body.data(), static_cast<std::streamsize>(dres->body.size()));
+                                                    }
+                                                    std::string escSrc = srcTmp.string();
+                                                    size_t p2 = 0; while ((p2 = escSrc.find("'", p2)) != std::string::npos) { escSrc.replace(p2, 1, "''"); p2 += 2; }
+                                                    auto& db = Database::instance();
+                                                    db.execute("ATTACH DATABASE '" + escSrc + "' AS src_db");
+                                                    const char* tplTables[] = {"categories", "menu_items", "materials", "product_recipes", "promotions", "customers"};
+                                                    for (const char* tbl : tplTables) {
+                                                        try {
+                                                            auto mainCols = db.query("SELECT name FROM pragma_table_info('" + std::string(tbl) + "')");
+                                                            auto srcCols = db.query("SELECT name FROM pragma_table_info('" + std::string(tbl) + "', 'src_db')");
+                                                            if (mainCols.empty() || srcCols.empty()) continue;
+                                                            std::unordered_set<std::string> srcSet;
+                                                            for (const auto& sc : srcCols) srcSet.insert(sc.value("name", ""));
+                                                            std::string colList;
+                                                            for (const auto& mc : mainCols) {
+                                                                std::string cn = mc.value("name", "");
+                                                                if (srcSet.count(cn)) {
+                                                                    if (!colList.empty()) colList += ",";
+                                                                    colList += "\"" + cn + "\"";
+                                                                }
+                                                            }
+                                                            if (!colList.empty()) {
+                                                                db.execute("DELETE FROM main.\"" + std::string(tbl) + "\"");
+                                                                db.execute("INSERT INTO main.\"" + std::string(tbl) + "\" (" + colList + ") SELECT " + colList + " FROM src_db.\"" + std::string(tbl) + "\"");
+                                                            }
+                                                        } catch (...) {}
+                                                    }
+                                                    db.execute("DETACH DATABASE src_db");
+                                                    fs::remove(srcTmp, ec);
+                                                    cmdOk = true;
+                                                }
+                                            }
+                                        }
                                     } catch (...) {
                                         cmdOk = false;
                                     }
@@ -1185,7 +1610,25 @@ int main(int argc, char* argv[]) {
                         continue; // Immediately open next Long-Poll cycle
                     }
                 }
-                std::string errMsg = res ? ("HTTP " + std::to_string(res->status)) : "Không kết nối được tới Master";
+                std::string errMsg;
+                if (res) {
+                    std::string errCode;
+                    std::string errDetail;
+                    try {
+                        json ej = json::parse(res->body, nullptr, false);
+                        if (ej.is_object()) {
+                            errCode = ej.value("code", "");
+                            errDetail = ej.value("message", "");
+                        }
+                    } catch (...) {}
+                    errMsg = "HTTP " + std::to_string(res->status);
+                    if (!errCode.empty()) errMsg += " (" + errCode + ")";
+                    if (!errDetail.empty()) errMsg += ": " + errDetail;
+                    errMsg += " [" + masterUrl + "]";
+                } else {
+                    errMsg = "Không kết nối được tới " + primaryUrl;
+                    if (!fbUrl.empty() && fbUrl != primaryUrl) errMsg += " & dự phòng " + fbUrl;
+                }
                 retryCount++;
                 SlaveTunnelStatus::instance().markDisconnected(errMsg, retryCount);
             } catch (const std::exception& e) {
@@ -1208,28 +1651,32 @@ int main(int argc, char* argv[]) {
     });
     tunnelThread.detach();
 
-    svr.Post("/api/system/control", [&svr](const httplib::Request& req, httplib::Response& res) {
-        auto userOpt = AuthService::instance().authenticate(req);
-        if (!userOpt.has_value() || userOpt->role != "admin") {
-            res.status = 403;
-            res.set_content("{\"success\":false,\"message\":\"Chỉ Chủ quán (Admin) mới có quyền điều khiển máy chủ!\"}", "application/json; charset=utf-8");
-            return;
-        }
-        nlohmann::json body = nlohmann::json::object();
-        if (!req.body.empty()) body = nlohmann::json::parse(req.body, nullptr, false);
-        std::string act = body.is_object() ? body.value("action", "") : "";
-        if (act == "stop" || act == "shutdown") {
-            res.set_content("{\"success\":true,\"message\":\"Máy chủ C++ đang dừng an toàn...\"}", "application/json; charset=utf-8");
-            std::thread([&svr]() {
-                std::this_thread::sleep_for(std::chrono::milliseconds(300));
-                s_heartbeatRunning.store(false);
-                svr.stop();
-            }).detach();
-            return;
-        }
-        res.status = 400;
-        res.set_content("{\"success\":false,\"message\":\"Lệnh điều khiển không hợp lệ.\"}", "application/json; charset=utf-8");
-    });
+    auto attachControlRoute = [&](httplib::Server& targetSvr) {
+        targetSvr.Post("/api/system/control", [&svr](const httplib::Request& req, httplib::Response& res) {
+            auto userOpt = AuthService::instance().authenticate(req);
+            if (!userOpt.has_value() || userOpt->role != "admin") {
+                res.status = 403;
+                res.set_content("{\"success\":false,\"message\":\"Chỉ Chủ quán (Admin) mới có quyền điều khiển máy chủ!\"}", "application/json; charset=utf-8");
+                return;
+            }
+            nlohmann::json body = nlohmann::json::object();
+            if (!req.body.empty()) body = nlohmann::json::parse(req.body, nullptr, false);
+            std::string act = body.is_object() ? body.value("action", "") : "";
+            if (act == "stop" || act == "shutdown") {
+                res.set_content("{\"success\":true,\"message\":\"Máy chủ C++ đang dừng an toàn...\"}", "application/json; charset=utf-8");
+                std::thread([&svr]() {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                    s_heartbeatRunning.store(false);
+                    if (g_httpsServer) g_httpsServer->stop();
+                    svr.stop();
+                }).detach();
+                return;
+            }
+            res.status = 400;
+            res.set_content("{\"success\":false,\"message\":\"Lệnh điều khiển không hợp lệ.\"}", "application/json; charset=utf-8");
+        });
+    };
+    attachControlRoute(svr);
 
     // Health check & Web Integrity check (SEC-19 / SEC-INT-01)
     {
@@ -1244,42 +1691,54 @@ int main(int argc, char* argv[]) {
             } catch (...) {}
         }
     }
-    svr.Get("/api/health", [](const httplib::Request&, httplib::Response& res) {
-        res.set_content("{\"status\":\"healthy\",\"role\":\"slave\",\"time\":" + std::to_string(std::time(nullptr)) + "}", "application/json");
-    });
-    svr.Get("/api/system/integrity", [webDir](const httplib::Request& req, httplib::Response& res) {
-        bool useCached = req.has_param("cached") && req.get_param_value("cached") == "1";
-        nlohmann::json rep;
-        if (!useCached) {
-            rep = verifyWebIntegrity(webDir);
-        } else {
-            std::lock_guard<std::mutex> lk(g_webIntegrityMtx);
-            rep = g_lastWebIntegrityReport;
-        }
-        bool isOk = rep.value("ok", false);
-        rep["success"] = isOk;
-        if (!isOk) {
-            try {
-                Database::instance().execute(R"(
-                    INSERT INTO audit_logs (action_code, action_label, severity, order_id, order_code, table_code, amount_impact, reason, user_id, user_name, user_role, details, created_at)
-                    VALUES ('WEB_INTEGRITY_TAMPERED', 'Cảnh báo file JS/HTML bị chỉnh sửa trái phép', 'CRITICAL', 0, 'INTEGRITY', 'SYSTEM', 0, 'sha256_mismatch', 0, 'System Watchdog', 'system', :dtl, datetime('now','localtime'))
-                )", {{":dtl", rep.dump()}});
-            } catch (...) {}
-        }
-        res.set_content(rep.dump(), "application/json; charset=utf-8");
-    });
 
-    svr.set_payload_max_length(105ULL * 1024ULL * 1024ULL);
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+    std::unique_ptr<httplib::SSLServer> httpsSvr;
+    std::thread httpsThread;
+    if (sslInfo.ready) {
+        httpsSvr = std::make_unique<httplib::SSLServer>(sslInfo.serverCertPath.c_str(), sslInfo.serverKeyPath.c_str());
+        if (httpsSvr && httpsSvr->is_valid()) {
+            // iOS Safari + OpenSSL 3.5 + cpp-httplib compatibility:
+            // Disable TLS 1.3 post-handshake NewSessionTicket & experimental PQ groups that trigger NSURLErrorNetworkConnectionLost
+            if (SSL_CTX* sslCtx = httpsSvr->ssl_context()) {
+                SSL_CTX_set_options(sslCtx, SSL_OP_NO_TICKET);
+                SSL_CTX_set_num_tickets(sslCtx, 0);
+                SSL_CTX_set1_groups_list(sslCtx, "X25519:P-256:P-384");
+            }
+            httpsSvr->set_keep_alive_max_count(10);
+            httpsSvr->set_keep_alive_timeout(15);
+            httpsSvr->set_logger([](const httplib::Request& req, const httplib::Response& res) {
+                std::cout << "[HTTPS 8443] " << req.remote_addr << " " << req.method << " " << req.path << " -> " << res.status << std::endl;
+            });
+            configureServerRoutes(*httpsSvr);
+            attachControlRoute(*httpsSvr);
+            g_httpsServer = httpsSvr.get();
+            std::string bindHost = config.getBindHost();
+            int hPort = sslInfo.httpsPort;
+            httpsThread = std::thread([srv = httpsSvr.get(), bindHost, hPort]() {
+                std::cout << "[Slave HTTPS] Dang lang nghe HTTPS tren https://" << bindHost << ":" << hPort << std::endl;
+                if (!srv->listen(bindHost.c_str(), hPort)) {
+                    std::cerr << "[Slave HTTPS] Khong the lang nghe tren cong " << hPort << std::endl;
+                }
+            });
+            httpsThread.detach();
+        } else {
+            std::cerr << "[Slave HTTPS] SSLServer khong hop le (kiem tra server.crt / server.key)" << std::endl;
+        }
+    }
+#endif
 
     std::cout << "==========================================================" << std::endl;
     std::cout << "  🚀 MAY CHU CYBERNEXUS POS SLAVE SAN SANG:" << std::endl;
-    std::cout << "     -> Quay Ban Hang POS: http://" << config.getBindHost() << ":" << config.getBindPort() << "/index.html" << std::endl;
-    std::cout << "     -> Man Hinh Bep KDS:  http://" << config.getBindHost() << ":" << config.getBindPort() << "/kitchen.html" << std::endl;
-    std::cout << "     -> Quan Tri Quán:     http://" << config.getBindHost() << ":" << config.getBindPort() << "/admin.html" << std::endl;
-    std::cout << "     -> Menu Khach Hang:   http://" << config.getBindHost() << ":" << config.getBindPort() << "/customer.html" << std::endl;
+    std::cout << "     -> HTTP LAN (QR Khach & Noi bo): http://" << config.getBindHost() << ":" << config.getBindPort() << "/index.html" << std::endl;
+    if (sslInfo.ready) {
+        std::cout << "     -> HTTPS Noi bo & App Phuc Vu:   https://" << sslInfo.primaryLanIp << ":" << sslInfo.httpsPort << "/staff" << std::endl;
+        std::cout << "     -> Tai Chung Chi CA cho iPhone:  http://" << sslInfo.primaryLanIp << ":" << config.getBindPort() << "/api/ssl/cybernexus-ca.mobileconfig" << std::endl;
+    }
     std::cout << "==========================================================" << std::endl;
 
     bool ok = svr.listen(config.getBindHost().c_str(), config.getBindPort());
+    if (g_httpsServer) g_httpsServer->stop();
     if (!ok) {
         std::cerr << "[Slave Error] Khong the lang nghe tren port " << config.getBindPort() << std::endl;
         return 1;

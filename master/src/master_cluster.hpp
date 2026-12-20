@@ -108,13 +108,32 @@ inline void ensureMasterDbSchema(Database& db) {
             {"last_mysql_sync_summary", "TEXT DEFAULT ''"},
             {"last_slave_db_stats", "TEXT DEFAULT ''"},
             {"hardware_factors_json", "TEXT DEFAULT '[]'"},
-            {"machine_reset_pending", "INTEGER DEFAULT 0"}
+            {"machine_reset_pending", "INTEGER DEFAULT 0"},
+            {"policy_rev", "INTEGER DEFAULT 1"},
+            {"approval_status", "TEXT DEFAULT 'approved'"},
+            {"env_tag", "TEXT DEFAULT 'production'"}
         };
         for (const auto& [col, def] : extraCols) {
             if (!hasCol(col)) {
                 try { db.execute(std::string("ALTER TABLE saas_tenants ADD COLUMN ") + col + " " + def); } catch (...) {}
             }
         }
+        try {
+            db.execute(R"(
+                CREATE TABLE IF NOT EXISTS cluster_outbox (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tenant_code TEXT NOT NULL,
+                    endpoint TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    status TEXT DEFAULT 'pending',
+                    attempts INTEGER DEFAULT 0,
+                    last_error TEXT DEFAULT '',
+                    created_at TEXT DEFAULT (datetime('now','localtime')),
+                    sent_at TEXT DEFAULT ''
+                )
+            )");
+            db.execute("UPDATE saas_tenants SET env_tag = 'demo' WHERE UPPER(tenant_code) = 'GP001' AND (env_tag IS NULL OR env_tag = '' OR env_tag = 'production')");
+        } catch (...) {}
     } catch (...) {}
 }
 
@@ -209,9 +228,22 @@ inline json buildNodeStatusJson() {
     size_t backupFiles = countFilesRecursive(baseDir / "backups") + countFilesRecursive(baseDir / "dr_backups");
     size_t pkgFiles = countFilesRecursive(baseDir / "packages") + countFilesRecursive(baseDir / "dr_packages");
 
+    int64_t outboxPending = 0, pendingApprovals = 0;
+    try {
+        auto ob = db.queryScalar("SELECT COUNT(*) FROM cluster_outbox WHERE status = 'pending'");
+        if (ob.is_number()) outboxPending = ob.get<int64_t>();
+    } catch (...) {}
+    try {
+        auto pa = db.queryScalar("SELECT COUNT(*) FROM saas_tenants WHERE approval_status = 'pending_approval' AND subscription_status != 'deleted'");
+        if (pa.is_number()) pendingApprovals = pa.get<int64_t>();
+    } catch (...) {}
+
     std::lock_guard<std::recursive_mutex> lk(clusterMutex());
     return {
         {"node_role", cfg.getNodeRole()},
+        {"is_sandbox_lab", cfg.isSandboxLab()},
+        {"bind_host", cfg.getBindHost()},
+        {"bind_port", cfg.getBindPort()},
         {"active_db_profile", cfg.getActiveDbProfile()},
         {"emergency_takeover", cfg.isEmergencyTakeover()},
         {"write_blocked", isWriteBlockedByDrStandby()},
@@ -219,6 +251,8 @@ inline json buildNodeStatusJson() {
         {"db_size_bytes", dbSize},
         {"tenant_count", tenantCount},
         {"online_stores", onlineStores},
+        {"outbox_pending_count", outboxPending},
+        {"pending_approval_count", pendingApprovals},
         {"ota_version", otaVer},
         {"ota_sha256", otaSha},
         {"ota_size_bytes", otaSize},

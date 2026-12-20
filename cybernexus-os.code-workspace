@@ -2,6 +2,12 @@
 	"folders": [
 		{
 			"path": "."
+		},
+		{
+			"path": "../vps_dashboard"
+		},
+		{
+			"path": "../webroot"
 		}
 	],
 	"settings": {

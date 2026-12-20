@@ -83,7 +83,7 @@ function switchFilter(filter) {
 
 async function loadKitchenOrders() {
     try {
-        const res = await fetch(`api/orders.php?action=kitchen_tickets&status=${currentFilter}`);
+        const res = await fetch(`api/orders?action=kitchen_tickets&status=${currentFilter}`);
         const data = await res.json();
         if (!data.success) return;
 
@@ -217,8 +217,8 @@ async function loadKitchenOrders() {
                                 <i class="fas fa-triangle-exclamation text-amber-400 animate-bounce text-xs"></i><span>${window.cnxT?window.cnxT('js.s_kds.cf744e1f','Xin hủy:'):'Xin hủy:'} <b class="text-white">${escapeHtml(cancelRsn)}</b></span>
                             </div>
                         ` : (it.note ? `
-                            <div class="text-xs ${isRejected ? 'text-amber-300 bg-amber-950/30 border border-amber-500/30 px-2 py-1 rounded font-semibold pl-2' : 'text-rose-300 italic font-semibold pl-2'}">
-                                ${isRejected ? '<i class="fas fa-fire-burner text-amber-400 mr-1"></i>' + escapeHtml(it.note) : '<i class="fas fa-comment-dots mr-1"></i>' + escapeHtml(it.note)}
+                            <div class="text-xs ${isRejected ? 'text-amber-300 bg-amber-950/30 border border-amber-500/30 px-2 py-1 rounded font-semibold pl-2' : (noteText.includes('[Gộp từ ') ? 'text-cyan-300 bg-cyan-950/40 border border-cyan-500/40 px-2 py-0.5 rounded font-bold pl-2' : 'text-rose-300 italic font-semibold pl-2')}">
+                                ${isRejected ? '<i class="fas fa-fire-burner text-amber-400 mr-1"></i>' + escapeHtml(it.note) : (noteText.includes('[Gộp từ ') ? '<i class="fas fa-code-merge text-cyan-400 mr-1"></i>' + escapeHtml(it.note) : '<i class="fas fa-comment-dots mr-1"></i>' + escapeHtml(it.note))}
                             </div>
                         ` : ''))}
                     </div>
@@ -337,9 +337,9 @@ async function loadKitchenOrders() {
                         <button type="button" class="btn-glass bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/40 text-xs py-2 px-2.5 font-bold flex items-center gap-1 shadow active:scale-95 transition-all" title="Yêu cầu hủy đơn (Gửi Thu ngân duyệt)" onclick="openKitchenActionModal('cancel_order', ${Number(o.id)}, 0, '', '${escapeJsAttr(o.table_code)}', '${escapeJsAttr(o.order_code)}', '')">
                             <i class="fas fa-trash-alt"></i>
                         </button>
-                        <button type="button" class="btn-glass-success text-xs py-2 px-3.5 font-black flex items-center gap-1.5 shadow-lg shadow-emerald-500/30 active:scale-95 transition-transform" onclick="markKitchenReady(${Number(o.id)}, '${escapeJsAttr(o.table_code)}')">
+                        <button type="button" class="btn-glass-success text-xs py-2 px-3.5 font-black flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-lg shadow-emerald-500/30 active:scale-95 transition-transform" onclick="markKitchenReady(${Number(o.id)}, '${escapeJsAttr(o.table_code)}')">
                             <i class="fas fa-bell"></i>
-                            <span>${window.cnxT?window.cnxT('js.s_kds.c5fe7e69','Xong Món (Báo Phục Vụ)'):'Xong Món (Báo Phục Vụ)'}</span>
+                            <span>${window.cnxT?window.cnxT('js.s_kds.c5fe7e69','Xong Món'):'Xong Món'}</span>
                         </button>
                     </div>
                 `;
@@ -374,6 +374,12 @@ async function loadKitchenOrders() {
                             <div>${timingHtml}</div>
                             <span>${window.cnxT?window.cnxT('ui.pos_html.span_126cb08b','Khách:'):'Khách:'} <b class="text-slate-200">${o.guest_count} người</b></span>
                         </div>
+                        ${(o.note && String(o.note).includes('[Gộp từ ')) ? `
+                            <div class="mb-2 px-2.5 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 text-xs font-bold flex items-center gap-1.5">
+                                <i class="fas fa-code-merge text-cyan-400"></i>
+                                <span>${escapeHtml(o.note)} — Bưng ra bàn <b class="text-white">${escapeHtml(o.table_code)}</b></span>
+                            </div>
+                        ` : ''}
                         <div class="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                             ${itemsHtml}
                         </div>
@@ -409,7 +415,7 @@ async function markKitchenReady(orderId, tableCode, btnEl = null) {
     }
 
     try {
-        const res = await fetch(`api/orders.php?action=kitchen_ready&order_id=${orderId}`, {
+        const res = await fetch(`api/orders?action=kitchen_ready&order_id=${orderId}`, {
             method: 'POST'
         });
         const data = await res.json();
@@ -518,17 +524,17 @@ async function submitKitchenActionModal() {
         let url = '';
         let payload = {};
         if (mode === 'approve_cancel') {
-            url = 'api/orders.php?action=kitchen_resolve_cancel_item';
+            url = 'api/orders?action=kitchen_resolve_cancel_item';
             payload = { order_id: orderId, item_id: itemId, decision: 'approve', reason };
         } else if (mode === 'reject_cancel') {
-            url = 'api/orders.php?action=kitchen_resolve_cancel_item';
+            url = 'api/orders?action=kitchen_resolve_cancel_item';
             payload = { order_id: orderId, item_id: itemId, decision: 'reject', reason };
         } else if (mode === 'out_of_stock') {
             const lockProduct = Boolean(document.getElementById('kam-lock-product')?.checked);
-            url = 'api/orders.php?action=kitchen_out_of_stock';
+            url = 'api/orders?action=kitchen_out_of_stock';
             payload = { order_id: orderId, item_id: itemId, lock_product: lockProduct, reason };
         } else if (mode === 'cancel_order') {
-            url = 'api/orders.php?action=kitchen_request_cancel_order';
+            url = 'api/orders?action=kitchen_request_cancel_order';
             payload = { order_id: orderId, reason };
         }
 
@@ -565,7 +571,7 @@ function closeLockedDishesModal() {
 
 async function loadAllDishesForModal() {
     try {
-        const res = await fetch('api/products.php');
+        const res = await fetch('api/products');
         const data = await res.json();
         if (data.success) {
             allDishesCache = data.data || [];
@@ -653,7 +659,7 @@ function filterLockedDishesModal() {
 
 async function toggleDishStatus(productId, targetStatus) {
     try {
-        const res = await fetch('api/products.php?action=toggle_status', {
+        const res = await fetch('api/products?action=toggle_status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: productId, status: targetStatus })
@@ -675,43 +681,7 @@ async function toggleDishStatus(productId, targetStatus) {
 
 async function archiveKitchenTicket(orderId) {
     try {
-        const res = await fetch(`api/orders.php?action=kitchen_archive&order_id=${orderId}`, {
-            method: 'POST'
-        });
-        const data = await res.json();
-        if (data.success) {
-            loadKitchenOrders();
-        } else {
-            alert(data.message || (window.cnxT?window.cnxT('js.s_adm.2d4e917e','Lỗi thao tác'):'Lỗi thao tác'));
-        }
-    } catch(e) {
-        console.error(e);
-    }
-}
-
-async function kitchenCancelOrder(orderId, orderCode, tableCode) {
-    if (!(await window.cnxConfirm(`Xác nhận HỦY / XÓA đơn rác "${orderCode}" (${tableCode}${window.cnxT?window.cnxT('js.s_kds.07ed6e4e',') khỏi màn hình bếp?'):') khỏi màn hình bếp?'}`))) return;
-    try {
-        const res = await fetch(`api/orders.php?action=cancel_order&order_id=${orderId}`, {
-            method: 'POST'
-        });
-        const data = await res.json();
-        if (data.success) {
-            playChime(523.25, 392.00);
-            loadKitchenOrders();
-        } else {
-            alert(data.message || (window.cnxT?window.cnxT('js.s_kds.a5b5e2e8','Lỗi khi hủy đơn'):'Lỗi khi hủy đơn'));
-        }
-    } catch(e) {
-        console.error(e);
-        alert((window.cnxT?window.cnxT('js.m_sa.26ee0245','Lỗi kết nối máy chủ'):'Lỗi kết nối máy chủ'));
-    }
-}
-
-async function reopenKitchenTicket(orderId) {
-    if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_kds.aac88084','Chuyển đơn hàng này về trạng thái Đang Chế Biến?'):'Chuyển đơn hàng này về trạng thái Đang Chế Biến?')))) return;
-    try {
-        const res = await fetch(`api/orders.php?action=kitchen_reopen&order_id=${orderId}`, {
+        const res = await fetch(`api/orders?action=kitchen_archive&order_id=${orderId}`, {
             method: 'POST'
         });
         const data = await res.json();
@@ -726,106 +696,32 @@ async function reopenKitchenTicket(orderId) {
 }
 
 async function handleLogout() {
-    if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_kds.0f434d42','Bạn có chắc muốn đăng xuất khỏi tài khoản Bếp?'):'Bạn có chắc muốn đăng xuất khỏi tài khoản Bếp?')))) return;
-    try {
-        await fetch('api/auth.php?action=logout');
-    } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('kitchen_kds.js', e) : console.debug('kitchen_kds.js', e)); }
-    localStorage.removeItem('pos_user');
-    localStorage.removeItem('pos_token');
-    document.cookie = "pos_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    window.location.replace('login.html?logout=1');
+    return window.CyberCommonUI.handleLogout({
+        confirmMessage: (window.cnxT ? window.cnxT('js.s_kds.0f434d42', 'Bạn có chắc muốn đăng xuất khỏi tài khoản Bếp?') : 'Bạn có chắc muốn đăng xuất khỏi tài khoản Bếp?'),
+        logTag: 'kitchen_kds.js'
+    });
 }
 
-let kitchenCustomerQrInstance = null;
 function getCustomerMenuUrl() {
-    var cached = window.CN_SERVER_LAN_BASE_URL || '';
-    var hostname = window.location.hostname;
-    var isLocalhost = (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1');
-    if (!isLocalhost && hostname) {
-        var origin = window.location.protocol + '//' + window.location.host;
-        var path = window.location.pathname;
-        var dir = path.substring(0, path.lastIndexOf('/'));
-        return origin + (dir ? dir + '/' : '/') + 'customer.html';
-    }
-    if (cached) {
-        return (cached.endsWith('/') ? cached : (cached + '/')) + 'customer.html';
-    }
-    var origin = window.location.protocol + '//' + window.location.host;
-    var path = window.location.pathname;
-    var dir = path.substring(0, path.lastIndexOf('/'));
-    return origin + (dir ? dir + '/' : '/') + 'customer.html';
-}
-
-function renderKitchenCustomerQr(url) {
-    var urlEl = document.getElementById('kitchen-customer-url-text');
-    var linkEl = document.getElementById('kitchen-customer-direct-link');
-    var canvasContainer = document.getElementById('kitchen-customer-qr-canvas');
-
-    if (urlEl) urlEl.textContent = url;
-    if (linkEl) linkEl.href = url;
-
-    if (canvasContainer && typeof QRCode !== 'undefined') {
-        canvasContainer.innerHTML = '';
-        try {
-            kitchenCustomerQrInstance = new QRCode(canvasContainer, {
-                text: url,
-                width: 190,
-                height: 190,
-                colorDark: "#0b0f19",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.M
-            });
-        } catch(e) {
-            console.error("Lỗi vẽ QR code:", e);
-            canvasContainer.innerHTML = (window.cnxT?window.cnxT('js.s_kds.ef9ce55d','<span class="text-rose-400 text-xs p-4">Không thể tạo mã QR</span>'):'<span class="text-rose-400 text-xs p-4">Không thể tạo mã QR</span>');
-        }
-    }
+    return window.CyberCommonUI.getCustomerMenuUrl('customer.html');
 }
 
 async function showLanQrModal() {
-    var modal = document.getElementById('lan-qr-modal');
-    var initialUrl = getCustomerMenuUrl();
-    renderKitchenCustomerQr(initialUrl);
-    if (modal) modal.classList.add('open');
-
-    // Asynchronously fetch latest configured server IP/port from settings
-    try {
-        var res = await fetch('api/settings.php');
-        var json = await res.json();
-        if (json.success && json.data) {
-            var ip = json.data.server_ip || json.data.primary_lan_ip;
-            var port = json.data.server_port || window.location.port || '8501';
-            if (ip) {
-                var base = 'http://' + ip + ':' + port + '/';
-                window.CN_SERVER_LAN_BASE_URL = base;
-                var freshUrl = base + 'customer.html';
-                if (freshUrl !== initialUrl) {
-                    renderKitchenCustomerQr(freshUrl);
-                }
-            }
-        }
-    } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('kitchen_kds.js', e) : console.debug('kitchen_kds.js', e)); }
+    return window.CyberCommonUI.showLanQrModal({
+        targetPath: 'customer.html',
+        urlTextId: 'kitchen-customer-url-text',
+        directLinkId: 'kitchen-customer-direct-link',
+        canvasId: 'kitchen-customer-qr-canvas',
+        logTag: 'kitchen_kds.js'
+    });
 }
 
 function closeLanQrModal() {
-    document.getElementById('lan-qr-modal').classList.remove('open');
+    return window.CyberCommonUI.closeLanQrModal();
 }
 
 function copyCustomerUrl() {
-    var url = getCustomerMenuUrl();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function() {
-            alert((window.cnxT?window.cnxT('js.s_kds.361bd0c8','Đã sao chép đường link gọi món:\n'):'Đã sao chép đường link gọi món:\n') + url);
-        });
-    } else {
-        var t = document.createElement('textarea');
-        t.value = url;
-        document.body.appendChild(t);
-        t.select();
-        document.execCommand('copy');
-        document.body.removeChild(t);
-        alert((window.cnxT?window.cnxT('js.s_kds.361bd0c8','Đã sao chép đường link gọi món:\n'):'Đã sao chép đường link gọi món:\n') + url);
-    }
+    return window.CyberCommonUI.copyCustomerUrl('customer.html');
 }
 
 function renderKitchenAdminBadge() {
@@ -883,7 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (_kdsHbInFlight) return;
         _kdsHbInFlight = true;
         try {
-            await fetch('api/auth.php?action=heartbeat');
+            await fetch('api/auth?action=heartbeat');
         } catch (err) {
             if (window.CyberSecurity) CyberSecurity.logSilentError('kdsHeartbeat', err);
         } finally {
@@ -903,7 +799,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 window.updateKitchenItemStatus = async function(itemId, nextSt) {
     try {
-        const res = await fetch('api/orders.php?action=update_item_status', {
+        const res = await fetch('api/orders?action=update_item_status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ item_id: itemId, item_status: nextSt || 'ready' })

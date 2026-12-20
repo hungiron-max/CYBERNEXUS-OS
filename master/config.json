@@ -1,5 +1,5 @@
 {
-  "active_db_profile": "tech_lab",
+  "active_db_profile": "prod_live",
   "app_name": "CyberNexus Master Platform",
   "bind_host": "0.0.0.0",
   "cluster_auto_sync": false,

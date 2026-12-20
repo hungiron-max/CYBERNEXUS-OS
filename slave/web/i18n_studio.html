@@ -58,6 +58,9 @@
   .modal-card { background:#1e293b; border:1px solid var(--accent); border-radius:12px; width:540px; max-width:94vw; padding:18px; }
   #toast { position:fixed; bottom:18px; right:18px; padding:10px 16px; border-radius:8px; font-size:13px; font-weight:600; display:none; z-index:60; box-shadow:0 10px 25px rgba(0,0,0,.45); }
 </style>
+  <link rel="icon" type="image/png" href="favicon-admin.png?v=20261206" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon-admin.ico?v=20261206" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-admin.png?v=20261218b" />
 </head>
 <body>
 <div class="wrap">
@@ -71,8 +74,8 @@
       <button type="button" class="btn warn" id="btn-ai-group" onclick="I18nStudio.batchAiTranslate('group')">✨ AI Dịch Nhóm Đang Chọn</button>
       <button type="button" class="btn purple" id="btn-ai-all" onclick="I18nStudio.batchAiTranslate('all')">🚀 AI Dịch Toàn Bộ Danh Mục</button>
       <button type="button" class="btn danger" id="btn-ai-stop" style="display:none;" onclick="I18nStudio.stopBatchAi()">⏹ Dừng Dịch</button>
-      <button type="button" class="btn success" onclick="I18nStudio.publishToServer()" title="Lưu trực tiếp vào SQLite Backend, xuất locales/<lang>.json và cập nhật chữ ký SHA-256 web_integrity.json">🚀 Xuất Bản Lên Server (Publish Live)</button>
-      <button type="button" class="btn" onclick="I18nStudio.syncFromServer()" title="Đồng bộ danh mục ngôn ngữ + món ăn/nhóm hàng/bàn trực tiếp từ C++ Backend">🔄 Đồng Bộ Từ Server</button>
+      <button type="button" class="btn success" onclick="I18nStudio.publishToServer()" title="Lưu và xuất bản dữ liệu ngôn ngữ lên CyberNexus OS">🚀 Xuất Bản Lên Server (Publish Live)</button>
+      <button type="button" class="btn" onclick="I18nStudio.syncFromServer()" title="Đồng bộ danh mục ngôn ngữ + món ăn/nhóm hàng/bàn từ CyberNexus OS">🔄 Đồng Bộ Từ Server</button>
       <button type="button" class="btn" onclick="I18nStudio.exportCsv()">📥 Xuất CSV</button>
       <button type="button" class="btn" onclick="I18nStudio.exportJson()">📥 Xuất JSON (Đích)</button>
       <button type="button" class="btn" onclick="I18nStudio.resetSeed()">↺ Nạp lại Seed gốc</button>
@@ -326,7 +329,7 @@
         this.saveState();
         this.populateDropdowns();
         this.onGroupChange();
-        if (!silent) this.toast(`Đã đồng bộ ${serverList.length} mục từ C++ Backend!`);
+        if (!silent) this.toast(`Đã đồng bộ ${serverList.length} mục từ CyberNexus OS!`);
       } catch (e) {
         if (!silent) this.toast('Lỗi kết nối Backend: ' + e.message, false);
       }
@@ -337,7 +340,7 @@
       try {
         const base = this.getBackendOrigin();
         const headers = this.getAuthHeaders();
-        this.toast('Đang lưu danh mục và xuất bản trực tiếp lên C++ Backend...');
+        this.toast('Đang lưu danh mục và xuất bản lên CyberNexus OS...');
         const saveRes = await fetch(base + '/api/i18n/save', {
           method: 'POST',
           headers: headers,

@@ -122,11 +122,11 @@ Object.assign(Admin, {
 
         try {
             const [repRes, expRes, auditRes, pnlCmpRes, taxRes] = await Promise.all([
-                fetch(`api/finance.php?action=get_report&month=${month}`).then(r => r.json()).catch(() => ({})),
-                fetch(`api/finance.php?action=list_expenses&month=${month}`).then(r => r.json()).catch(() => ({})),
-                fetch(`api/finance.php?action=audit_and_shifts`).then(r => r.json()).catch(() => ({})),
-                fetch(`api/finance.php?action=get_pnl_comparison&month=${month}`).then(r => r.json()).catch(() => ({})),
-                fetch(`api/finance.php?action=get_tax_settings`).then(r => r.json()).catch(() => ({}))
+                fetch(`api/finance?action=get_report&month=${month}`).then(r => r.json()).catch(() => ({})),
+                fetch(`api/finance?action=list_expenses&month=${month}`).then(r => r.json()).catch(() => ({})),
+                fetch(`api/finance?action=audit_and_shifts`).then(r => r.json()).catch(() => ({})),
+                fetch(`api/finance?action=get_pnl_comparison&month=${month}`).then(r => r.json()).catch(() => ({})),
+                fetch(`api/finance?action=get_tax_settings`).then(r => r.json()).catch(() => ({}))
             ]);
             const tCfg = (taxRes && taxRes.success && taxRes.data) ? taxRes.data : {};
             this.taxSettings = {
@@ -719,9 +719,9 @@ Object.assign(Admin, {
     async enforceModuleLicenses(forceSync = false) {
         try {
             if (forceSync) {
-                await fetch('/api/license_client.php?action=sync_now').catch((errIgnored) => { (window.CyberSecurity ? CyberSecurity.logSilentError('admin_finance_ecr.js', errIgnored) : console.debug('admin_finance_ecr.js', errIgnored)); });
+                await fetch('/api/license_client?action=sync_now').catch((errIgnored) => { (window.CyberSecurity ? CyberSecurity.logSilentError('admin_finance_ecr.js', errIgnored) : console.debug('admin_finance_ecr.js', errIgnored)); });
             }
-            const res = await fetch('/api/license.php?action=status');
+            const res = await fetch('/api/license?action=status');
             const json = await res.json();
             if (!json.success || !json.data) return;
             this._licensedModules = Array.isArray(json.data.modules) ? json.data.modules : [];
@@ -730,37 +730,55 @@ Object.assign(Admin, {
             const tabModuleMap = {
                 media: 'mod_media_stream',
                 users: 'staff_shifts',
-                analytics: 'advanced_reports',
-                finance: 'finance_reports'
+                analytics: 'kitchen_kds',
+                finance: 'finance_reports',
+                operations: 'inventory_recipes'
             };
 
-            // Lock/unlock sub-tabs, HR/Menu nav buttons, subviews & header links
+            // Lock/unlock sub-tabs, HR/Menu nav buttons, subviews & header links (Ẩn hoàn toàn tab khi module bị tắt/khóa)
             const subTabMap = [
-                { sel: '#ops-subtab-inventory', code: 'inventory_recipes', allowClickForLockScreen: true },
-                { sel: '.admin-sub-btn[data-tab="operations"]', code: 'inventory_recipes', allowClickForLockScreen: true },
-                { sel: '#ops-subtab-payroll', code: 'staff_shifts', allowClickForLockScreen: true },
-                { sel: '#subnav-hr .admin-sub-btn[data-hr-subtab="payroll"]', code: 'staff_shifts', allowClickForLockScreen: true },
-                { sel: '#ops-subtab-kpi', code: 'staff_kpi', allowClickForLockScreen: true },
-                { sel: '#subnav-hr .admin-sub-btn[data-hr-subtab="kpi"]', code: 'staff_kpi', allowClickForLockScreen: true },
-                { sel: 'a[href*="kitchen.html"]', code: 'kitchen_kds', allowClickForLockScreen: false },
-                { sel: 'a[href*="customer.html"]', code: 'qr_customer_order', allowClickForLockScreen: false },
-                { sel: '#btn-trigger-ai-scan', code: 'ai_invoice_ocr', allowClickForLockScreen: false },
-                { sel: '[onclick*="openCloudSyncModal"]', code: 'cloud_sync_backup', allowClickForLockScreen: false },
-                { sel: '#ad-save-btn, [onclick*="saveAdvertising"]', code: 'advertising_promotions', allowClickForLockScreen: false },
-                { sel: '#promo-engine-card', code: 'promo_voucher_engine', allowClickForLockScreen: false },
-                { sel: '[data-sg-btn="vietqr"]', code: 'vietqr_payment', allowClickForLockScreen: false },
-                { sel: '#admin-card-payment-panel', code: 'mod_card_payment', allowClickForLockScreen: false }
+                { sel: '#ops-subtab-inventory', code: 'inventory_recipes' },
+                { sel: '.admin-sub-btn[data-tab="operations"]', code: 'inventory_recipes' },
+                { sel: '#ops-subtab-payroll', code: 'staff_kpi' },
+                { sel: '#subnav-hr .admin-sub-btn[data-hr-subtab="payroll"]', code: 'staff_kpi' },
+                { sel: '#ops-subtab-kpi', code: 'staff_kpi' },
+                { sel: '#subnav-hr .admin-sub-btn[data-hr-subtab="kpi"]', code: 'staff_kpi' },
+                { sel: 'a[href*="kitchen.html"], a[href="/kitchen"]', code: 'kitchen_kds' },
+                { sel: 'a[href*="customer.html"]', code: 'qr_customer_order' },
+                { sel: '#btn-trigger-ai-scan', code: 'ai_invoice_ocr' },
+                { sel: '[onclick*="openCloudSyncModal"]', code: 'cloud_sync_backup' },
+                { sel: '#ad-save-btn, [onclick*="saveAdvertising"]', code: 'advertising_promotions' },
+                { sel: '#promo-engine-card', code: 'promo_voucher_engine' },
+                { sel: '[data-sg-btn="vietqr"]', code: 'vietqr_payment' },
+                { sel: '#admin-card-payment-panel', code: 'mod_card_payment' },
+                { sel: '#admin-payos-panel', code: 'mod_payos_payment' }
             ];
             subTabMap.forEach(({ sel, code }) => {
                 const allowed = this.isModuleAllowed(code);
                 document.querySelectorAll(sel).forEach(el => {
-                    if (sel === '.admin-sub-btn[data-tab="operations"]') return;
                     el.style.display = allowed ? '' : 'none';
                 });
             });
 
+            // Đồng bộ hiển thị dòng "Đặt món QR theo bàn" theo quyền module qr_table_order (không bao giờ hiện cùng lúc cả Bật lẫn Chưa cấp phép)
+            const qrTableAllowed = this.isModuleAllowed('qr_table_order');
+            const selQrTable = document.getElementById('select-qr-table-order');
+            const bdgQrTable = document.getElementById('badge-qr-table-order-locked');
+            if (selQrTable) selQrTable.classList.toggle('hidden', !qrTableAllowed);
+            if (bdgQrTable) bdgQrTable.classList.toggle('hidden', qrTableAllowed);
+
+            // Tự động rút gọn tên nhóm menu khi module đi kèm đang tắt
+            const menuGrpSpan = document.querySelector('#grp-btn-menu span');
+            if (menuGrpSpan) {
+                menuGrpSpan.textContent = this.isModuleAllowed('inventory_recipes') ? 'Thực Đơn & Kho' : 'Thực Đơn';
+            }
+            const hrGrpSpan = document.querySelector('#grp-btn-hr span');
+            if (hrGrpSpan) {
+                hrGrpSpan.textContent = 'Nhân Sự & Hiệu Suất';
+            }
+
             this.applySubviewLicenseLock('inventory', 'inventory_recipes', this.isModuleAllowed('inventory_recipes'));
-            this.applySubviewLicenseLock('payroll', 'staff_shifts', this.isModuleAllowed('staff_shifts'));
+            this.applySubviewLicenseLock('payroll', 'staff_kpi', this.isModuleAllowed('staff_kpi'));
             this.applySubviewLicenseLock('kpi', 'staff_kpi', this.isModuleAllowed('staff_kpi'));
 
             Object.entries(tabModuleMap).forEach(([tab, modCode]) => {
@@ -812,7 +830,7 @@ Object.assign(Admin, {
     async deleteFinanceExpense(id) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_fin.877562a1','Bạn có chắc muốn xóa khoản chi này không?'):'Bạn có chắc muốn xóa khoản chi này không?')))) return;
         try {
-            const res = await fetch('api/finance.php?action=delete_expense', {
+            const res = await fetch('api/finance?action=delete_expense', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id })
@@ -878,7 +896,7 @@ Object.assign(Admin, {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_fin.f348a23e','Xóa Gemini API Key dự phòng tại quán để chuyển sang dùng CyberNexus Master AI Proxy?'):'Xóa Gemini API Key dự phòng tại quán để chuyển sang dùng CyberNexus Master AI Proxy?')))) return;
         try {
             const token = localStorage.getItem('pos_token') || '';
-            const res = await fetch('api/settings.php', {
+            const res = await fetch('api/settings', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -906,7 +924,7 @@ Object.assign(Admin, {
     async markExpensePaid(id) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_fin.305c20f6','Xác nhận đã thanh toán khoản công nợ nhà cung cấp này?'):'Xác nhận đã thanh toán khoản công nợ nhà cung cấp này?')))) return;
         try {
-            const res = await fetch('api/finance.php?action=mark_expense_paid', {
+            const res = await fetch('api/finance?action=mark_expense_paid', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id })
@@ -1002,7 +1020,7 @@ Object.assign(Admin, {
             return;
         }
         try {
-            const res = await fetch('api/finance.php?action=save_expense', {
+            const res = await fetch('api/finance?action=save_expense', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1030,7 +1048,7 @@ Object.assign(Admin, {
             finance_fixed_cost: '0'
         };
         try {
-            const res = await fetch('api/finance.php?action=get_tax_settings').then(r => r.json());
+            const res = await fetch('api/finance?action=get_tax_settings').then(r => r.json());
             if (res && res.success && res.data) cfg = { ...cfg, ...res.data };
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('admin_finance_ecr.js', e) : console.debug('admin_finance_ecr.js', e)); }
 
@@ -1121,7 +1139,7 @@ Object.assign(Admin, {
             finance_fixed_cost: document.getElementById('fin-dyn-fixed')?.value ?? '0'
         };
         try {
-            const res = await fetch('api/finance.php?action=save_tax_settings', {
+            const res = await fetch('api/finance?action=save_tax_settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1511,7 +1529,7 @@ Object.assign(Admin, {
         const listEl = document.getElementById('promo-list-container');
         if (!listEl) return;
         try {
-            const res = await fetch('api/promotions.php?action=list').then(r => r.json());
+            const res = await fetch('api/promotions?action=list').then(r => r.json());
             if (!res || !res.success) {
                 listEl.innerHTML = `<div class="text-[11px] text-slate-500 italic">${res ? escapeHtml(cnxApiMsg(res, (window.cnxT?window.cnxT('js.s_fin.d11b32c0','Chưa tải được danh sách khuyến mãi.'):'Chưa tải được danh sách khuyến mãi.'))) : (window.cnxT?window.cnxT('js.s_fin.d11b32c0','Chưa tải được danh sách khuyến mãi.'):'Chưa tải được danh sách khuyến mãi.')}</div>`;
                 return;
@@ -1592,7 +1610,7 @@ Object.assign(Admin, {
             end_time: document.getElementById('promo-end-time')?.value || '',
             usage_limit: Number(document.getElementById('promo-usage-limit')?.value || 0)
         };
-        const res = await fetch('api/promotions.php?action=save', {
+        const res = await fetch('api/promotions?action=save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -1606,7 +1624,7 @@ Object.assign(Admin, {
     },
 
     async togglePromotion(id) {
-        await fetch('api/promotions.php?action=toggle', {
+        await fetch('api/promotions?action=toggle', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id })
@@ -1616,7 +1634,7 @@ Object.assign(Admin, {
 
     async deletePromotion(id) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_fin.4646cd50','Xóa chương trình khuyến mãi này?'):'Xóa chương trình khuyến mãi này?')))) return;
-        await fetch('api/promotions.php?action=delete', {
+        await fetch('api/promotions?action=delete', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id })

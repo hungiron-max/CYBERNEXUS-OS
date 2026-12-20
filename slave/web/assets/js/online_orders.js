@@ -23,7 +23,7 @@ const OnlineOrders = {
         const message = document.getElementById('online-order-message');
         message.classList.add('hidden');
         try {
-            const response = await fetch(`api/orders.php?action=online_orders&status=${this.filter}`, { cache: 'no-store' });
+            const response = await fetch(`api/orders?action=online_orders&status=${this.filter}`, { cache: 'no-store' });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || (window.cnxT?window.cnxT('js.s_onl.4220bedf','Không thể tải đơn online.'):'Không thể tải đơn online.'));
             this.orders = data.data || [];
@@ -229,7 +229,7 @@ const OnlineOrders = {
 
     async approveCod(orderId) {
         try {
-            const res = await fetch('api/orders.php?action=confirm_payment', {
+            const res = await fetch('api/orders?action=confirm_payment', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId, mode: 'cod_approved' })
@@ -241,7 +241,7 @@ const OnlineOrders = {
 
     async sendToKitchen(orderId) {
         try {
-            const res = await fetch('api/orders.php?action=send_to_kitchen', {
+            const res = await fetch('api/orders?action=send_to_kitchen', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId })
@@ -256,7 +256,7 @@ const OnlineOrders = {
         if (reason === null) return;
         const finalReason = reason.trim() || (window.cnxT?window.cnxT('js.s_onl.1b28f7c5','Thu ngân hủy đơn'):'Thu ngân hủy đơn');
         try {
-            const res = await fetch('api/orders.php?action=cancel_order', {
+            const res = await fetch('api/orders?action=cancel_order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId, reason: finalReason })
@@ -268,7 +268,7 @@ const OnlineOrders = {
 
     async settleDelta(orderId, method = 'cash') {
         try {
-            const res = await fetch('api/orders.php?action=settle_delta', {
+            const res = await fetch('api/orders?action=settle_delta', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId, payment_method: method })
@@ -286,7 +286,7 @@ const OnlineOrders = {
         confirmButton.innerHTML = (window.cnxT?window.cnxT('js.s_onl.e7797464','<i class="fas fa-spinner fa-spin mr-1"></i>Đang cập nhật...'):'<i class="fas fa-spinner fa-spin mr-1"></i>Đang cập nhật...');
         confirmButton.disabled = true;
         try {
-            const response = await fetch('api/orders.php?action=checkout', {
+            const response = await fetch('api/orders?action=checkout', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -320,7 +320,7 @@ const OnlineOrders = {
             : (window.cnxT?window.cnxT('js.s_onl.7895ffec','\n\nLưu ý: đơn chưa thanh toán. Trạng thái công nợ vẫn được giữ để thu ngân xử lý sau.'):'\n\nLưu ý: đơn chưa thanh toán. Trạng thái công nợ vẫn được giữ để thu ngân xử lý sau.');
         if (!(await window.cnxConfirm(`${window.cnxT?window.cnxT('js.s_onl.8237889c','Xác nhận đơn'):'Xác nhận đơn'} ${order.order_code} ${window.cnxT?window.cnxT('js.s_onl.f0d1e8e9','đã được bàn giao thực tế cho khách?'):'đã được bàn giao thực tế cho khách?'}${unpaidWarning}`))) return;
         try {
-            const response = await fetch('api/orders.php?action=online_order_delivered', {
+            const response = await fetch('api/orders?action=online_order_delivered', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId })

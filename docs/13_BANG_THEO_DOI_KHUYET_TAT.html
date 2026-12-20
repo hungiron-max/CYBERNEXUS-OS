@@ -352,8 +352,9 @@
         <button type="button" class="tab-btn active" id="tab-btn-items" onclick="switchTab('items')">1. Theo Dõi Khuyết Tật &amp; Nâng Cấp (<span id="cnt-items">0</span>)</button>
         <button type="button" class="tab-btn" id="tab-btn-js" onclick="switchTab('js')">2. Kiểm Tra Toàn Bộ File JavaScript (<span id="cnt-js">0</span>)</button>
         <button type="button" class="tab-btn" id="tab-btn-log" onclick="switchTab('log')">3. Nhật Ký Cập Nhật Theo Ngày (<span id="cnt-log">0</span>)</button>
-        <button type="button" class="tab-btn" id="tab-btn-arch" onclick="switchTab('arch')">4. Kiến Trúc, Bảo Mật, SOP &amp; Restore (<span id="cnt-arch">v2.5</span>)</button>
+        <button type="button" class="tab-btn" id="tab-btn-arch" onclick="switchTab('arch')">4. Kiến Trúc, Bảo Mật, SOP &amp; Restore (<span id="cnt-arch">v2.6</span>)</button>
         <button type="button" class="tab-btn" id="tab-btn-code" onclick="switchTab('code')">5. Cấu trúc Folder, File, Link (<span id="cnt-code">0</span>)</button>
+        <button type="button" class="tab-btn" id="tab-btn-backup" onclick="switchTab('backup')">6. Backup / Restore (Time Machine)</button>
     </div>
 
     <!-- TAB 1: ITEMS -->
@@ -491,6 +492,132 @@
             <button type="button" class="sub-pill" data-code="links" onclick="switchCodeSub('links')">🔗 Mối Liên Kết 5 Tầng &amp; Slave ↔ Master</button>
         </div>
         <div id="code-view"></div>
+    </section>
+
+    <!-- TAB 6: BACKUP / RESTORE DESIGN & WORKFLOW (PENDING APPROVAL) -->
+    <section id="pane-backup" class="hidden">
+        <div class="arch-scroll">
+            <div class="arch-card" style="margin-bottom:12px;border-color:#f59e0b;border-width:1px">
+                <h3>🛡️ CyberNexus Data Guard: Quản Lý Backup / Restore Master (Local &amp; VPS) — Chuẩn Trải Nghiệm Apple (<code>BACKUP-TM-44</code>)</h3>
+                <p><b>Trạng thái:</b> <span class="chip chip-em">ĐÃ TRIỂN KHAI — VPS_Control_Center.exe (:8900)</span> &nbsp;·&nbsp; <b>Nguyên tắc cốt lõi:</b> Người dùng không cần nhớ đường dẫn file, không sợ bấm nhầm mất dữ liệu, và luôn có 1 nút quay về trạng thái trước đó (<b>Apple Time Machine + iCloud Backup</b>).</p>
+            </div>
+
+            <div class="arch-grid" style="margin-bottom:12px">
+                <div class="arch-card">
+                    <h3>🖥️ 1. Giao Diện 1 Màn Hình (<code>VPS_Control_Center.exe</code>)</h3>
+                    <p>Gồm 2 thẻ trạng thái trực quan (<b>VPS Cloud</b> &amp; <b>Master Local :8500</b>) kèm chấm màu kiểu macOS (🟢 &lt;24h OK · 🟡 &gt;24h nhắc nhẹ · 🔴 lỗi hoặc &gt;72h) và <b>Dòng thời gian (Timeline)</b> hiển thị ngày giờ, số quán, số đại lý, số lead CS, dung lượng và nút <b>[Xem] [Khôi phục]</b>.</p>
+                </div>
+                <div class="arch-card">
+                    <h3>🔄 2. Quy Tắc Xoay Vòng &amp; 3-2-1 Tự Động</h3>
+                    <p>Tự động giữ <b>7 ngày gần nhất + 4 bản hàng tuần + 3 bản hàng tháng</b>, tự dọn bản cũ để không đầy ổ đĩa (luôn giữ lại bản gắn nhãn <code>pinned</code> / <code>pre_deploy</code>). Lưu đồng thời <b>3 nơi</b>: VPS, máy Local (<code>vps_backups/snapshots/</code>) và bản mã hóa đẩy lên Google Drive / S3 tách khỏi VPS.</p>
+                </div>
+                <div class="arch-card">
+                    <h3>🔑 3. Quy Tắc Đồng Bộ Khóa Tự Nhiên (Natural Key)</h3>
+                    <p>Tuyệt đối <b>không</b> dùng <code>id</code> tự tăng để đồng bộ giữa Local &amp; VPS (tránh lặp lại lỗi trùng <code>DL-001/DL01</code>, <code>DL-002/DL02</code>). Mọi luồng sync khớp 100% theo: Đại lý (<code>reseller_code</code> / <code>login_username</code>), Quán (<code>tenant_code</code>), Tài khoản (<code>username</code>), Lead CS (<code>lead_code</code>).</p>
+                </div>
+            </div>
+
+            <div class="arch-card" style="margin-bottom:12px">
+                <h3>📦 4. Dual-Format Snapshot — Song Song 1 Bản SQLite + 1 Bản MySQL</h3>
+                <p style="margin-bottom:8px">Mỗi lần backup VPS/Local sinh 1 thư mục timestamp <code>vps_backups/snapshots/&lt;vps|local&gt;/YYYYMMDD_HHMMSS/</code> (chạy convert trên <b>máy Local</b> để không tốn CPU/RAM của VPS):</p>
+                <div class="table-box" style="max-height:none;min-height:0">
+                    <table class="arch-table">
+                        <thead><tr><th>Thành phần</th><th>File trong Snapshot</th><th>Vai trò &amp; Quy tắc kỹ thuật</th></tr></thead>
+                        <tbody>
+                            <tr class="main-row" style="cursor:default">
+                                <td class="mono" style="color:#38bdf8"><b>sqlite/</b></td>
+                                <td class="mono">cybernexus_master.db<br>multisite_registry.db</td>
+                                <td>Bản nhị phân gốc tạo bằng <code>sqlite3 .backup</code> / <code>VACUUM INTO</code> (không khóa ghi). Dùng để <b>Restore nhanh nguyên trạng VPS (~2s)</b>.</td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td class="mono" style="color:#34d399"><b>mysql/</b></td>
+                                <td class="mono">vps_cybernexus_master.sql<br>vps_multisite_registry.sql</td>
+                                <td>Dump chuẩn MySQL <code>utf8mb4</code> (<code>AUTOINCREMENT -&gt; BIGINT AUTO_INCREMENT</code>, khóa <code>TEXT -&gt; VARCHAR(191)</code>, <code>SET FOREIGN_KEY_CHECKS=0/1</code>). Dùng để <b>đọc/diff, nạp Workbench, khôi phục chọn lọc từng dòng &amp; sẵn sàng nâng cấp lên MySQL</b>.</td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td class="mono" style="color:#fbbf24"><b>manifest.json</b></td>
+                                <td class="mono">manifest.json</td>
+                                <td>Lưu timestamp, nguồn (<code>vps</code>/<code>local</code>), lý do (<code>auto</code>/<code>manual</code>/<code>pre_restore</code>/<code>pre_deploy</code>), SHA-256 cả 2 bản và <b>Count Check</b> (chỉ báo OK khi số dòng SQLite = MySQL 100%).</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="arch-card" style="margin-bottom:12px">
+                <h3>🗄️ 5. Vai Trò Của MySQL Local (<code>127.0.0.1:3306</code>) Trong Backup &amp; Restore</h3>
+                <div class="table-box" style="max-height:none;min-height:0;margin-top:8px">
+                    <table class="arch-table">
+                        <thead><tr><th>Nhiệm vụ</th><th>Schema MySQL</th><th>Lợi ích thực tế</th></tr></thead>
+                        <tbody>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Auto-Mirror Master/VPS</b></td>
+                                <td class="mono">vps_cybernexus_master<br>vps_multisite_registry</td>
+                                <td>Sau mỗi lần backup VPS, tùy chọn tự nạp (hoặc 1-click) bản <code>.sql</code> vào MySQL Local để luôn có dữ liệu mới nhất trên Workbench mà không chạm DB sống.</td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Đối soát &amp; Audit (Diff)</b></td>
+                                <td class="mono">vps_cybernexus_master</td>
+                                <td>Chạy SQL trực tiếp kiểm tra lệch ID, biến động ví đại lý (<code>saas_reseller_wallet_logs</code>), số quán và lead CS trước khi quyết định Restore.</td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Khôi phục chọn lọc (Granular)</b></td>
+                                <td class="mono">vps_cybernexus_master</td>
+                                <td>Trích xuất đúng 1 đại lý, 1 quán, 1 lead CS hoặc 1 bảng khi bị xóa/sửa nhầm thay vì phải đè nguyên file <code>.db</code>.</td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Kho dự phòng từng quán</b></td>
+                                <td class="mono">cn_store_&lt;mã_quán&gt;<br>(cn_lab_* cho Lab)</td>
+                                <td>Tạo sẵn schema rỗng khi thêm/đồng bộ quán; dữ liệu SQLite quán chỉ đổ vào MySQL khi có lệnh gọi chủ động (<b>On-Demand Only</b>, không mở port 3306 ra Internet).</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="arch-card" style="margin-bottom:12px">
+                <h3>♻️ 6. Quy Trình Zero-Regret Restore — 2 Chế Độ &amp; 4 Bước Bảo Vệ</h3>
+                <p style="margin-bottom:8px">
+                    <b>• Chế độ A — Restore Nhanh từ Snapshot SQLite (<code>sqlite/*.db</code>):</b> Quay ngược VPS/Local về đúng 1 mốc thời gian trên Timeline (~2 giây, Atomic Swap trực tiếp).<br>
+                    <b>• Chế độ B — Restore từ MySQL Local -&gt; Build SQLite -&gt; Đẩy VPS:</b> Dùng khi đã chỉnh sửa/gộp/dọn dữ liệu trên MySQL Workbench. Hệ thống tạo <code>candidate.db</code> mới từ <b>khung schema SQLite gốc</b> (giữ nguyên <code>AUTOINCREMENT</code>/index), đổ dữ liệu từ MySQL sang, đối soát số dòng 100%, rồi mới đẩy lên Local/VPS.
+                </p>
+                <p><b>4 bước bảo vệ tự động trước mọi lệnh Restore (cả A &amp; B):</b><br>
+                    1) <b>Diff Preview</b> (báo rõ số quán / đại lý / lead CS sẽ tăng/giảm) &nbsp;→&nbsp;
+                    2) <b>Pre-Restore Snapshot</b> (tự chụp trạng thái hiện tại trước khi đè) &nbsp;→&nbsp;
+                    3) <b><code>PRAGMA integrity_check</code></b> (lỗi thì hủy ngay, không chạm DB sống) &nbsp;→&nbsp;
+                    4) <b>Atomic Swap &amp; Health Check HTTP 200</b> (lỗi tự rollback về <code>Pre-Restore Snapshot</code>).
+                </p>
+            </div>
+
+            <div class="arch-card">
+                <h3>🗺️ 7. Lộ Trình Triển Khai (3 Bước — Chờ Duyệt Mới Làm)</h3>
+                <div class="table-box" style="max-height:none;min-height:0;margin-top:8px">
+                    <table class="arch-table">
+                        <thead><tr><th>Bước</th><th>Nội dung triển khai</th><th>Đầu ra dự kiến</th><th>Trạng thái</th></tr></thead>
+                        <tbody>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Bước 1</b></td>
+                                <td>Nâng cấp <code>backup_dbs</code> lưu Dual-Format Snapshot theo timestamp + script Python convert SQLite -&gt; MySQL <code>.sql</code> + <code>manifest.json</code> Count Check + màn hình Timeline trên <code>VPS_Control_Center.exe</code>.</td>
+                                <td><code>vps_backups/snapshots/</code> + UI Timeline Xanh/Vàng/Đỏ</td>
+                                <td><span class="chip chip-em">Đã xong</span></td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Bước 2</b></td>
+                                <td>Xây dựng luồng <b>Zero-Regret Restore</b> cả 2 chế độ (A: từ <code>sqlite/*.db</code>, B: từ MySQL Local -&gt; <code>candidate.db</code> -&gt; đẩy VPS) kèm Diff Preview, <code>Pre-Restore Snapshot</code>, <code>integrity_check</code> &amp; tự rollback.</td>
+                                <td>Nút <b>Khôi phục...</b> an toàn 100% trên Dashboard</td>
+                                <td><span class="chip chip-em">Đã xong</span></td>
+                            </tr>
+                            <tr class="main-row" style="cursor:default">
+                                <td><b>Bước 3</b></td>
+                                <td>Cài Cron backup VPS tự động mỗi đêm (02:00), xoay vòng 7 ngày/4 tuần/3 tháng, đẩy bản mã hóa lên Google Drive &amp; tùy chọn Auto-Mirror vào MySQL Local (<code>vps_cybernexus_master</code>, <code>vps_multisite_registry</code>).</td>
+                                <td>Tự động hóa 3-2-1 toàn diện</td>
+                                <td><span class="chip chip-sky">Sẵn sàng (Cron tùy chọn)</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </section>
 </div>
 
@@ -680,7 +807,7 @@ function quickFilterStatus(st) {
 
 function switchTab(tab) {
     STATE.activeTab = tab;
-    ['items', 'js', 'log', 'arch', 'code'].forEach(t => {
+    ['items', 'js', 'log', 'arch', 'code', 'backup'].forEach(t => {
         const p = document.getElementById(`pane-${t}`);
         const b = document.getElementById(`tab-btn-${t}`);
         if (p) p.classList.toggle('hidden', t !== tab);
@@ -1287,6 +1414,11 @@ function renderArch() {
                 ${o.pillars.map(p => `<div class="arch-card"><h3>${esc(p.title)}</h3><p>${esc(p.desc)}</p></div>`).join('')}
             </div>
             <div class="arch-card" style="margin-top:12px">
+                <h3>🧩 Kiến Trúc Module C++ Độc Lập (v2.6 — Master vs Slave Tách Rời)</h3>
+                <p><b>Master (<code>cybernexus_master</code> — VPS &amp; Local, <code>master/src/</code>):</b> <code>master_handler_ctx.hpp</code> + <code>master_haas_handlers.cpp</code> (669 dòng) + <code>master_partner_handlers.cpp</code> (841 dòng) + <code>master_cluster_handlers.cpp</code> (1,005 dòng) + <code>master_handlers.cpp</code> (8,092 dòng).<br>
+                <b>Slave (<code>cybernexus_slave</code> — Chỉ chạy tại quán qua OTA, <code>slave/src/</code>):</b> <code>slave_handler_ctx.hpp</code> + <code>slave_hr_handlers.cpp</code> (2,142 dòng) + <code>slave_finance_reports_handlers.cpp</code> (1,430 dòng) + <code>slave_order_handlers.cpp</code> (2,692 dòng) + <code>slave_handlers.cpp</code> (5,512 dòng) + <code>cn_common_ui.js</code>.</p>
+            </div>
+            <div class="arch-card" style="margin-top:12px">
                 <h3>🎨 Thư Viện Infographic Minh Họa Hệ Thống (Bấm ảnh để phóng to toàn màn hình)</h3>
                 <div class="img-gallery">
                     <div class="img-card" onclick="openImgLightbox('images/master_superadmin_overview.png','Master Super Admin SaaS')">
@@ -1520,20 +1652,121 @@ function renderArch() {
         root.innerHTML = dualSvg + `
             <div class="arch-grid">
                 <div class="arch-card">
-                    <h3>🎛️ Chỉ Huy 1 Dashboard (Zero PowerShell / Zero SSH)</h3>
+                    <h3>🏛️ Master Local (Windows) — Quyền Tối Thượng (Root Authority &amp; Full Failover)</h3>
                     <ul>
-                        <li><b>1 Giao diện duy nhất:</b> Quản trị cả Node Local và Node VPS trực tiếp trên <code>super_admin.html</code> &amp; <code>CyberNexus_Control_Center.exe</code>.</li>
-                        <li><b>Cluster API bảo mật:</b> Giao tiếp qua <code>/api/cluster/*</code> (HTTPS + chữ ký ECDSA P-256), thay thế hoàn toàn <code>scp</code>/<code>ssh</code> thủ công.</li>
-                        <li><b>1-Click Operations:</b> Bấm nút để Đẩy OTA đã test từ Local lên VPS, Rollback bản cũ hoặc Kéo Backup 100% về Local.</li>
+                        <li><b>Giữ Private Key gốc (ECDSA P-256):</b> Không bao giờ lưu khóa ký gốc trên VPS ngoài Internet.</li>
+                        <li><b>Đặc quyền duy nhất:</b> Duyệt hồ sơ khách hàng sau thanh toán, cấp/ký License chính thức, quyết định bật/tắt/khóa Module, gia hạn, đóng gói bộ cài đặt (<code>packages/</code>) &amp; phát hành OTA.</li>
+                        <li><b>Tự động đẩy Chính sách (<code>Local → VPS</code>):</b> Mọi thao tác duyệt/module/gia hạn tăng <code>policy_rev++</code> và đẩy tức thì qua <code>/api/cluster/push_tenant_policy</code> (có hàng đợi <code>cluster_outbox</code> chống mất lệnh khi VPS tạm dừng).</li>
+                        <li><b>Kho MySQL &amp; Dự phòng 100%:</b> Lưu MySQL riêng từng quán (<code>cn_store_&lt;mã_quán&gt;</code>) và gánh toàn bộ nhiệm vụ của VPS khi VPS sự cố/bảo trì.</li>
+                        <li><b>Cô lập Lab:</b> Chế độ <code>tech_lab</code> chỉ phục vụ Demo nội bộ (<code>GP001</code>/localhost), tuyệt đối không trả bản quyền cho quán Production failover (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-03')">CLU-AUTH-03</a>).</li>
                     </ul>
                 </div>
                 <div class="arch-card">
-                    <h3>🗄️ Database Độc Lập &amp; Chống Split-Brain</h3>
+                    <h3>🚀 Master VPS (Linux 24/7) — Edge Serving &amp; Intake Plane</h3>
                     <ul>
-                        <li><b><code>master_tech_lab.db</code>:</b> Tự do code, test tính năng, tạo quán Demo, test vòng lặp OTA mà không bao giờ làm bẩn dữ liệu khách hàng.</li>
-                        <li><b><code>master_dr_vault.db</code>:</b> Bản sao Read-Only 100% của VPS (kéo định kỳ bằng <code>sqlite3_backup</code> + <code>dr_backups/</code> + <code>packages/</code>).</li>
-                        <li><b>Khóa bảo vệ ghi:</b> Khi VPS đang ONLINE, Local ở chế độ Standby chỉ đọc để tránh lệch Key/Module; chỉ mở quyền ghi khi bấm <b>Emergency Takeover</b>.</li>
+                        <li><b>Phục vụ 24/7 độ trễ thấp:</b> Tiếp nhận kết nối Tunnel, xác thực License, thực thi bật/tắt/khóa Module theo đúng dữ liệu chính sách đã ký từ Master Local.</li>
+                        <li><b>Tạo hồ sơ mới ở trạng thái <code>Chờ duyệt</code>:</b> Sale/Đại lý tạo mới quán online 24/7 (<code>pending_approval</code>) → đồng bộ về Local để đối soát thanh toán &amp; duyệt kích hoạt (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-02')">CLU-AUTH-02</a>).</li>
+                        <li><b>Phân phối OTA &amp; Cầu nối Relay:</b> Phát gói OTA/bộ cài đã ký từ Local xuống các quán; <b>không cài MySQL trên VPS</b> — nhận snapshot SQLite từ quán rồi chuyển tiếp qua <code>/api/cluster/import_store_mysql</code> về Local đổ vào MySQL.</li>
+                        <li><b>Thu thập Telemetry 24/7 (<code>VPS → Local</code>):</b> Gom trạng thái Online/Offline, IP LAN/WAN, phiên bản app, mã máy đồng bộ nhẹ về Dashboard Local (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-04')">CLU-AUTH-04</a>).</li>
                     </ul>
+                </div>
+            </div>
+            <div class="arch-card" style="margin-top:14px">
+                <h3>⚖️ Ma Trận Phân Tách Quyền &amp; Luồng Dữ Liệu 2 Chiều (Zero Split-Brain)</h3>
+                <div class="table-box" style="max-height:none;min-height:0;margin-top:8px">
+                    <table class="arch-table">
+                        <thead>
+                            <tr>
+                                <th style="width:210px">Nhóm chức năng</th>
+                                <th>Master Local (Root Authority)</th>
+                                <th>Master VPS (Edge 24/7)</th>
+                                <th style="width:155px">Chiều đồng bộ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><b>Hồ sơ quán / Đại lý mới</b></td>
+                                <td>Tạo &amp; duyệt trực tiếp sau thanh toán</td>
+                                <td>Chỉ tạo ở trạng thái <code>Chờ duyệt</code> (<code>pending_approval</code>)</td>
+                                <td><code>VPS → Local</code> (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-02')">CLU-AUTH-02</a>)</td>
+                            </tr>
+                            <tr>
+                                <td><b>Duyệt, License, Module, Gia hạn</b></td>
+                                <td><b>Nguồn quyền gốc duy nhất</b> — lưu <code>policy_rev++</code> &amp; ký số</td>
+                                <td>Thực thi 24/7 &amp; đẩy <code>REFRESH_LICENSE</code> xuống máy quán</td>
+                                <td><code>Local → VPS</code> (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-01')">CLU-AUTH-01</a>)</td>
+                            </tr>
+                            <tr>
+                                <td><b>Đóng gói bộ cài &amp; OTA</b></td>
+                                <td>Build EXE/DLL, ký ECDSA P-256, test trên Lab rồi đẩy lên VPS</td>
+                                <td>Phân phối 24/7 các gói đã ký xuống toàn bộ chuỗi quán</td>
+                                <td><code>Local → VPS</code> (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-OTA-03')">CLU-OTA-03</a>)</td>
+                            </tr>
+                            <tr>
+                                <td><b>Sao lưu MySQL từng quán</b></td>
+                                <td>Chạy MySQL 8.4 cô lập <code>cn_store_&lt;code&gt;</code> + nhận Relay từ VPS</td>
+                                <td>Không cài MySQL — chỉ làm Relay chuyển tiếp snapshot về Local</td>
+                                <td><code>VPS → Local</code> (Relay ECDSA)</td>
+                            </tr>
+                            <tr>
+                                <td><b>Telemetry &amp; Failover 24/7</b></td>
+                                <td>Nhận Telemetry từ VPS; tự gánh 100% khi VPS bảo trì/sự cố</td>
+                                <td>Thu thập Online/Ping/IP/Version 24/7 từ toàn bộ quán thương mại</td>
+                                <td><code>VPS → Local</code> (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-04')">CLU-AUTH-04</a>)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="arch-card" style="margin-top:14px;border-color:rgba(251,191,36,0.45)">
+                <h3>🧪 Kiểm Soát Rủi Ro 5 Lớp: Tách Hẳn PROD (<code>:8500</code>) &amp; Sandbox LAB (<code>127.0.0.1:8510</code>)</h3>
+                <ul>
+                    <li><b>Nguyên tắc cốt lõi về dữ liệu LAB:</b> Môi trường <b>Sandbox LAB (<code>127.0.0.1:8510</code>) CHỈ tồn tại đúng 2 database độc lập</b> là quán <b>Góc Phố (<code>GP001</code> — dùng để Demo)</b> và quán <b>Si Đô La (<code>SDL002</code> — dùng để Test mô phỏng)</b> trong thư mục riêng <code>master_lab/</code> và MySQL prefix riêng <code>cn_lab_*</code> → <b>hoàn toàn không ảnh hưởng đến dữ liệu chạy thật của cụm Dual-Master</b> (2 database thật của 2 quán này vẫn tồn tại bình thường song song trên cả <b>Master Local PROD <code>:8500</code></b> và <b>Master VPS <code>:8500</code></b>).</li>
+                    <li><b>Cô lập mạng vật lý (2 Cổng từ cùng 1 file EXE):</b> Master PROD giữ cố định cổng <code>0.0.0.0:8500</code> (mở NAT/DDNS cho Relay &amp; Failover 24/7); Master LAB khóa cứng <code>127.0.0.1:8510</code>, không mở NAT, cắt cứng <code>vps_master_url=""</code> → quán thật ngoài Internet không bao giờ failover nhầm vào LAB (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-03')">CLU-AUTH-03</a>).</li>
+                    <li><b>Nhận diện trực quan &amp; Xác nhận 2 bước:</b> LAB hiện banner vàng cam toàn màn hình; PROD hiện badge <code>🏛️ PRODUCTION ROOT</code>, gắn nhãn <code>env_tag</code> (<code>demo</code> cho Góc Phố để tách khỏi doanh thu SaaS thật; <code>production</code> cho quán khách thật kèm hộp thoại xác nhận nhập đúng Mã quán khi tắt module/khóa máy/đẩy OTA) (<a href="javascript:void(0)" onclick="jumpToTrackerItem('CLU-AUTH-05')">CLU-AUTH-05</a>).</li>
+                    <li><b>Quy trình phát hành 1 chiều:</b> <code>LAB (:8510 + Slave :8511)</code> kiểm thử đạt 100% → đóng gói ký số ECDSA trên <code>PROD Local (:8500)</code> → 1-Click <code>Push OTA → VPS (:8500)</code> phân phối xuống chuỗi quán.</li>
+                </ul>
+            </div>
+            <div class="arch-card" style="margin-top:14px;border-color:rgba(56,189,248,0.45)">
+                <h3>🖥️ Bảng Điều Khiển Đồng Bộ &amp; Vận Hành VPS (<code>vps_dashboard/VPS_Control_Center.exe</code> — Cổng <code>:8900</code>)</h3>
+                <p style="font-size:12px;color:var(--muted);margin:4px 0 10px">Công cụ vận hành chạy trên máy Windows Local, trỏ trực tiếp vào nguồn duy nhất <code>cybernexus-os/</code> &amp; <code>webroot/</code>, kết nối SSH/SFTP (port <code>24700</code>) lên VPS <code>162.4.176.78</code> để triển khai 1-Click và sao lưu dữ liệu. Ngoài 5 nút đồng bộ dưới đây còn hỗ trợ <b>Start / Stop / Restart</b> từng dịch vụ trên VPS (<code>cybernexus-master</code>, <code>multisite_server</code>).</p>
+                <div class="table-box" style="max-height:none;min-height:0">
+                    <table class="arch-table">
+                        <thead>
+                            <tr>
+                                <th style="width:260px">Chức năng trên VPS Dashboard</th>
+                                <th style="width:130px">Chiều Đồng Bộ</th>
+                                <th>Nguồn &amp; Đích — Tác vụ thực thi chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><b>🚀 Sync &amp; Build multisite_server</b><br><span style="font-size:11px;color:var(--muted)">(main.cpp, control_ui.hpp)</span></td>
+                                <td><code>Local → VPS</code></td>
+                                <td>Đẩy mã nguồn từ <code>webroot/multisite_control/</code> lên <code>/var/www/webroot/multisite_control/</code>, biên dịch lại <code>multisite_server</code> trên Linux &amp; khởi động lại Reverse Proxy/HTTPS SNI.</td>
+                            </tr>
+                            <tr>
+                                <td><b>🌐 Sync Web &amp; Chứng Chỉ SSL</b><br><span style="font-size:11px;color:var(--muted)">(cybernexus.cloud, hungtien.net, crt/)</span></td>
+                                <td><code>Local → VPS</code></td>
+                                <td>Đẩy toàn bộ giao diện tĩnh website &amp; chứng chỉ SSL từ <code>webroot/cybernexus.cloud/</code>, <code>webroot/hungtien.net/</code>, <code>webroot/crt/</code> lên <code>/var/www/webroot/</code> trên VPS.</td>
+                            </tr>
+                            <tr>
+                                <td><b>⚡ Sync &amp; Build cybernexus_master</b><br><span style="font-size:11px;color:var(--muted)">(shared + master)</span></td>
+                                <td><code>Local → VPS</code></td>
+                                <td>Đẩy mã nguồn <code>cybernexus-os/shared/</code> + <code>master/src/</code> + <code>master/web/</code> lên <code>/var/www/cybernexus-master/</code>, biên dịch <code>cybernexus_master</code> trên Linux &amp; restart dịch vụ (<b>không</b> ghi đè DB VPS, <b>không</b> đẩy kho <code>slave/</code> vì chỉ Master Local có quyền đóng gói).</td>
+                            </tr>
+                            <tr>
+                                <td><b>💾 Backup SQLite DB → Windows &amp; MySQL Local</b><br><span style="font-size:11px;color:var(--muted)">(Master + Multisite)</span></td>
+                                <td><code>VPS → Local → MySQL</code></td>
+                                <td>Kéo bản snapshot DB SQLite (<code>cybernexus_master.db</code> + <code>multisite_registry.db</code>) từ VPS về lưu dự phòng tại <code>X:\My Drive\Code dev\vps_backups\</code>, đồng thời tự động đồng bộ sang <b>MySQL Local (127.0.0.1:3306)</b> vào 2 schema riêng <code>vps_cybernexus_master</code> &amp; <code>vps_multisite_registry</code>.</td>
+                            </tr>
+                            <tr>
+                                <td><b>📜 Xem 25 Dòng Log Mới Nhất</b><br><span style="font-size:11px;color:var(--muted)">(Chỉ đọc — Read-only)</span></td>
+                                <td><code>VPS → Local</code></td>
+                                <td>Đọc 25 dòng log <code>journalctl</code> mới nhất của dịch vụ trên VPS để kiểm tra trực tiếp ngay tại màn hình Dashboard.</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>`;
     } else if (s === 'restore_points') {

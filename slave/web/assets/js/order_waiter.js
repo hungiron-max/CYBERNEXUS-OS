@@ -1,5 +1,6 @@
 // State
 let allTables = [];
+let allOnlineOrders = [];
 let filteredArea = 'all';
 let currentTable = null;
 let existingConfirmedItems = []; // Món đã xác nhận & gửi bếp trước đó (mờ, không thể sửa)
@@ -21,6 +22,20 @@ async function init() {
     let user = null;
     try { user = JSON.parse(localStorage.getItem('pos_user') || 'null'); } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('order_waiter.js', e) : console.debug('order_waiter.js', e)); }
     if (!user) {
+        try {
+            const tok = localStorage.getItem('pos_token') || '';
+            const hdrs = tok ? { Authorization: 'Bearer ' + tok } : {};
+            const chk = await fetch('/api/auth?action=check&_t=' + Date.now(), { credentials: 'include', headers: hdrs, cache: 'no-store' });
+            if (chk.ok) {
+                const cj = await chk.json();
+                if (cj && cj.authenticated && cj.user) {
+                    user = cj.user;
+                    try { localStorage.setItem('pos_user', JSON.stringify(user)); } catch (_) {}
+                }
+            }
+        } catch (_) {}
+    }
+    if (!user) {
         alert((window.cnxT?window.cnxT('js.s_ord.46ed5a5f','Vui lòng đăng nhập để sử dụng giao diện Order Phục Vụ!'):'Vui lòng đăng nhập để sử dụng giao diện Order Phục Vụ!'));
         window.location.replace('index.html?need_login=waiter');
         return;
@@ -39,8 +54,8 @@ async function init() {
 async function loadTablesData() {
     try {
         const [resTables, resNotifs] = await Promise.all([
-            fetch('api/tables.php'),
-            fetch('api/orders.php?action=check_notifications&role=waiter')
+            fetch('api/tables'),
+            fetch('api/orders?action=check_notifications&role=waiter')
         ]);
         const data = await resTables.json();
         const notifData = await resNotifs.json();
@@ -59,20 +74,31 @@ async function loadTablesData() {
                 playDingDong();
             }
         }
-        const onlineReadyOrders = ((notifData && notifData.ready_orders) || [])
-            .filter(order => order.table_code === 'ONLINE');
+        allOnlineOrders = Array.isArray(notifData && notifData.online_orders) ? notifData.online_orders : [];
+        const onlineReadyOrders = ((notifData && notifData.ready_orders) || allOnlineOrders.filter(o => String(o.kitchen_status || '').toLowerCase() === 'ready'))
+            .filter(order => order.table_code === 'ONLINE' || String(order.order_type || '').toLowerCase() === 'online');
+        const readyOnlineIdSet = new Set(onlineReadyOrders.map(o => Number(o.id || 0)).filter(Boolean));
+        if (!window.knownOnlineReadyOrderIds) window.knownOnlineReadyOrderIds = new Set();
+        const hasNewOnlineReady = Array.from(readyOnlineIdSet).some(id => !window.knownOnlineReadyOrderIds.has(id));
+        window.knownOnlineReadyOrderIds = readyOnlineIdSet;
+        if (hasNewOnlineReady && !isTablesFirstLoad) {
+            playDingDong();
+        }
         const onlineReadyBanner = document.getElementById('online-kitchen-ready-banner');
         if (onlineReadyBanner) {
             if (onlineReadyOrders.length > 0) {
                 const latestOnlineOrder = onlineReadyOrders[0];
+                window._latestOnlineReadyId = Number(latestOnlineOrder.id || 0);
                 document.getElementById('online-kitchen-ready-count').textContent = String(onlineReadyOrders.length);
                 document.getElementById('online-kitchen-ready-text').textContent =
                     `${latestOnlineOrder.order_code} · ${latestOnlineOrder.customer_name || (window.cnxT?window.cnxT('js.s_ord.e876c322','Khách đặt online'):'Khách đặt online')} ${window.cnxT?window.cnxT('js.s_ord.ee9324f0','đã sẵn sàng bàn giao'):'đã sẵn sàng bàn giao'}`;
                 onlineReadyBanner.classList.remove('hidden');
             } else {
+                window._latestOnlineReadyId = 0;
                 onlineReadyBanner.classList.add('hidden');
             }
         }
+        renderOnlineOrdersForWaiter();
 
         // Check Kitchen cancellation & reject alerts (Bếp hủy món / Bếp từ chối hủy / Khóa món)
         if (notifData && notifData.cancellations && notifData.cancellations.length > 0) {
@@ -124,7 +150,7 @@ async function loadTablesData() {
 
         // Poll new workflow alerts (order_alerts + settlement deltas)
         try {
-            const aRes = await fetch('api/orders.php?action=alerts&target_role=all');
+            const aRes = await fetch('api/orders?action=alerts&target_role=all');
             const aJson = await aRes.json();
             const box = document.getElementById('waiter-action-center');
             const listEl = document.getElementById('waiter-alert-list');
@@ -192,7 +218,7 @@ async function loadTablesData() {
                     hasNewBell = true;
                     window.knownReadyAlertIds.add(alertItem.id);
                     // Mark read in background
-                    fetch(`api/orders.php?action=ack_notification&notification_id=${alertItem.id}&role=waiter`, { method: 'POST' }).catch((errIgnored) => { (window.CyberSecurity ? CyberSecurity.logSilentError('order_waiter.js', errIgnored) : console.debug('order_waiter.js', errIgnored)); });
+                    fetch(`api/orders?action=ack_notification&notification_id=${alertItem.id}&role=waiter`, { method: 'POST' }).catch((errIgnored) => { (window.CyberSecurity ? CyberSecurity.logSilentError('order_waiter.js', errIgnored) : console.debug('order_waiter.js', errIgnored)); });
                 }
             });
 
@@ -212,7 +238,7 @@ async function ackKitchenCancellation() {
     window.currentCancelNotifId = null;
     if (notifIdToAck) {
         try {
-            await fetch('api/orders.php?action=ack_notification', {
+            await fetch('api/orders?action=ack_notification', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -226,15 +252,16 @@ async function ackKitchenCancellation() {
 
 function filterTablesArea(area) {
     filteredArea = area;
-    ['all', 'tq', 'mv'].forEach(t => {
+    ['all', 'tq', 'mv', 'ol'].forEach(t => {
         const el = document.getElementById(`btn-tab-${t}`);
         if (el) {
             el.className = 'flex-1 py-1.5 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition-all';
         }
     });
 
-    const activeBtn = area === 'all' ? 'btn-tab-all' : (area === 'TAI_QUAN' ? 'btn-tab-tq' : 'btn-tab-mv');
-    document.getElementById(activeBtn).className = 'flex-1 py-1.5 text-xs font-bold rounded-lg text-white bg-sky-500 shadow-md transition-all';
+    const activeBtn = area === 'all' ? 'btn-tab-all' : (area === 'TAI_QUAN' ? 'btn-tab-tq' : (area === 'MANG_VE' ? 'btn-tab-mv' : 'btn-tab-ol'));
+    const activeEl = document.getElementById(activeBtn);
+    if (activeEl) activeEl.className = 'flex-1 py-1.5 text-xs font-bold rounded-lg text-white bg-sky-500 shadow-md transition-all';
 
     renderTables();
 }
@@ -417,7 +444,7 @@ function updateSoundToggleButton() {
 
 async function confirmDelivered(orderId, tableCode) {
     try {
-        const res = await fetch(`api/orders.php?action=waiter_served&order_id=${orderId}`, {
+        const res = await fetch(`api/orders?action=waiter_served&order_id=${orderId}`, {
             method: 'POST'
         });
         const data = await res.json();
@@ -439,7 +466,7 @@ async function rushKitchenOrder(orderId, tableCode, btnEl) {
         btnEl.innerHTML = (window.cnxT?window.cnxT('js.s_ord.94775454','<i class="fas fa-spinner fa-spin"></i> Đang hối...'):'<i class="fas fa-spinner fa-spin"></i> Đang hối...');
     }
     try {
-        const res = await fetch('api/orders.php?action=rush_kitchen', {
+        const res = await fetch('api/orders?action=rush_kitchen', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ order_id: orderId })
@@ -470,7 +497,7 @@ async function confirmCustomerQrOrder(orderId) {
     if (!(await window.cnxConfirm(`${window.cnxT?window.cnxT('js.s_ord.68388408','Xác nhận đơn khách đặt QR tại'):'Xác nhận đơn khách đặt QR tại'} ${tableCode} (${itemCount} ${window.cnxT?window.cnxT('js.s_ord.edde8397','món) và chuyển vào bếp?'):'món) và chuyển vào bếp?'}`))) return;
 
     try {
-        const response = await fetch('api/orders.php?action=waiter_confirm_customer_order', {
+        const response = await fetch('api/orders?action=waiter_confirm_customer_order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ order_id: orderId })
@@ -499,6 +526,9 @@ function renderTables() {
     document.getElementById('count-all-tables').innerText = countAll;
     document.getElementById('count-tq-tables').innerText = countTQ;
     document.getElementById('count-mv-tables').innerText = countMV;
+    const countOlEl = document.getElementById('count-ol-tables');
+    if (countOlEl) countOlEl.innerText = allOnlineOrders.length;
+    renderOnlineOrdersForWaiter();
 
     // Handle Kitchen Notifications
     const readyOrders = allTables.filter(t => t.kitchen_status === 'ready' && t.active_order_id);
@@ -547,6 +577,13 @@ function renderTables() {
         }
     }
     isTablesFirstLoad = false;
+
+    if (filteredArea === 'ONLINE') {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+    }
+    container.classList.remove('hidden');
 
     let list = allTables;
     if (filteredArea !== 'all') {
@@ -696,7 +733,7 @@ function backToTablesView() {
 
 async function loadExistingTableOrder(orderId) {
     try {
-        const res = await fetch(`api/orders.php?order_id=${orderId}`);
+        const res = await fetch(`api/orders?order_id=${orderId}`);
         const data = await res.json();
         if (data.success && data.order) {
             activeOrderId = data.order.id;
@@ -734,7 +771,7 @@ function adjustGuestCount(delta) {
 // 3. Products & Categories
 async function loadCategoriesData() {
     try {
-        const res = await fetch('api/categories.php');
+        const res = await fetch('api/categories');
         const data = await res.json();
         if (data.success) {
             categories = data.data;
@@ -744,7 +781,7 @@ async function loadCategoriesData() {
 
 async function loadProductsData() {
     try {
-        const res = await fetch('api/products.php');
+        const res = await fetch('api/products');
         const data = await res.json();
         if (data.success) {
             products = data.data;
@@ -1121,7 +1158,7 @@ async function addNoteToConfirmedItem(orderItemId) {
     if (newNote === null) return;
 
     try {
-        const res = await fetch('api/orders.php?action=update_item_note', {
+        const res = await fetch('api/orders?action=update_item_note', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1145,7 +1182,7 @@ async function addNoteToConfirmedItem(orderItemId) {
 
 async function ackWaiterAlert(alertId) {
     try {
-        await fetch('api/orders.php?action=ack_alert', {
+        await fetch('api/orders?action=ack_alert', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ alert_id: alertId })
@@ -1176,7 +1213,7 @@ async function submitWaiterCancelModal() {
     if (!_waiterCancelTargetItemId) return;
     const reason = (document.getElementById('wcim-reason')?.value || '').trim() || (window.cnxT?window.cnxT('js.s_kds.f4b768d2','Khách xin hủy'):'Khách xin hủy');
     try {
-        const res = await fetch('api/orders.php?action=request_cancel_item', {
+        const res = await fetch('api/orders?action=request_cancel_item', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ item_id: _waiterCancelTargetItemId, reason })
@@ -1222,7 +1259,7 @@ window.scrollToReadyTable = function() {
 
 window.markWaiterItemServed = async function(itemId) {
     try {
-        const res = await fetch('api/orders.php?action=update_item_status', {
+        const res = await fetch('api/orders?action=update_item_status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ item_id: itemId, item_status: 'served' })
@@ -1247,7 +1284,7 @@ async function sendOrderToKitchen() {
         return;
     }
 
-    const isAppending = existingConfirmedItems.length > 0 && activeOrderId;
+    const isAppending = existingConfirmedItems.length > 0 && activeOrderId && activeOrderStatus !== 'completed';
 
     const payload = {
         table_id: currentTable.id,
@@ -1260,7 +1297,7 @@ async function sendOrderToKitchen() {
     };
 
     try {
-        const res = await fetch('api/orders.php?action=save_order', {
+        const res = await fetch('api/orders?action=save_order', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -1294,7 +1331,7 @@ async function showWaiterVietQr() {
     }
 
     try {
-        let url = `api/orders.php?action=vietqr&table_id=${currentTable.id}&amount=${totalMoney}&order_code=${currentTable.code}`;
+        let url = `api/orders?action=vietqr&table_id=${currentTable.id}&amount=${totalMoney}&order_code=${currentTable.code}`;
         if (activeOrderId) url += `&order_id=${activeOrderId}`;
 
         const res = await fetch(url);
@@ -1323,107 +1360,33 @@ function closeWaiterVietQr() {
     if (modal) modal.classList.remove('open');
 }
 
-let orderCustomerQrInstance = null;
 function getCustomerMenuUrl() {
-    var cached = window.CN_SERVER_LAN_BASE_URL || '';
-    var hostname = window.location.hostname;
-    var isLocalhost = (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1');
-    if (!isLocalhost && hostname) {
-        var origin = window.location.protocol + '//' + window.location.host;
-        var path = window.location.pathname;
-        var dir = path.substring(0, path.lastIndexOf('/'));
-        return origin + (dir ? dir + '/' : '/') + 'customer.html';
-    }
-    if (cached) {
-        return (cached.endsWith('/') ? cached : (cached + '/')) + 'customer.html';
-    }
-    var origin = window.location.protocol + '//' + window.location.host;
-    var path = window.location.pathname;
-    var dir = path.substring(0, path.lastIndexOf('/'));
-    return origin + (dir ? dir + '/' : '/') + 'customer.html';
-}
-
-function renderOrderCustomerQr(url) {
-    var urlEl = document.getElementById('order-customer-url-text');
-    var linkEl = document.getElementById('order-customer-direct-link');
-    var canvasContainer = document.getElementById('order-customer-qr-canvas');
-
-    if (urlEl) urlEl.textContent = url;
-    if (linkEl) linkEl.href = url;
-
-    if (canvasContainer && typeof QRCode !== 'undefined') {
-        canvasContainer.innerHTML = '';
-        try {
-            orderCustomerQrInstance = new QRCode(canvasContainer, {
-                text: url,
-                width: 190,
-                height: 190,
-                colorDark: "#0b0f19",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.M
-            });
-        } catch(e) {
-            console.error("Lỗi vẽ QR code:", e);
-            canvasContainer.innerHTML = (window.cnxT?window.cnxT('js.s_kds.ef9ce55d','<span class="text-rose-400 text-xs p-4">Không thể tạo mã QR</span>'):'<span class="text-rose-400 text-xs p-4">Không thể tạo mã QR</span>');
-        }
-    }
+    return window.CyberCommonUI.getCustomerMenuUrl('customer.html');
 }
 
 async function showLanQrModal() {
-    var modal = document.getElementById('lan-qr-modal');
-    var initialUrl = getCustomerMenuUrl();
-    renderOrderCustomerQr(initialUrl);
-    if (modal) modal.classList.add('open');
-
-    // Asynchronously fetch latest configured server IP/port from settings
-    try {
-        var res = await fetch('api/settings.php');
-        var json = await res.json();
-        if (json.success && json.data) {
-            var ip = json.data.server_ip || json.data.primary_lan_ip;
-            var port = json.data.server_port || window.location.port || '8501';
-            if (ip) {
-                var base = 'http://' + ip + ':' + port + '/';
-                window.CN_SERVER_LAN_BASE_URL = base;
-                var freshUrl = base + 'customer.html';
-                if (freshUrl !== initialUrl) {
-                    renderOrderCustomerQr(freshUrl);
-                }
-            }
-        }
-    } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('order_waiter.js', e) : console.debug('order_waiter.js', e)); }
+    return window.CyberCommonUI.showLanQrModal({
+        targetPath: 'customer.html',
+        urlTextId: 'order-customer-url-text',
+        directLinkId: 'order-customer-direct-link',
+        canvasId: 'order-customer-qr-canvas',
+        logTag: 'order_waiter.js'
+    });
 }
 
 function closeLanQrModal() {
-    document.getElementById('lan-qr-modal').classList.remove('open');
+    return window.CyberCommonUI.closeLanQrModal();
 }
 
 function copyCustomerUrl() {
-    var url = getCustomerMenuUrl();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function() {
-            alert((window.cnxT?window.cnxT('js.s_kds.361bd0c8','Đã sao chép đường link gọi món:\n'):'Đã sao chép đường link gọi món:\n') + url);
-        });
-    } else {
-        var t = document.createElement('textarea');
-        t.value = url;
-        document.body.appendChild(t);
-        t.select();
-        document.execCommand('copy');
-        document.body.removeChild(t);
-        alert((window.cnxT?window.cnxT('js.s_kds.361bd0c8','Đã sao chép đường link gọi món:\n'):'Đã sao chép đường link gọi món:\n') + url);
-    }
+    return window.CyberCommonUI.copyCustomerUrl('customer.html');
 }
 
 async function handleLogout() {
-    if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_ord.d37f34d1','Đăng xuất khỏi tài khoản phục vụ?'):'Đăng xuất khỏi tài khoản phục vụ?')))) return;
-    try {
-        await fetch('api/auth.php?action=logout');
-    } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('order_waiter.js', e) : console.debug('order_waiter.js', e)); }
-    localStorage.removeItem('pos_user');
-    localStorage.removeItem('pos_token');
-    document.cookie = "pos_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    window.location.replace('login.html?logout=1');
+    return window.CyberCommonUI.handleLogout({
+        confirmMessage: (window.cnxT ? window.cnxT('js.s_ord.d37f34d1', 'Đăng xuất khỏi tài khoản phục vụ?') : 'Đăng xuất khỏi tài khoản phục vụ?'),
+        logTag: 'order_waiter.js'
+    });
 }
 
 function renderOrderAdminBadge() {
@@ -1474,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (_hbInFlight) return;
             _hbInFlight = true;
             try {
-                await fetch('api/auth.php?action=heartbeat');
+                await fetch('api/auth?action=heartbeat');
             } catch (hbErr) {
                 if (window.CyberSecurity) CyberSecurity.logSilentError('orderHeartbeat', hbErr);
             } finally {
@@ -1511,3 +1474,101 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }, 3500);
 });
+
+function escapeHtmlWaiter(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+
+function renderOnlineOrdersForWaiter() {
+    const section = document.getElementById('waiter-online-section');
+    const grid = document.getElementById('waiter-online-grid');
+    const cntEl = document.getElementById('waiter-online-count');
+    if (!section || !grid) return;
+
+    const list = Array.isArray(allOnlineOrders) ? allOnlineOrders : [];
+    if (cntEl) cntEl.textContent = String(list.length);
+    const olTabCount = document.getElementById('count-ol-tables');
+    if (olTabCount) olTabCount.textContent = String(list.length);
+
+    const shouldShow = (filteredArea === 'ONLINE') || (filteredArea === 'all' && list.length > 0);
+    if (!shouldShow) {
+        section.classList.add('hidden');
+        return;
+    }
+    section.classList.remove('hidden');
+
+    if (list.length === 0) {
+        grid.innerHTML = '<div class="col-span-full rounded-xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-400">Hiện chưa có đơn Online nào đang xử lý.</div>';
+        return;
+    }
+
+    grid.innerHTML = list.map(o => {
+        const oid = Number(o.id || 0);
+        const code = String(o.order_code || ('#' + oid));
+        const ks = String(o.kitchen_status || '').toLowerCase();
+        const ps = String(o.payment_status || '').toLowerCase();
+        const isReady = ks === 'ready';
+        const isAwaitPay = ks === 'awaiting_payment';
+        const ch = String(o.order_channel || '').toLowerCase();
+        const chBadge = ch === 'grab' || code.startsWith('GR') ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black">GRAB</span>'
+            : (ch === 'shopee' || code.startsWith('SP') ? '<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 text-[10px] font-black">SHOPEE</span>'
+            : (ch === 'be' || code.startsWith('BE') ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-black">BE</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-black">ONLINE</span>'));
+
+        const statusBadge = isReady
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-black">✅ Bếp đã xong</span>'
+            : (isAwaitPay
+                ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/35 text-[10px] font-bold">${ps === 'verifying' ? '🔎 Chờ thu ngân duyệt CK' : '⏳ Chờ TT QR'}</span>`
+                : '<span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 text-[10px] font-bold">🍳 Đang chế biến</span>');
+
+        const cardCls = isReady
+            ? 'rounded-2xl border-2 border-emerald-400/70 bg-emerald-950/30 p-3 shadow-lg space-y-2'
+            : 'rounded-2xl border border-white/10 bg-slate-900/75 p-3 space-y-2';
+
+        const cust = escapeHtmlWaiter(o.customer_name || 'Khách đặt online');
+        const itemsTxt = escapeHtmlWaiter(o.items_summary || 'Đang cập nhật món...');
+        const actionBtn = isReady
+            ? `<button type="button" onclick="markOnlineOrderServed(${oid}, '${escapeHtmlWaiter(code)}', this)" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"><i class="fas fa-check-double"></i> Đã bàn giao / Giao ship</button>`
+            : '';
+
+        return `<div class="${cardCls}">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">${chBadge}<span class="font-mono text-xs font-black text-white truncate">${escapeHtmlWaiter(code)}</span></div>
+                ${statusBadge}
+            </div>
+            <div class="text-xs font-bold text-slate-200 truncate"><i class="fas fa-user mr-1 text-slate-400"></i>${cust} · <span class="text-amber-300 font-mono">${formatMoney(o.total_amount)}đ</span></div>
+            <div class="text-[11px] text-slate-400 line-clamp-2">${itemsTxt}</div>
+            ${actionBtn}
+        </div>`;
+    }).join('');
+}
+
+window.markOnlineOrderServed = async function (orderId, orderCode, btnEl) {
+    const oid = Number(orderId || 0);
+    if (!oid) return;
+    if (btnEl) btnEl.disabled = true;
+    try {
+        const res = await fetch('api/orders?action=waiter_served', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: oid })
+        });
+        const data = await res.json();
+        if (data && data.success) {
+            await loadTablesData();
+        } else {
+            alert((data && data.message) || 'Không thể đánh dấu đã bàn giao!');
+        }
+    } catch (_) {
+        alert('Lỗi kết nối máy chủ!');
+    } finally {
+        if (btnEl) btnEl.disabled = false;
+    }
+};
+
+window.markLatestOnlineServed = async function () {
+    const oid = Number(window._latestOnlineReadyId || 0);
+    if (!oid) return;
+    const btn = document.getElementById('btn-mark-online-served');
+    await window.markOnlineOrderServed(oid, '', btn);
+};

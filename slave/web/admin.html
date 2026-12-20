@@ -3,9 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="ui.adm_html.title_dd3ab007">CyberNexus POS - Quản Trị Hệ Thống</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=20261118">
-    <link rel="icon" type="image/x-icon" href="favicon.ico?v=20261118">
+    <title>Quản Trị Quán — CyberNexus POS</title>
+    <script>
+      if (!location.search.includes('desktop=1') && window.innerWidth <= 768) {
+        location.replace('/admin_mobile');
+      }
+    </script>
+    <link rel="icon" type="image/png" href="favicon-admin.png?v=20261216orig" />
+    <link rel="shortcut icon" type="image/x-icon" href="favicon-admin.ico?v=20261216orig" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-cn.png?v=20261219z" />
+    <meta name="apple-mobile-web-app-title" content="Nhân viên" />
     <link rel="manifest" href="/manifest.webmanifest">
     
     <!-- Local Precompiled Tailwind CSS (100% Offline, Instant Rendering) -->
@@ -16,9 +23,9 @@
     <script src="assets/js/chart.min.js"></script>
     <!-- Liquid Glass Custom Styles -->
     <link rel="stylesheet" href="assets/css/liquid-glass.css?v=7">
-    <link rel="stylesheet" href="assets/css/theme.css?v=5">
+    <link rel="stylesheet" href="assets/css/theme.css?v=20261219b">
     <script src="assets/js/theme.js?v=3"></script>
-    <link rel="stylesheet" href="assets/css/admin.css?v=20261116">
+    <link rel="stylesheet" href="assets/css/admin.css?v=20261217b">
     <!-- CHẾ ĐỘ CHỐNG BYPASS & XÁC THỰC C++ NATIVE GATEWAY DÀNH CHO QUẢN TRỊ VIÊN -->
     <style id="auth-cloak">html, body { display: none !important; visibility: hidden !important; }</style>
     <script>
@@ -32,7 +39,7 @@
             }
             // Xác thực trực tiếp với C++ Auth Service (Chống cache 100%)
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', 'api/auth.php?action=check&_t=' + Date.now(), false);
+            xhr.open('GET', 'api/auth?action=check&_t=' + Date.now(), false);
             xhr.withCredentials = true;
             if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
             try {
@@ -63,7 +70,7 @@
                     }
                 }
             } catch(e) {
-                console.error("Lỗi xác thực C++ Native:", e);
+                console.error("Lỗi xác thực phiên:", e);
             }
             localStorage.removeItem('pos_user');
             localStorage.removeItem('pos_token');
@@ -87,6 +94,10 @@
         }
     </script>
     <script src="assets/js/store_brand.js"></script>
+    <link rel="stylesheet" href="assets/css/admin_mobile.css?v=20261219a" />
+  <link rel="icon" type="image/png" href="favicon-admin.png?v=20261206" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon-admin.ico?v=20261206" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-admin.png?v=20261218b" />
 </head>
 <body class="antialiased flex flex-col h-screen overflow-hidden text-slate-100">
 
@@ -117,7 +128,7 @@
                 <div class="text-[11px] text-slate-400 flex items-center gap-2 whitespace-nowrap mt-0.5 shrink-0">
                     <span data-i18n="ui.adm_html.span_92439eef">Hệ Thống Quản Trị Trung Tâm</span>
                     <span class="text-slate-600">•</span>
-                    <span class="text-sky-300 font-mono">SQLite WAL</span>
+                    <span class="text-sky-300 font-mono">CyberNexus OS</span>
                     <span class="text-slate-600">•</span>
                     <span id="store-app-version-pill" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30 font-mono text-[10px] font-bold" title="Phiên bản hệ thống hiện tại của quán" data-i18n-title="ui.adm_html.span_title_f819f16b">v2026.11.16.11</span>
                 </div>
@@ -145,11 +156,6 @@
             </div>
             <span class="cn-nav-divider"></span>
             <div id="admin-station-nav-zone" class="flex items-center gap-1.5 shrink-0"></div>
-            <span class="cn-nav-divider"></span>
-            <button type="button" onclick="handleAdminShutdownHost()" class="btn-glass cn-nav-btn bg-red-600/20 hover:bg-red-600/40 text-red-300 border-red-500/40" title="Dừng / Tắt Máy Chủ C++ (Safe Shutdown)" data-i18n-title="ui.adm_html.button_title_01c0ba48">
-                <i class="fas fa-power-off text-xs"></i>
-                <span class="hidden lg:inline" data-i18n="ui.admin_html.button_2088e25a">Tắt Server</span>
-            </button>
         </div>
 
         <!-- 3. Right Fixed: VI/EN -> Theme -> Logout -->
@@ -179,9 +185,9 @@
                     <i class="fas fa-utensils text-amber-400"></i>
                     <span data-i18n="ui.adm_html.span_7153e5e3">Thực Đơn &amp; Kho</span>
                 </button>
-                <button type="button" onclick="Admin.switchGroup('hr')" id="grp-btn-hr" class="group-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white shrink-0" data-i18n="ui.admin_html.button_adc1f321">
+                <button type="button" onclick="Admin.switchGroup('hr')" id="grp-btn-hr" class="group-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white shrink-0">
                     <i class="fas fa-users-gear text-sky-400"></i>
-                    <span data-i18n="ui.adm_html.span_c20a549b">Nhân Sự &amp; Bếp</span>
+                    <span>Nhân Sự &amp; Hiệu Suất</span>
                 </button>
                 <button type="button" onclick="Admin.switchGroup('sys')" id="grp-btn-sys" class="group-tab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white shrink-0" data-i18n="ui.admin_html.button_1542ef9d">
                     <i class="fas fa-sliders text-purple-400"></i>
@@ -227,19 +233,19 @@
                 </button>
             </div>
 
-            <!-- Group 3 Sub-items (Nhân Sự & Bếp) -->
+            <!-- Group 3 Sub-items (Nhân Sự & Hiệu Suất — Apple HIG 4-Tab Unified) -->
             <div id="subnav-hr" class="subnav-group hidden flex items-center gap-1.5 flex-wrap">
-                <button type="button" onclick="Admin.switchTab('users')" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0" data-tab="users" data-i18n="ui.admin_html.button_bc446524">
-                    <i class="fas fa-users-gear text-indigo-400"></i> <span data-i18n="ui.adm_html.span_72eab686">Nhân Viên &amp; Phân Quyền</span>
+                <button type="button" onclick="Admin.openHrSubtab('live_shift')" data-hr-subtab="live_shift" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0">
+                    <i class="fas fa-signal text-teal-400"></i> <span>Trực Ca &amp; Chấm Công</span>
                 </button>
-                <button type="button" onclick="Admin.openHrSubtab('payroll')" data-hr-subtab="payroll" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0" data-i18n="ui.admin_html.button_30526d63">
-                    <i class="fas fa-money-check-dollar text-emerald-400"></i> <span data-i18n="ui.adm_html.span_1be889da">Chấm Công &amp; Tiền Lương</span>
+                <button type="button" onclick="Admin.switchTab('users')" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0" data-tab="users">
+                    <i class="fas fa-id-badge text-indigo-400"></i> <span>Hồ Sơ Nhân Viên &amp; FaceID</span>
                 </button>
-                <button type="button" onclick="Admin.openHrSubtab('kpi')" data-hr-subtab="kpi" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0" data-i18n="ui.admin_html.button_a03621f1">
-                    <i class="fas fa-bullseye text-fuchsia-400"></i> <span>KPI &amp; Thưởng</span>
+                <button type="button" onclick="Admin.openHrSubtab('payroll')" data-hr-subtab="payroll" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0">
+                    <i class="fas fa-money-check-dollar text-emerald-400"></i> <span>Bảng Lương &amp; Quyết Toán</span>
                 </button>
-                <button type="button" onclick="Admin.switchTab('analytics')" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0" data-tab="analytics" data-i18n="ui.admin_html.button_ee04a70c">
-                    <i class="fas fa-chart-pie text-amber-400"></i> <span data-i18n="ui.adm_html.span_8bb2f482">Hiệu Suất Bếp &amp; Phục Vụ</span>
+                <button type="button" onclick="Admin.switchTab('analytics')" class="admin-sub-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white border border-white/5 flex items-center gap-1.5 transition shrink-0" data-tab="analytics">
+                    <i class="fas fa-chart-pie text-amber-400"></i> <span>Hiệu Suất Bếp, Phục Vụ &amp; KPI</span>
                 </button>
             </div>
 
@@ -284,7 +290,7 @@
                     <div class="flex items-center gap-2">
                         <span class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30 flex items-center justify-center"><i class="fas fa-robot"></i></span>
                         <div>
-                            <h4 class="text-xs font-black text-purple-300 uppercase" data-i18n="ui.admin_html.h4_4457b4cd">Trợ Lý Chủ Quán AI Copilot</h4>
+                            <h4 class="text-xs font-black text-purple-300 uppercase" data-i18n="ui.admin_html.h4_4457b4cd">Trợ Lý Chủ Quán AI</h4>
                             <p class="text-[10px] text-slate-400" data-i18n="ui.adm_html.p_93deed85">Hỏi đáp doanh thu, món bán chạy/ế, tồn kho &amp; cảnh báo bất thường (1 AI Credit/lượt Gemini • Offline miễn phí)</p>
                         </div>
                     </div>
@@ -295,7 +301,7 @@
                     </div>
                 </div>
                 <div class="flex gap-2">
-                    <input type="text" id="ai-copilot-input" placeholder="Đặt câu hỏi cho AI Copilot (VD: Doanh thu hôm nay thế nào?)..." data-i18n-placeholder="ui.admin_html.ph_cd598b5c" class="liquid-input flex-1 py-1.5 px-3 text-xs" onkeydown="if(event.key==='Enter'){event.preventDefault();Admin.askAiCopilot();}" />
+                    <input type="text" id="ai-copilot-input" placeholder="Đặt câu hỏi cho Trợ Lý AI (VD: Doanh thu hôm nay thế nào?)..." data-i18n-placeholder="ui.admin_html.ph_cd598b5c" class="liquid-input flex-1 py-1.5 px-3 text-xs" onkeydown="if(event.key==='Enter'){event.preventDefault();Admin.askAiCopilot();}" />
                     <button type="button" onclick="Admin.askAiCopilot()" class="btn-glass px-3.5 py-1.5 text-xs font-bold bg-purple-500/25 hover:bg-purple-500/40 text-purple-200 border-purple-400/40 shrink-0" data-i18n="ui.admin_html.button_550a5489"><i class="fas fa-paper-plane mr-1"></i> Hỏi AI</button>
                 </div>
                 <div id="ai-copilot-answer" class="hidden p-3 rounded-xl bg-slate-950/70 border border-purple-500/25 text-xs text-slate-200 whitespace-pre-line leading-relaxed"></div>
@@ -419,11 +425,6 @@
                     <button type="button" onclick="Admin.openAddProductModal()" class="btn-glass-primary text-xs py-2 px-3 font-bold flex items-center gap-1.5" data-i18n="ui.admin_html.button_234a1e85">
                         <i class="fas fa-plus"></i> Thêm Mặt Hàng (Insert)
                     </button>
-                    
-                    <button type="button" onclick="Admin.batchAiAssignImages()" class="btn-glass text-xs py-2 px-3 bg-purple-500/20 text-purple-300 hover:bg-purple-500 hover:text-white border border-purple-500/30 flex items-center gap-1.5 shadow" title="Tự động dùng AI nhận dạng tên món và gán hình ảnh đẹp mắt cho toàn bộ menu" data-i18n="ui.admin_html.button_2613a80a" data-i18n-title="ui.adm_html.button_title_31883795">
-                        <i class="fas fa-wand-magic-sparkles text-amber-400"></i> AI Cập Nhật Ảnh Thực Đơn
-                    </button>
-                    
                     <button type="button" onclick="Admin.loadProducts()" class="btn-glass text-xs py-2 px-3 bg-slate-800/60 hover:bg-slate-700/80" data-i18n="ui.admin_html.button_1df3d95d">
                         <i class="fas fa-sync-alt mr-1"></i> Tải lại
                     </button>
@@ -586,24 +587,25 @@
         <section id="tab-users" class="admin-section hidden flex-1 flex flex-col liquid-glass rounded-2xl overflow-hidden border border-white/10">
             <div class="p-3 border-b border-white/10 bg-slate-900/60 flex items-center justify-between">
                 <div>
-                    <h3 class="font-bold text-base text-white" data-i18n="ui.admin_html.h3_50188454">Quản Lý Người Dùng & Phân Quyền</h3>
-                    <p class="text-xs text-slate-400" data-i18n="ui.adm_html.p_5d8138c6">Thiết lập tài khoản và quyền truy cập: Quản trị (ADM), Thu ngân (ACC), Phục vụ (STF), Bếp/Bar (KIT), Khách hàng (USR)</p>
+                    <h3 class="font-bold text-base text-white">Hồ Sơ Nhân Viên, Phân Quyền &amp; FaceID</h3>
+                    <p class="text-xs text-slate-400">Quản lý tập trung tài khoản, mã PIN, mẫu khuôn mặt FaceID và quyền đăng nhập tạm</p>
                 </div>
                 <button type="button" onclick="Admin.openAddUserModal()" class="btn-glass-primary text-xs py-2 px-3.5 font-bold flex items-center gap-1.5 shadow-lg shadow-sky-500/20" data-i18n="ui.admin_html.button_1b2708bd">
                     <i class="fas fa-user-plus"></i> Thêm Người Dùng Mới
                 </button>
             </div>
             <div class="flex-1 overflow-x-auto overflow-y-auto p-3 sm:p-4 media-custom-scroll">
-                <div class="saas-table-card max-w-5xl mx-auto my-2">
+                <div class="saas-table-card max-w-6xl mx-auto my-2">
                     <table class="saas-table">
                         <colgroup>
-                            <col style="width: 85px;">
-                            <col style="width: 110px;">
-                            <col style="width: 250px;">
-                            <col style="width: 160px;">
-                            <col style="width: 120px;">
                             <col style="width: 80px;">
+                            <col style="width: 105px;">
+                            <col style="width: 210px;">
+                            <col style="width: 145px;">
                             <col style="width: 110px;">
+                            <col style="width: 75px;">
+                            <col style="width: 210px;">
+                            <col style="width: 105px;">
                             <col style="width: 95px;">
                         </colgroup>
                         <thead>
@@ -614,6 +616,7 @@
                                 <th class="col-center" data-i18n="ui.admin_html.th_93fcf602">Vai Trò &amp; Quyền Hạn</th>
                                 <th data-i18n="ui.admin_html.th_deaebfd3">Số Điện Thoại</th>
                                 <th class="col-center" data-i18n="ui.admin_html.th_553f381d">Mã PIN</th>
+                                <th class="col-center">FaceID &amp; Đăng Nhập</th>
                                 <th class="col-center" data-i18n="ui.admin_html.th_bcf5e239">Trạng Thái</th>
                                 <th class="col-right" data-i18n="ui.admin_html.th_a1b056af">Thao Tác</th>
                             </tr>
@@ -646,6 +649,17 @@
                         <button type="button" onclick="Admin.setOrderHistoryRange('1m', this)" class="order-range-btn px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-sky-500/20 text-slate-300 border border-white/10 text-[11px] font-semibold transition-colors whitespace-nowrap" data-i18n="ui.admin_html.button_06e87022">1 tháng</button>
                     </div>
                     <div class="order-filter-actions">
+                        <select id="history-channel" onchange="Admin.loadOrderHistory()" class="liquid-input text-xs py-1.5 px-2 bg-slate-900">
+                            <option value="">Tất cả kênh bán</option>
+                            <option value="ALL_ONLINE">🛵 Tất cả Online (GR/SP/BE/ON)</option>
+                            <option value="grab">🟢 GrabFood (GR)</option>
+                            <option value="shopee">🟠 ShopeeFood (SP)</option>
+                            <option value="be">🟡 BeFood (BE)</option>
+                            <option value="online">🌐 Web / Ship ngoài (ON)</option>
+                            <option value="takeaway">🛍️ Mang về (MV)</option>
+                            <option value="qr_table">📱 QR Tại bàn</option>
+                            <option value="pos">💻 POS / Phục vụ</option>
+                        </select>
                         <select id="history-status" class="liquid-input text-xs py-1.5 px-2 bg-slate-900">
                             <option value="" data-i18n="ui.admin_html.option_1ef37ea9">Tất cả trạng thái</option>
                             <option value="completed" selected data-i18n="ui.admin_html.option_46a2a466">Đã thanh toán</option>
@@ -660,6 +674,7 @@
                 </div>
             </div>
             <div class="flex-1 overflow-x-auto overflow-y-auto p-3 sm:p-4 media-custom-scroll">
+                <div id="order-channel-summary" class="cn-ch-strip max-w-5xl mx-auto mb-3 hidden"></div>
                 <div class="saas-table-card max-w-5xl mx-auto my-2">
                     <table class="saas-table">
                         <colgroup>
@@ -694,100 +709,124 @@
         <!-- TAB: SERVICE & KITCHEN PERFORMANCE ANALYTICS -->
         <!-- ========================================== -->
         <section id="tab-analytics" class="admin-section hidden flex-1 flex flex-col liquid-glass rounded-2xl overflow-hidden border border-white/10">
-            <!-- Filter Bar -->
+            <!-- Unified Apple Header: Cố định 2 bên (Tiêu đề trái — Segmented Control khóa cứng góc phải, 0px giật khi chuyển tab) -->
             <div class="p-3 border-b border-white/10 bg-slate-900/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div class="flex items-center gap-2.5">
+                <div class="flex items-center gap-3">
                     <span class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-sm border border-amber-500/30">
                         <i class="fas fa-chart-pie"></i>
                     </span>
                     <div>
-                        <h3 class="font-extrabold text-sm text-amber-300 uppercase tracking-wide" data-i18n="ui.admin_html.h3_589000b7">PHÂN TÍCH HIỆU SUẤT BẾP & PHỤC VỤ</h3>
-                        <p class="text-[11px] text-slate-400" data-i18n="ui.adm_html.p_6be29959">Thống kê tốc độ chế biến, số lượt phục vụ của nhân viên và nhật ký dịch vụ</p>
+                        <h3 class="font-extrabold text-sm text-white uppercase tracking-wide">HIỆU SUẤT BẾP, PHỤC VỤ &amp; KPI</h3>
+                        <p class="text-[11px] text-slate-400">Thống kê tốc độ chế biến/bưng món, chuẩn SLA và chấm điểm KPI thưởng nhân viên</p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2 flex-wrap text-xs">
+                <!-- Apple Segmented Control: 3 phân khu rành mạch, khóa cố định góc phải (0px giật) -->
+                <div class="cn-ana-seg-bar">
+                    <button type="button" id="ana-seg-perf" onclick="Admin.switchAnalyticsSegment('perf')" class="cn-ana-seg-btn is-active-amber">
+                        <i class="fas fa-fire-burner mr-1"></i> Hiệu Suất Bếp &amp; Phục Vụ
+                    </button>
+                    <button type="button" id="ana-seg-kpi" onclick="Admin.switchAnalyticsSegment('kpi')" class="cn-ana-seg-btn">
+                        <i class="fas fa-bullseye mr-1"></i> KPI &amp; Thưởng
+                    </button>
+                    <button type="button" id="ana-seg-sla" onclick="Admin.switchAnalyticsSegment('sla')" class="cn-ana-seg-btn">
+                        <i class="fas fa-sliders-h mr-1"></i> Cấu Hình SLA &amp; KPI
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scrollable Content: Segment 1 — Hiệu Suất Bếp & Phục Vụ -->
+            <div id="analytics-perf-view" class="flex-1 overflow-y-auto p-4 space-y-4">
+                <!-- Thanh lọc kỳ thống kê gọn 1 hàng -->
+                <div id="analytics-perf-filters" class="cn-ana-toolbar text-xs">
                     <div class="flex items-center gap-1 bg-slate-950/70 p-1 rounded-xl border border-white/10">
-                        <button type="button" onclick="Admin.setAnalyticsPreset('today')" class="px-2.5 py-1 rounded-lg text-amber-300 bg-amber-500/20 font-bold" id="btn-ana-today" data-i18n="ui.admin_html.button_26541787">Hôm Nay</button>
-                        <button type="button" onclick="Admin.setAnalyticsPreset('yesterday')" class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white" id="btn-ana-yesterday" data-i18n="ui.admin_html.button_61be4d1b">Hôm Qua</button>
-                        <button type="button" onclick="Admin.setAnalyticsPreset('7days')" class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white" id="btn-ana-7days" data-i18n="ui.admin_html.button_e2f327c7">7 Ngày</button>
-                        <button type="button" onclick="Admin.setAnalyticsPreset('month')" class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white" id="btn-ana-month" data-i18n="ui.admin_html.button_1f9f41c8">Tháng Này</button>
+                        <button type="button" onclick="Admin.setAnalyticsPreset('today')" class="px-3 py-1 rounded-lg text-amber-300 bg-amber-500/20 font-bold transition" id="btn-ana-today" data-i18n="ui.admin_html.button_26541787">Hôm Nay</button>
+                        <button type="button" onclick="Admin.setAnalyticsPreset('yesterday')" class="px-3 py-1 rounded-lg text-slate-300 hover:text-white transition" id="btn-ana-yesterday" data-i18n="ui.admin_html.button_61be4d1b">Hôm Qua</button>
+                        <button type="button" onclick="Admin.setAnalyticsPreset('7days')" class="px-3 py-1 rounded-lg text-slate-300 hover:text-white transition" id="btn-ana-7days" data-i18n="ui.admin_html.button_e2f327c7">7 Ngày</button>
+                        <button type="button" onclick="Admin.setAnalyticsPreset('month')" class="px-3 py-1 rounded-lg text-slate-300 hover:text-white transition" id="btn-ana-month" data-i18n="ui.admin_html.button_1f9f41c8">Tháng Này</button>
                     </div>
 
-                    <div class="flex items-center gap-1.5 flex-wrap w-full sm:w-auto">
-                        <div class="flex items-center gap-1 flex-1 sm:flex-none">
-                            <input type="date" id="ana-date-from" class="liquid-input py-1 px-2 text-xs flex-1 sm:w-32" />
-                            <span class="text-slate-400">-</span>
-                            <input type="date" id="ana-date-to" class="liquid-input py-1 px-2 text-xs flex-1 sm:w-32" />
-                        </div>
-                        <button type="button" onclick="Admin.loadAnalyticsData()" class="btn-glass-primary text-xs py-1.5 px-3.5 font-bold flex items-center justify-center gap-1 shrink-0" data-i18n="ui.admin_html.button_0c62c1cc">
+                    <div class="cn-filter-row">
+                        <input type="date" id="ana-date-from" class="liquid-input py-1 px-2 text-xs" style="width: 132px;" />
+                        <span class="text-slate-400">→</span>
+                        <input type="date" id="ana-date-to" class="liquid-input py-1 px-2 text-xs" style="width: 132px;" />
+                        <button type="button" onclick="Admin.loadAnalyticsData()" class="btn-glass-primary cn-ana-btn shrink-0" data-i18n="ui.admin_html.button_0c62c1cc">
                             <i class="fas fa-filter text-sky-300"></i> Lọc
                         </button>
                     </div>
                 </div>
-            </div>
 
-            <!-- Scrollable Content -->
-            <div class="flex-1 overflow-y-auto p-4 space-y-4">
-                <!-- 4 KPI Cards -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div class="liquid-glass-card p-3.5 border-l-4 border-amber-400">
-                        <div class="text-xs text-slate-400 font-semibold flex items-center justify-between">
+                <!-- 4 KPI Cards đồng bộ chiều cao & căn lề chuẩn Apple -->
+                <div class="cn-ana-kpi-grid">
+                    <div class="liquid-glass-card cn-ana-kpi-card border-l-4 border-amber-400">
+                        <div class="text-[11px] text-slate-400 font-bold uppercase tracking-wide flex items-center justify-between gap-2">
                             <span data-i18n="ui.adm_html.span_4c5b1d2a">ĐƠN ĐÃ CHẾ BIẾN</span>
-                            <i class="fas fa-fire-burner text-amber-400"></i>
+                            <span class="cn-ana-kpi-icon bg-amber-500/20 text-amber-400"><i class="fas fa-fire-burner"></i></span>
                         </div>
-                        <div id="ana-stat-orders" class="text-xl font-black text-amber-300 font-mono mt-1">0</div>
-                        <div id="ana-stat-items" class="text-[11px] text-slate-400 mt-0.5" data-i18n="ui.adm_html.div_e75de467">0 món / ly đã làm</div>
+                        <div id="ana-stat-orders" class="text-2xl font-black text-amber-300 font-mono mt-1 leading-tight">0</div>
+                        <div id="ana-stat-items" class="text-[11px] text-slate-400 mt-1" data-i18n="ui.adm_html.div_e75de467">0 món / ly đã làm</div>
                     </div>
 
-                    <div class="liquid-glass-card p-3.5 border-l-4 border-sky-400">
-                        <div class="text-xs text-slate-400 font-semibold flex items-center justify-between">
+                    <div class="liquid-glass-card cn-ana-kpi-card border-l-4 border-sky-400">
+                        <div class="text-[11px] text-slate-400 font-bold uppercase tracking-wide flex items-center justify-between gap-2">
                             <span data-i18n="ui.adm_html.span_22a1504e">TG CHẾ BIẾN TRUNG BÌNH</span>
-                            <i class="fas fa-stopwatch text-sky-400"></i>
+                            <span class="cn-ana-kpi-icon bg-sky-500/20 text-sky-400"><i class="fas fa-stopwatch"></i></span>
                         </div>
-                        <div id="ana-stat-prep-time" class="text-xl font-black text-sky-400 font-mono mt-1">0 <span class="text-xs font-normal" data-i18n="ui.adm_html.span_5e6a82b6">phút/đơn</span></div>
-                        <div class="text-[11px] text-slate-400 mt-0.5" data-i18n="ui.adm_html.div_7274763f">Thời gian hoàn thành món ăn</div>
+                        <div id="ana-stat-prep-time" class="text-2xl font-black text-sky-400 font-mono mt-1 leading-tight">0 <span class="text-xs font-normal" data-i18n="ui.adm_html.span_5e6a82b6">phút/đơn</span></div>
+                        <div class="text-[11px] text-slate-400 mt-1" data-i18n="ui.adm_html.div_7274763f">Thời gian hoàn thành món ăn</div>
                     </div>
 
-                    <div class="liquid-glass-card p-3.5 border-l-4 border-emerald-400">
-                        <div class="text-xs text-slate-400 font-semibold flex items-center justify-between">
+                    <div class="liquid-glass-card cn-ana-kpi-card border-l-4 border-emerald-400">
+                        <div class="text-[11px] text-slate-400 font-bold uppercase tracking-wide flex items-center justify-between gap-2">
                             <span data-i18n="ui.adm_html.span_acb603f5">TG CHỜ BƯNG RA BÀN</span>
-                            <i class="fas fa-running text-emerald-400"></i>
+                            <span class="cn-ana-kpi-icon bg-emerald-500/20 text-emerald-400"><i class="fas fa-running"></i></span>
                         </div>
-                        <div id="ana-stat-deliver-time" class="text-xl font-black text-emerald-400 font-mono mt-1">0 <span class="text-xs font-normal" data-i18n="ui.adm_html.span_e198d401">phút</span></div>
-                        <div class="text-[11px] text-slate-400 mt-0.5" data-i18n="ui.adm_html.div_0d5cd8a9">Từ lúc bếp xong đến khi ra bàn</div>
+                        <div id="ana-stat-deliver-time" class="text-2xl font-black text-emerald-400 font-mono mt-1 leading-tight">0 <span class="text-xs font-normal" data-i18n="ui.adm_html.span_e198d401">phút</span></div>
+                        <div class="text-[11px] text-slate-400 mt-1" data-i18n="ui.adm_html.div_0d5cd8a9">Từ lúc bếp xong đến khi ra bàn</div>
                     </div>
 
-                    <div class="liquid-glass-card p-3.5 border-l-4 border-purple-400">
-                        <div class="text-xs text-slate-400 font-semibold flex items-center justify-between">
-                            <span data-i18n="ui.adm_html.span_e90b5847">TỶ LỆ ĐÚNG HẠN (&lt;10 PHÚT)</span>
-                            <i class="fas fa-check-double text-purple-400"></i>
+                    <div class="liquid-glass-card cn-ana-kpi-card border-l-4 border-purple-400">
+                        <div class="text-[11px] text-slate-400 font-bold uppercase tracking-wide flex items-center justify-between gap-2">
+                            <span>TỶ LỆ ĐÚNG HẠN SLA</span>
+                            <span class="cn-ana-kpi-icon bg-purple-500/20 text-purple-400"><i class="fas fa-check-double"></i></span>
                         </div>
-                        <div id="ana-stat-ontime-rate" class="text-xl font-black text-purple-400 font-mono mt-1">100%</div>
-                        <div class="text-[11px] text-slate-400 mt-0.5" data-i18n="ui.adm_html.div_304171f7">Chất lượng phục vụ khách</div>
+                        <div id="ana-stat-ontime-rate" class="text-2xl font-black text-purple-400 font-mono mt-1 leading-tight">100%</div>
+                        <div class="text-[11px] text-slate-400 mt-1">Đạt chuẩn ≤ 10 phút/đơn</div>
                     </div>
                 </div>
 
-                <!-- 2 Split Tables: Staff Ranking & Top Dishes -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    <!-- Staff Table (7 cols) -->
-                    <div class="lg:col-span-7 saas-table-card flex flex-col">
-                        <div class="p-3 border-b border-white/10 bg-slate-900/80 flex items-center justify-between">
-                            <h4 class="font-bold text-xs uppercase tracking-wider text-sky-400 flex items-center gap-1.5" data-i18n="ui.admin_html.h4_caffc7c4">
+                <!-- Sub-tabs chuyển từng bảng riêng biệt (chỉ hiện 1 bảng/lần, gọn gàng không chồng chéo) -->
+                <div class="cn-ana-subtabs">
+                    <button type="button" id="ana-tab-perf-staff" class="cn-ana-subtab is-active" onclick="Admin.switchAnaPane('perf','staff')">
+                        <i class="fas fa-medal text-sky-400"></i> Xếp Hạng Phục Vụ &amp; Thu Ngân
+                    </button>
+                    <button type="button" id="ana-tab-perf-dishes" class="cn-ana-subtab" onclick="Admin.switchAnaPane('perf','dishes')">
+                        <i class="fas fa-mug-hot text-amber-400"></i> Món Chế Biến Nhiều Nhất (Top 10)
+                    </button>
+                    <button type="button" id="ana-tab-perf-logs" class="cn-ana-subtab" onclick="Admin.switchAnaPane('perf','logs')">
+                        <i class="fas fa-clipboard-check text-emerald-400"></i> Nhật Ký Phục Vụ &amp; Pha Chế
+                    </button>
+                </div>
+
+                <div class="cn-ana-panes">
+                    <!-- Pane 1: Staff Table -->
+                    <div id="ana-pane-perf-staff" class="saas-table-card flex flex-col cn-pane-medium">
+                        <div class="cn-ana-card-head">
+                            <h4 class="font-bold text-xs uppercase tracking-wider text-sky-400 cn-ana-title-row" data-i18n="ui.admin_html.h4_caffc7c4">
                                 <i class="fas fa-medal"></i> BẢNG XẾP HẠNG PHỤC VỤ &amp; THU NGÂN
                             </h4>
                             <span class="text-[11px] text-slate-400" data-i18n="ui.adm_html.span_36e084eb">Đơn nhận &amp; bưng món</span>
                         </div>
-                        <div class="flex-1 overflow-x-auto media-custom-scroll">
+                        <div class="cn-table-scroll-8">
                             <table class="saas-table">
                                 <thead>
                                     <tr>
-                                        <th style="min-width: 140px;" data-i18n="ui.admin_html.th_7a567e8e">Nhân viên</th>
-                                        <th style="width: 110px;" data-i18n="ui.admin_html.th_ea87e441">Vai trò</th>
-                                        <th style="width: 90px; text-align: center;" data-i18n="ui.admin_html.th_57e068ec">Đơn nhận</th>
-                                        <th style="width: 90px; text-align: center;" data-i18n="ui.admin_html.th_ca449b27">Đã bưng</th>
-                                        <th style="width: 120px; text-align: right;" data-i18n="ui.admin_html.th_1006515f">Doanh số</th>
-                                        <th style="width: 100px; text-align: center;" data-i18n="ui.admin_html.th_31392cd9">TG Bưng</th>
+                                        <th style="width: 28%;">Nhân viên</th>
+                                        <th style="width: 14%; text-align: center;">Vai trò</th>
+                                        <th style="width: 14%; text-align: center;">Đơn nhận</th>
+                                        <th style="width: 14%; text-align: center;">Đã bưng</th>
+                                        <th style="width: 16%; text-align: right;">Doanh số</th>
+                                        <th style="width: 14%; text-align: center;">TG Bưng</th>
                                     </tr>
                                 </thead>
                                 <tbody id="ana-staff-tbody">
@@ -797,21 +836,21 @@
                         </div>
                     </div>
 
-                    <!-- Top Dishes (5 cols) -->
-                    <div class="lg:col-span-5 saas-table-card flex flex-col">
-                        <div class="p-3 border-b border-white/10 bg-slate-900/80 flex items-center justify-between">
-                            <h4 class="font-bold text-xs uppercase tracking-wider text-amber-400 flex items-center gap-1.5" data-i18n="ui.admin_html.h4_49df606f">
+                    <!-- Pane 2: Top Dishes -->
+                    <div id="ana-pane-perf-dishes" class="saas-table-card flex flex-col hidden cn-pane-narrow" style="display:none;">
+                        <div class="cn-ana-card-head">
+                            <h4 class="font-bold text-xs uppercase tracking-wider text-amber-400 cn-ana-title-row" data-i18n="ui.admin_html.h4_49df606f">
                                 <i class="fas fa-mug-hot"></i> MÓN CHẾ BIẾN NHIỀU NHẤT
                             </h4>
-                            <span class="text-[11px] text-slate-400">Top 10</span>
+                            <span class="cn-count-pill bg-amber-500/20 text-amber-300 border border-amber-500/30">Top 10</span>
                         </div>
-                        <div class="flex-1 overflow-x-auto media-custom-scroll">
+                        <div class="cn-table-scroll-8">
                             <table class="saas-table">
                                 <thead>
                                     <tr>
-                                        <th style="min-width: 160px;" data-i18n="ui.admin_html.th_cb95803d">Món ăn / Đồ uống</th>
-                                        <th style="width: 90px; text-align: center;" data-i18n="ui.admin_html.th_4704ccd1">Số lượng</th>
-                                        <th style="width: 120px; text-align: right;" data-i18n="ui.admin_html.th_5d71e41f">Doanh thu</th>
+                                        <th style="width: 50%;" data-i18n="ui.admin_html.th_cb95803d">Món ăn / Đồ uống</th>
+                                        <th style="width: 25%; text-align: center;" data-i18n="ui.admin_html.th_4704ccd1">Số lượng</th>
+                                        <th style="width: 25%; text-align: right;" data-i18n="ui.admin_html.th_5d71e41f">Doanh thu</th>
                                     </tr>
                                 </thead>
                                 <tbody id="ana-dishes-tbody">
@@ -820,41 +859,57 @@
                             </table>
                         </div>
                     </div>
-                </div>
 
-                <!-- Audit Service Logs Table -->
-                <div class="saas-table-card flex flex-col">
-                    <div class="p-3 border-b border-white/10 bg-slate-900/80 flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <h4 class="font-bold text-xs uppercase tracking-wider text-emerald-400 flex items-center gap-1.5" data-i18n="ui.admin_html.h4_ef36edda">
-                                <i class="fas fa-clipboard-check"></i> NHẬT KÝ PHỤC VỤ &amp; PHA CHẾ THỜI GIAN THỰC (AUDIT TRAIL)
-                            </h4>
-                            <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30" data-i18n="ui.adm_html.span_b2a72e90">Chi tiết từng thao tác</span>
+                    <!-- Pane 3: Audit Service Logs Table -->
+                    <div id="ana-pane-perf-logs" class="saas-table-card flex flex-col hidden cn-pane-medium" style="display:none;">
+                        <div class="cn-ana-card-head">
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-bold text-xs uppercase tracking-wider text-emerald-400 cn-ana-title-row" data-i18n="ui.admin_html.h4_ef36edda">
+                                    <i class="fas fa-clipboard-check"></i> NHẬT KÝ PHỤC VỤ &amp; PHA CHẾ THỜI GIAN THỰC
+                                </h4>
+                                <span id="ana-logs-count" class="cn-count-pill bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">0</span>
+                            </div>
+                            <div class="cn-filter-row">
+                                <input type="text" id="ana-logs-search" oninput="Admin.filterAnalyticsLogs()" placeholder="Tìm mã HĐ, bàn, nhân viên..." class="liquid-input cn-filter-input" />
+                                <select id="ana-logs-action-filter" onchange="Admin.filterAnalyticsLogs()" class="liquid-input cn-filter-select">
+                                    <option value="">Tất cả thao tác</option>
+                                    <option value="order_created">Nhận Order</option>
+                                    <option value="kitchen_ready">Bếp Xong</option>
+                                    <option value="waiter_served">Đã Bưng Ra</option>
+                                    <option value="checkout">Thanh Toán</option>
+                                    <option value="kitchen_reopen">Nấu Lại</option>
+                                    <option value="cancel_order">Hủy Đơn</option>
+                                </select>
+                                <button type="button" onclick="Admin.loadAnalyticsData()" class="btn-glass text-[11px] py-1 px-3 text-slate-300" data-i18n="ui.admin_html.button_5990c3d4">
+                                    <i class="fas fa-sync-alt mr-1"></i> Làm mới
+                                </button>
+                            </div>
                         </div>
-                        <button type="button" onclick="Admin.loadAnalyticsData()" class="btn-glass text-[11px] py-1 px-2.5 text-slate-300" data-i18n="ui.admin_html.button_5990c3d4">
-                            <i class="fas fa-sync-alt mr-1"></i> Làm mới
-                        </button>
-                    </div>
-                    <div class="flex-1 overflow-x-auto max-h-80 media-custom-scroll">
-                        <table class="saas-table">
-                            <thead>
-                                <tr>
-                                    <th style="width: 140px;" data-i18n="ui.admin_html.th_e98be084">Thời gian</th>
-                                    <th style="width: 110px;" data-i18n="ui.admin_html.th_f9381775">Mã HĐ</th>
-                                    <th style="width: 100px;" data-i18n="ui.admin_html.th_839747c8">Bàn</th>
-                                    <th style="width: 130px;" data-i18n="ui.admin_html.th_33be0e29">Hành động</th>
-                                    <th style="width: 150px;" data-i18n="ui.admin_html.th_609c1ccb">Người thực hiện</th>
-                                    <th style="width: 110px;" data-i18n="ui.admin_html.th_ea87e441">Vai trò</th>
-                                    <th style="min-width: 220px;" data-i18n="ui.admin_html.th_e21695d6">Chi tiết / Ghi chú</th>
-                                </tr>
-                            </thead>
-                            <tbody id="ana-logs-tbody">
-                                <!-- Rendered dynamically -->
-                            </tbody>
-                        </table>
+                        <div class="cn-table-scroll-8">
+                            <table class="saas-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 140px;" data-i18n="ui.admin_html.th_e98be084">Thời gian</th>
+                                        <th style="width: 110px;" data-i18n="ui.admin_html.th_f9381775">Mã HĐ</th>
+                                        <th style="width: 100px;" data-i18n="ui.admin_html.th_839747c8">Bàn</th>
+                                        <th style="width: 130px;" data-i18n="ui.admin_html.th_33be0e29">Hành động</th>
+                                        <th style="width: 150px;" data-i18n="ui.admin_html.th_609c1ccb">Người thực hiện</th>
+                                        <th style="width: 110px;" data-i18n="ui.admin_html.th_ea87e441">Vai trò</th>
+                                        <th style="min-width: 220px;" data-i18n="ui.admin_html.th_e21695d6">Chi tiết / Ghi chú</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ana-logs-tbody">
+                                    <!-- Rendered dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
+            <!-- Segment 2: Unified KPI & Rewards View (mounted cleanly from #ops-subview-kpi) -->
+            <div id="analytics-kpi-view" class="hidden flex-1 overflow-y-auto p-4 space-y-4" style="display:none;"></div>
+            <!-- Segment 3: Dedicated SLA & KPI Rules Configuration View (mounted cleanly from #kpi-config-panel) -->
+            <div id="analytics-sla-view" class="hidden flex-1 overflow-y-auto p-4 space-y-4" style="display:none;"></div>
         </section>
 
         <!-- ========================================== -->
@@ -872,98 +927,73 @@
                         <p id="ops-dynamic-subtitle" class="text-[11px] text-slate-400">Quản lý tồn kho, định mức BOM, quy đổi đơn vị &amp; chi phí vật tư F&amp;B</p>
                     </div>
                 </div>
-                <a href="attendance.html" class="btn-glass text-xs py-1.5 px-3 bg-teal-500/15 hover:bg-teal-500/30 text-teal-300 border-teal-500/35 font-bold flex items-center gap-1.5">
-                    <i class="fas fa-signal text-[11px]"></i> Mở Theo Dõi Ca Real-Time
-                </a>
+                <div id="live-shift-seg-wrap" class="hidden flex items-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/10">
+                    <button type="button" id="live-seg-btn-board" onclick="Admin.switchLiveShiftSegment('board')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-500/25 text-teal-200 border border-teal-400/40 transition">
+                        <i class="fas fa-signal mr-1"></i> Đang Trực Ca (Live)
+                    </button>
+                    <button type="button" id="live-seg-btn-logs" onclick="Admin.switchLiveShiftSegment('logs')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition">
+                        <i class="fas fa-fingerprint mr-1"></i> Nhật Ký &amp; Công Bù
+                    </button>
+                </div>
+                <div id="payroll-seg-wrap" class="hidden cn-ana-seg-bar" style="display:none;">
+                    <button type="button" id="payroll-seg-btn-sheet" onclick="Admin.switchPayrollSegment('sheet')" class="cn-ana-seg-btn is-active-emerald">
+                        <i class="fas fa-money-check-dollar mr-1"></i> Bảng Lương &amp; Quyết Toán
+                    </button>
+                    <button type="button" id="payroll-seg-btn-config" onclick="Admin.switchPayrollSegment('config')" class="cn-ana-seg-btn">
+                        <i class="fas fa-business-time mr-1"></i> Cấu Hình Khung Giờ &amp; Quy Tắc Ca
+                    </button>
+                </div>
             </div>
 
             <!-- Content Container -->
             <div class="flex-1 overflow-y-auto p-3 space-y-4">
 
                 <!-- ============================================ -->
-                <!-- SUB-VIEW 1: NHÂN VIÊN TRỰC CA THEO THỜI GIAN THỰC -->
+                <!-- SUB-VIEW 1: TRỰC CA & CHẤM CÔNG (APPLE UNIFIED LIVE + LOGS) -->
                 <!-- ============================================ -->
-                <div id="ops-subview-realtime" class="space-y-4">
-                    <!-- KPI Summary Cards -->
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div class="liquid-glass-card p-3 border-l-4 border-emerald-400">
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block" data-i18n="ui.adm_html.span_b5aabe74">Thu Ngân Đang Trực</span>
-                            <div class="flex items-center justify-between mt-1">
-                                <span id="realtime-stat-cashier" class="text-2xl font-black text-emerald-400 font-mono">0</span>
-                                <i class="fas fa-cash-register text-emerald-500/40 text-xl"></i>
+                <div id="ops-subview-live_shift" class="hidden space-y-4">
+                    <!-- Segment 1: Đang Trực Ca Real-Time -->
+                    <div id="live-shift-panel-board" class="space-y-4">
+                        <div id="hr-live-kpis" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5"></div>
+                        <div class="rounded-2xl bg-slate-900/70 border border-white/10 p-4 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+                                    <h3 class="text-xs font-extrabold uppercase tracking-wide text-teal-300">Trạng Thái Ca Làm Việc Real-Time (Tự cập nhật 5s)</h3>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <select id="hr-role-filter" onchange="window.AttendanceKiosk && AttendanceKiosk.renderLiveBoard()" class="liquid-input py-1 px-2.5 text-xs bg-slate-950 rounded-lg">
+                                        <option value="ALL">Tất cả bộ phận</option>
+                                        <option value="cashier">Thu ngân</option>
+                                        <option value="kitchen">Bếp / Pha chế</option>
+                                        <option value="waiter">Phục vụ</option>
+                                        <option value="admin">Quản lý</option>
+                                    </select>
+                                    <button type="button" onclick="window.AttendanceKiosk && AttendanceKiosk.loadLiveBoard()" class="btn-glass text-xs py-1 px-3 text-teal-200 border-teal-500/30 font-bold">
+                                        <i class="fas fa-sync-alt mr-1"></i> Làm mới
+                                    </button>
+                                </div>
                             </div>
-                            <span class="text-[10px] text-slate-400 mt-1 block" data-i18n="ui.adm_html.span_3f518d20">Màn hình POS thu ngân</span>
-                        </div>
-                        <div class="liquid-glass-card p-3 border-l-4 border-amber-400">
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block" data-i18n="ui.adm_html.span_590a5f5b">Bếp & Pha Chế</span>
-                            <div class="flex items-center justify-between mt-1">
-                                <span id="realtime-stat-kitchen" class="text-2xl font-black text-amber-400 font-mono">0</span>
-                                <i class="fas fa-fire-burner text-amber-500/40 text-xl"></i>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="text-[10px] uppercase text-slate-400 border-b border-white/10">
+                                        <tr>
+                                            <th class="py-2">Nhân viên / Bộ phận</th>
+                                            <th>Trạng thái Real-Time</th>
+                                            <th>FaceID &amp; Nguồn</th>
+                                            <th>Vào ca / Tín hiệu</th>
+                                            <th>Chi tiết (Giao hàng / Mua đồ / Lý do)</th>
+                                            <th class="text-right">Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hr-live-tbody" class="divide-y divide-white/5"></tbody>
+                                </table>
                             </div>
-                            <span class="text-[10px] text-slate-400 mt-1 block" data-i18n="ui.adm_html.span_df69d89a">Màn hình bếp chế biến</span>
-                        </div>
-                        <div class="liquid-glass-card p-3 border-l-4 border-sky-400">
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block" data-i18n="ui.adm_html.span_6454ee8e">Phục Vụ Chạy Bàn</span>
-                            <div class="flex items-center justify-between mt-1">
-                                <span id="realtime-stat-waiter" class="text-2xl font-black text-sky-400 font-mono">0</span>
-                                <i class="fas fa-clipboard-list text-sky-500/40 text-xl"></i>
-                            </div>
-                            <span class="text-[10px] text-slate-400 mt-1 block" data-i18n="ui.adm_html.span_80e02ec4">Màn hình Order bàn</span>
-                        </div>
-                        <div class="liquid-glass-card p-3 border-l-4 border-indigo-400">
-                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block" data-i18n="ui.adm_html.span_24344a7a">Quản Trị Hệ Thống</span>
-                            <div class="flex items-center justify-between mt-1">
-                                <span id="realtime-stat-admin" class="text-2xl font-black text-indigo-400 font-mono">0</span>
-                                <i class="fas fa-shield-halved text-indigo-500/40 text-xl"></i>
-                            </div>
-                            <span class="text-[10px] text-slate-400 mt-1 block" data-i18n="ui.adm_html.span_0d3c300f">Chủ quán / Quản lý</span>
                         </div>
                     </div>
 
-                    <!-- Live Active Staff Table -->
-                    <div class="saas-table-card max-w-6xl mx-auto my-2">
-                        <div class="p-3 bg-slate-900/60 border-b border-white/10 flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                                <h3 class="font-bold text-xs uppercase tracking-wide text-slate-200" data-i18n="ui.admin_html.h3_7bd6d21a">Danh Sách Nhân Viên Đang Đăng Nhập & Làm Việc</h3>
-                                <span class="text-[11px] text-slate-400" data-i18n="ui.adm_html.span_68a27614">(Tự động chấm công ngay khi đăng nhập)</span>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <span id="realtime-server-clock" class="text-[11px] font-mono text-slate-400">--:--:--</span>
-                                <button type="button" onclick="Admin.loadRealtimeStaff()" class="btn-glass text-xs py-1 px-2.5 bg-slate-800 hover:bg-slate-700 text-sky-400 font-bold flex items-center gap-1" data-i18n="ui.admin_html.button_5990c3d4">
-                                    <i class="fas fa-sync-alt"></i> Làm mới
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="overflow-x-auto media-custom-scroll">
-                            <table class="saas-table">
-                                <colgroup>
-                                    <col style="width: 200px;">
-                                    <col style="width: 140px;">
-                                    <col style="width: 110px;">
-                                    <col style="width: 130px;">
-                                    <col style="width: 120px;">
-                                    <col style="width: 150px;">
-                                    <col style="width: 165px;">
-                                </colgroup>
-                                <thead>
-                                    <tr>
-                                        <th class="col-name" data-i18n="ui.admin_html.th_c606e69f">Nhân Viên</th>
-                                        <th data-i18n="ui.admin_html.th_2ae46c23">Vị Trí / Vai Trò</th>
-                                        <th class="col-center" data-i18n="ui.admin_html.th_eabb3dc9">Giờ Check-in</th>
-                                        <th class="col-center" data-i18n="ui.admin_html.th_f78fde96">Thời Gian Làm Việc</th>
-                                        <th class="col-center" data-i18n="ui.admin_html.th_bcf5e239">Trạng Thái</th>
-                                        <th data-i18n="ui.admin_html.th_b39092e7">Thiết Bị / IP</th>
-                                        <th class="col-right" data-i18n="ui.admin_html.th_a1b056af">Thao Tác</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="realtime-staff-tbody">
-                                    <!-- Rendered dynamically -->
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <!-- Segment 2: Nhật Ký Chấm Công & Công Bù (Mount target) -->
+                    <div id="live-shift-panel-logs" class="hidden space-y-4"></div>
                 </div>
 
                 <!-- ============================================ -->
@@ -1078,53 +1108,88 @@
                 <!-- SUB-VIEW 3: CHẤM CÔNG & TIỀN LƯƠNG (PAYROLL) -->
                 <!-- ============================================ -->
                 <div id="ops-subview-payroll" class="hidden space-y-4">
-                    <!-- Payroll Month Selector & KPI -->
-                    <div class="p-3 bg-slate-900/60 rounded-xl border border-white/10 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2">
-                            <i class="fas fa-calendar-alt text-sky-400 text-sm"></i>
-                            <span class="text-xs font-bold text-slate-300" data-i18n="ui.adm_html.span_980e68df">Chọn Tháng Bảng Lương:</span>
-                            <input type="month" id="payroll-month-input" onchange="Admin.loadPayroll()" class="liquid-input py-1 px-2.5 text-xs font-mono font-bold text-sky-300 bg-slate-900" />
+                    <!-- Segment 1: Bảng Lương & Quyết Toán -->
+                    <div id="payroll-pane-sheet" class="space-y-4">
+                        <!-- Payroll Month Selector & KPI -->
+                        <div class="cn-ana-toolbar">
+                            <div class="flex items-center gap-2">
+                                <i class="fas fa-calendar-alt text-sky-400 text-sm"></i>
+                                <span class="text-xs font-bold text-slate-300" data-i18n="ui.adm_html.span_980e68df">Chọn Tháng Bảng Lương:</span>
+                                <input type="month" id="payroll-month-input" onchange="Admin.loadPayroll()" class="liquid-input py-1 px-2 text-xs font-mono font-bold text-sky-300 bg-slate-900" />
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="px-3 py-1 rounded-xl bg-slate-800/80 border border-white/10 text-xs">
+                                    <span class="text-slate-400" data-i18n="ui.adm_html.span_41ac972b">Tổng Giờ Làm:</span>
+                                    <b id="payroll-total-hours" class="text-sky-400 font-mono ml-1">0 h</b>
+                                </div>
+                                <div class="px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs">
+                                    <span class="text-amber-300" data-i18n="ui.adm_html.span_4397ad2c">Tăng Ca (OT):</span>
+                                    <b id="payroll-total-ot" class="text-amber-400 font-mono ml-1">0 h</b>
+                                </div>
+                                <div class="px-3 py-1 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-xs">
+                                    <span class="text-emerald-300 font-semibold" data-i18n="ui.adm_html.span_171e11b2">Tổng Thực Lĩnh:</span>
+                                    <b id="payroll-total-salary" class="text-emerald-400 font-mono text-sm ml-1" data-i18n="ui.sa_html.div_e995e897">0 đ</b>
+                                </div>
+                            </div>
                         </div>
-                        <div class="flex flex-wrap items-center gap-2.5">
-                            <div class="px-3 py-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-xs">
-                                <span class="text-slate-400" data-i18n="ui.adm_html.span_41ac972b">Tổng Giờ Làm:</span>
-                                <b id="payroll-total-hours" class="text-sky-400 font-mono ml-1">0 h</b>
+
+                        <!-- Payroll Cycle Action Bar (Chốt / Khóa Sổ / Chi Lương) -->
+                        <div id="payroll-cycle-bar" class="cn-ana-toolbar border border-indigo-500/30 text-xs">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span id="payroll-cycle-badge" class="px-2 py-1 rounded-full bg-slate-800 text-slate-300 border border-white/10 font-bold text-[11px]" data-i18n="ui.adm_html.span_c191aec6">Chưa chốt kỳ lương</span>
+                                <span id="payroll-cycle-meta" class="text-slate-400 text-[11px]" data-i18n="ui.adm_html.span_2c7db0d4">Chưa lưu snapshot bảng lương tháng này.</span>
                             </div>
-                            <div class="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs">
-                                <span class="text-amber-300" data-i18n="ui.adm_html.span_4397ad2c">Tăng Ca (OT):</span>
-                                <b id="payroll-total-ot" class="text-amber-400 font-mono ml-1">0 h</b>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="btn-payroll-save-cycle" onclick="Admin.savePayrollCycle()" class="btn-glass cn-ana-btn bg-sky-500/20 hover:bg-sky-500/40 text-sky-300 border-sky-500/30" data-i18n="ui.admin_html.button_e2679724">
+                                    <i class="fas fa-floppy-disk"></i> Chốt / Cập Nhật Nháp
+                                </button>
+                                <button type="button" id="btn-payroll-lock-cycle" onclick="Admin.lockPayrollCycle()" class="btn-glass cn-ana-btn bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border-amber-500/30" data-i18n="ui.admin_html.button_06fef539">
+                                    <i class="fas fa-lock"></i> Khóa Sổ Kỳ Lương
+                                </button>
+                                <button type="button" id="btn-payroll-unlock-cycle" onclick="Admin.unlockPayrollCycle()" class="hidden btn-glass cn-ana-btn bg-slate-700/80 hover:bg-slate-600 text-slate-200 border-white/10" data-i18n="ui.admin_html.button_412f71a3">
+                                    <i class="fas fa-lock-open"></i> Mở Khóa
+                                </button>
+                                <button type="button" id="btn-payroll-mark-paid" onclick="Admin.markPayrollPaid()" class="btn-glass cn-ana-btn bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border-emerald-500/30" data-i18n="ui.admin_html.button_fe9bd656">
+                                    <i class="fas fa-money-check-dollar"></i> Xác Nhận Chi Lương
+                                </button>
                             </div>
-                            <div class="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-xs">
-                                <span class="text-emerald-300 font-semibold" data-i18n="ui.adm_html.span_171e11b2">Tổng Thực Lĩnh:</span>
-                                <b id="payroll-total-salary" class="text-emerald-400 font-mono text-sm ml-1" data-i18n="ui.sa_html.div_e995e897">0 đ</b>
+                        </div>
+
+                        <!-- Payroll Summary Table (Bảng lương nhân viên) -->
+                        <div class="saas-table-card flex flex-col">
+                            <div class="cn-ana-card-head">
+                                <h3 class="font-bold text-xs uppercase tracking-wide text-slate-200 cn-ana-title-row" data-i18n="ui.admin_html.h3_05cfddfc">
+                                    <i class="fas fa-calculator text-emerald-400"></i>
+                                    BẢNG TỔNG HỢP TIỀN LƯƠNG NHÂN VIÊN
+                                </h3>
+                                <span class="text-[11px] text-amber-300" data-i18n="ui.adm_html.span_d4f4e486">💡 Thực lĩnh = Lương ca + Lương OT + Thưởng KPI + Phụ cấp - Ứng lương - Phạt</span>
+                            </div>
+                            <div class="cn-table-scroll-8">
+                                <table class="saas-table">
+                                    <thead>
+                                        <tr>
+                                            <th data-i18n="ui.admin_html.th_308de938">Mã NV</th>
+                                            <th data-i18n="ui.admin_html.th_d7afb9a3">Họ Và Tên</th>
+                                            <th data-i18n="ui.admin_html.th_2f02d519">Vai Trò</th>
+                                            <th data-i18n="ui.admin_html.th_65f85fe6">Lương / Giờ</th>
+                                            <th title="Tối đa 2 ca/ngày theo giờ thực làm" data-i18n="ui.admin_html.th_c0100f90" data-i18n-title="ui.adm_html.th_title_885f0081">Ca / Giờ Làm <i class="fas fa-circle-info text-amber-400 text-[10px]"></i></th>
+                                            <th style="text-align: right;" data-i18n="ui.admin_html.th_662ae01d">Lương Ca &amp; OT</th>
+                                            <th style="text-align: right;" data-i18n="ui.admin_html.th_f585c13b">KPI / PC / Trừ</th>
+                                            <th style="text-align: right;" data-i18n="ui.admin_html.th_a5a0ac5a">Thực Lĩnh (VNĐ)</th>
+                                            <th style="text-align: right;" data-i18n="ui.admin_html.th_a1b056af">Thao Tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="payroll-summary-tbody" class="divide-y divide-white/5 text-xs">
+                                        <!-- Rendered dynamically -->
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Payroll Cycle Action Bar (Chốt / Khóa Sổ / Chi Lương) -->
-                    <div id="payroll-cycle-bar" class="p-3 rounded-xl bg-slate-900/70 border border-indigo-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
-                        <div class="flex flex-wrap items-center gap-2.5">
-                            <span id="payroll-cycle-badge" class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-white/10 font-bold text-[11px]" data-i18n="ui.adm_html.span_c191aec6">Chưa chốt kỳ lương</span>
-                            <span id="payroll-cycle-meta" class="text-slate-400 text-[11px]" data-i18n="ui.adm_html.span_2c7db0d4">Chưa lưu snapshot bảng lương tháng này.</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" id="btn-payroll-save-cycle" onclick="Admin.savePayrollCycle()" class="btn-glass text-xs py-1.5 px-3 bg-sky-500/20 hover:bg-sky-500/40 text-sky-300 border-sky-500/30 font-bold" data-i18n="ui.admin_html.button_e2679724">
-                                <i class="fas fa-floppy-disk mr-1"></i> Chốt / Cập Nhật Nháp
-                            </button>
-                            <button type="button" id="btn-payroll-lock-cycle" onclick="Admin.lockPayrollCycle()" class="btn-glass text-xs py-1.5 px-3 bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border-amber-500/30 font-bold" data-i18n="ui.admin_html.button_06fef539">
-                                <i class="fas fa-lock mr-1"></i> Khóa Sổ Kỳ Lương
-                            </button>
-                            <button type="button" id="btn-payroll-unlock-cycle" onclick="Admin.unlockPayrollCycle()" class="hidden btn-glass text-xs py-1.5 px-3 bg-slate-700/80 hover:bg-slate-600 text-slate-200 border-white/10 font-bold" data-i18n="ui.admin_html.button_412f71a3">
-                                <i class="fas fa-lock-open mr-1"></i> Mở Khóa
-                            </button>
-                            <button type="button" id="btn-payroll-mark-paid" onclick="Admin.markPayrollPaid()" class="btn-glass text-xs py-1.5 px-3 bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border-emerald-500/30 font-bold" data-i18n="ui.admin_html.button_fe9bd656">
-                                <i class="fas fa-money-check-dollar mr-1"></i> Xác Nhận Chi Lương
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Card: Cấu Hình Khung Giờ Ca Làm Việc Do Admin Quy Định -->
-                    <div class="liquid-glass rounded-xl border border-amber-500/30 overflow-hidden">
+                    <!-- Segment 2: Cấu Hình Khung Giờ Ca Làm Việc & Quy Tắc OT -->
+                    <div id="payroll-pane-config" class="hidden space-y-4" style="display:none;">
+                        <div id="payroll-shift-rules-card" class="liquid-glass rounded-xl border border-amber-500/30 overflow-hidden">
                         <div class="p-3 bg-slate-900/80 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <div class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center text-xs">
@@ -1253,40 +1318,10 @@
                             </div>
                         </div>
                     </div>
-
-                    <!-- Payroll Summary Table (Bảng lương nhân viên) -->
-                    <div class="liquid-glass rounded-xl border border-white/10 overflow-hidden">
-                        <div class="p-3 bg-slate-900/60 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-                            <h3 class="font-bold text-xs uppercase tracking-wide text-slate-200 flex items-center gap-1.5" data-i18n="ui.admin_html.h3_05cfddfc">
-                                <i class="fas fa-calculator text-emerald-400"></i>
-                                BẢNG TỔNG HỢP TIỀN LƯƠNG NHÂN VIÊN
-                            </h3>
-                            <span class="text-[11px] text-amber-300" data-i18n="ui.adm_html.span_d4f4e486">💡 Thực lĩnh = Lương ca + Lương OT + Thưởng KPI + Phụ cấp - Ứng lương - Phạt</span>
-                        </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="border-b border-white/10 text-[11px] text-slate-400 bg-slate-900/40 uppercase">
-                                        <th class="py-2.5 px-3" data-i18n="ui.admin_html.th_308de938">Mã NV</th>
-                                        <th class="py-2.5 px-3" data-i18n="ui.admin_html.th_d7afb9a3">Họ Và Tên</th>
-                                        <th class="py-2.5 px-3" data-i18n="ui.admin_html.th_2f02d519">Vai Trò</th>
-                                        <th class="py-2.5 px-3" data-i18n="ui.admin_html.th_65f85fe6">Lương / Giờ</th>
-                                        <th class="py-2.5 px-3" title="Tối đa 2 ca/ngày theo giờ thực làm" data-i18n="ui.admin_html.th_c0100f90" data-i18n-title="ui.adm_html.th_title_885f0081">Ca / Giờ Làm <i class="fas fa-circle-info text-amber-400 text-[10px]"></i></th>
-                                        <th class="py-2.5 px-3 text-right" data-i18n="ui.admin_html.th_662ae01d">Lương Ca &amp; OT</th>
-                                        <th class="py-2.5 px-3 text-right" data-i18n="ui.admin_html.th_f585c13b">KPI / PC / Trừ</th>
-                                        <th class="py-2.5 px-3 text-right" data-i18n="ui.admin_html.th_a5a0ac5a">Thực Lĩnh (VNĐ)</th>
-                                        <th class="py-2.5 px-3 text-right" data-i18n="ui.admin_html.th_a1b056af">Thao Tác</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="payroll-summary-tbody" class="divide-y divide-white/5 text-xs">
-                                    <!-- Rendered dynamically -->
-                                </tbody>
-                            </table>
-                        </div>
                     </div>
 
-                    <!-- Cổng chấm công Web / Kiosk & Kết nối Máy chấm công Hikvision DS-K1T343MX (HR-07 / HR-08) -->
-                    <div class="liquid-glass rounded-xl border border-indigo-500/30 p-4 space-y-3">
+                    <!-- Cổng chấm công Web / Kiosk & Kết nối Máy chấm công Hikvision DS-K1T343MX (Tự chuyển sang Cài Đặt) -->
+                    <div id="hikvision-hardware-card" class="liquid-glass rounded-xl border border-indigo-500/30 p-4 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
                             <div>
                                 <h3 class="font-bold text-xs uppercase tracking-wide text-indigo-300 flex items-center gap-1.5" data-i18n="ui.admin_html.h3_ad03eadd">
@@ -1351,8 +1386,8 @@
                         </div>
                     </div>
 
-                    <!-- Attendance Records Detail: chỉ hiển thị theo bộ lọc -->
-                    <div class="liquid-glass rounded-xl border border-white/10 overflow-hidden">
+                    <!-- Attendance Records Detail: Tự chuyển sang Tab 1 Trực Ca & Chấm Công -->
+                    <div id="attendance-detail-logs-card" class="liquid-glass rounded-xl border border-white/10 overflow-hidden">
                         <div class="p-3 bg-slate-900/60 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-bold text-xs uppercase tracking-wide text-slate-200 flex items-center gap-1.5" data-i18n="ui.admin_html.h3_0b9f87ed">
                                 <i class="fas fa-fingerprint text-sky-400"></i>
@@ -1425,162 +1460,269 @@
                 </div>
 
                 <!-- ============================================ -->
-                <!-- SUB-VIEW 4: KPI, LƯƠNG, THƯỞNG, PHỤ CẤP -->
+                <!-- SUB-VIEW 4: KPI, LƯƠNG, THƯỞNG, PHỤ CẤP (Mounted into Segment 2 & 3 of #tab-analytics) -->
                 <!-- ============================================ -->
                 <div id="ops-subview-kpi" class="hidden space-y-4">
-                    <div class="p-3 bg-slate-900/60 rounded-xl border border-white/10 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-2.5">
-                            <i class="fas fa-bullseye text-fuchsia-400 text-sm"></i>
+                    <!-- Thanh lọc kỳ KPI 1 hàng gọn -->
+                    <div class="cn-ana-toolbar">
+                        <div class="cn-ana-period-group">
+                            <span class="cn-ana-kpi-icon bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30"><i class="fas fa-bullseye"></i></span>
                             <span class="text-xs font-bold text-slate-300" data-i18n="ui.adm_html.span_d4746667">Kỳ đánh giá KPI:</span>
-                            <input type="month" id="kpi-month-input" onchange="Admin.loadKpi()" class="liquid-input py-1 px-2.5 text-xs font-mono font-bold text-fuchsia-300 bg-slate-900" />
-                            <span id="kpi-active-sla-badge" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30" data-i18n="ui.adm_html.span_cf343150">Đang tải SLA...</span>
-                            <span id="kpi-avg-rating-badge" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">⭐ 0.0 / 5</span>
+                            <input type="month" id="kpi-month-input" onchange="Admin.loadKpi()" class="liquid-input py-1 px-2 text-xs font-mono font-bold text-fuchsia-300 bg-slate-900" />
+                            <span id="kpi-active-sla-badge" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30" data-i18n="ui.adm_html.span_cf343150">Đang tải SLA...</span>
+                            <span id="kpi-avg-rating-badge" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">⭐ 0.0 / 5</span>
                         </div>
-                        <div class="flex flex-wrap items-center gap-2 text-xs">
-                            <button type="button" onclick="Admin.loadKpi()" class="btn-glass text-xs py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border-white/10 font-semibold" data-i18n="ui.admin_html.button_5990c3d4"><i class="fas fa-sync-alt mr-1"></i> Làm mới</button>
-                            <button type="button" onclick="Admin.toggleKpiConfigPanel()" class="btn-glass text-xs py-1.5 px-3 bg-fuchsia-500/20 hover:bg-fuchsia-500/40 text-fuchsia-300 border-fuchsia-500/30 font-bold" data-i18n="ui.admin_html.button_d53a0f9c"><i class="fas fa-sliders-h mr-1"></i> Thiết lập SLA &amp; Điểm KPI</button>
-                        </div>
-                    </div>
-
-                    <!-- Panel Thiết lập Khung giờ Cao/Thấp điểm & Quy tắc Cộng/Trừ KPI -->
-                    <div id="kpi-config-panel" class="hidden liquid-glass rounded-xl border border-fuchsia-500/30 p-4 space-y-4">
-                        <div class="flex items-center justify-between border-b border-white/10 pb-2">
-                            <div>
-                                <h4 class="font-extrabold text-sm text-fuchsia-300 uppercase" data-i18n="ui.admin_html.h4_dd8b37a9">Thiết Lập Mốc Thời Gian Phục Vụ (SLA) &amp; Quy Tắc Điểm KPI</h4>
-                                <p class="text-[11px] text-slate-400" data-i18n="ui.adm_html.p_1bc4e507">Chủ quán tùy chỉnh thời gian Bếp làm / Phục vụ bưng ra theo khung giờ và điểm cộng/trừ KPI, đánh giá sao.</p>
-                            </div>
-                            <button type="button" onclick="Admin.toggleKpiConfigPanel()" class="text-slate-400 hover:text-white text-xs px-2 py-1" data-i18n="ui.admin_html.button_a8ce7cee"><i class="fas fa-times"></i> Đóng</button>
-                        </div>
-
-                        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
-                            <div>
-                                <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_f3347a2d">SLA Bếp thấp điểm (p)</label>
-                                <input type="number" min="1" id="cfg-default-kitchen-sla" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_7712d1dd">SLA Phục vụ thấp điểm (p)</label>
-                                <input type="number" min="1" id="cfg-default-waiter-sla" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_eb77081a">Điểm KPI nền</label>
-                                <input type="number" min="0" id="cfg-kpi-base" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-emerald-400 mb-1" data-i18n="ui.admin_html.label_24a3a18f">Bếp đúng hạn (+)</label>
-                                <input type="number" id="cfg-kitchen-ontime" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-emerald-300" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-rose-400 mb-1" data-i18n="ui.admin_html.label_0beb2e6f">Bếp bị Hối (trừ)</label>
-                                <input type="number" min="0" id="cfg-kitchen-rush-pen" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-rose-300" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-emerald-400 mb-1" data-i18n="ui.admin_html.label_679111bc">PV đúng hạn (+)</label>
-                                <input type="number" id="cfg-waiter-ontime" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-emerald-300" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-rose-400 mb-1" data-i18n="ui.admin_html.label_f6902c59">PV bị Báo lại (trừ)</label>
-                                <input type="number" min="0" id="cfg-waiter-remind-pen" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-rose-300" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-amber-300 mb-1" data-i18n="ui.admin_html.label_1bb13c36">Đánh giá 5⭐</label>
-                                <input type="number" id="cfg-star-5" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-amber-300" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-amber-300 mb-1" data-i18n="ui.admin_html.label_9ea3aa40">Đánh giá 4⭐</label>
-                                <input type="number" id="cfg-star-4" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_a82d4523">Đánh giá 3⭐</label>
-                                <input type="number" id="cfg-star-3" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-rose-300 mb-1" data-i18n="ui.admin_html.label_bca2b119">Đánh giá 2⭐</label>
-                                <input type="number" id="cfg-star-2" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-rose-300" />
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-rose-400 mb-1" data-i18n="ui.admin_html.label_c1df3d37">Đánh giá 1⭐</label>
-                                <input type="number" id="cfg-star-1" class="liquid-input w-full py-1.5 px-2.5 text-xs font-mono text-rose-400" />
-                            </div>
-                        </div>
-                        <div class="flex justify-end">
-                            <button type="button" onclick="Admin.saveKpiSlaSettings()" class="btn-glass text-xs py-1.5 px-4 bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border-emerald-500/30 font-bold" data-i18n="ui.admin_html.button_3adad443"><i class="fas fa-save mr-1"></i> Lưu Cấu Hình KPI &amp; Mặc Định</button>
-                        </div>
-
-                        <!-- Khung giờ Cao điểm / Thấp điểm -->
-                        <div class="pt-3 border-t border-white/10 space-y-2.5">
-                            <div class="text-xs font-bold text-sky-300 uppercase" data-i18n="ui.adm_html.div_e955fed3"><i class="fas fa-clock mr-1"></i> Mốc Khung Giờ Cao Điểm / Thấp Điểm</div>
-                            <div id="kpi-sla-slots-list" class="space-y-1.5"></div>
-                            <div class="grid grid-cols-2 sm:grid-cols-7 gap-2 pt-2 items-end text-xs">
-                                <div class="sm:col-span-2">
-                                    <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_36b960fe">Tên khung giờ</label>
-                                    <input type="text" id="sla-slot-name" placeholder="VD: Cao điểm Tối" data-i18n-placeholder="ui.admin_html.ph_0afbbb4c" class="liquid-input w-full py-1.5 px-2.5 text-xs" />
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_3d386501">Loại</label>
-                                    <select id="sla-slot-type" class="liquid-input w-full py-1.5 px-2 text-xs bg-slate-900">
-                                        <option value="peak" data-i18n="ui.admin_html.option_ec6eef25">Cao điểm</option>
-                                        <option value="off_peak" data-i18n="ui.admin_html.option_1bb55c8a">Thấp điểm</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_0a85a9ae">Từ giờ</label>
-                                    <input type="time" id="sla-slot-start" value="18:00" class="liquid-input w-full py-1.5 px-2 text-xs font-mono" />
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_9f5a0c77">Đến giờ</label>
-                                    <input type="time" id="sla-slot-end" value="21:00" class="liquid-input w-full py-1.5 px-2 text-xs font-mono" />
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_9002e49b">Bếp (p) / PV (p)</label>
-                                    <div class="flex gap-1">
-                                        <input type="number" min="1" id="sla-slot-kitchen" value="15" class="liquid-input w-1/2 py-1.5 px-1.5 text-xs font-mono text-center" title="SLA Bếp (phút)"  data-i18n-title="ui.adm_html.input_title_75828fd9"/>
-                                        <input type="number" min="1" id="sla-slot-waiter" value="5" class="liquid-input w-1/2 py-1.5 px-1.5 text-xs font-mono text-center" title="SLA Phục vụ (phút)"  data-i18n-title="ui.adm_html.input_title_925bc428"/>
-                                    </div>
-                                </div>
-                                <div>
-                                    <button type="button" onclick="Admin.addSlaSlot()" class="btn-glass w-full text-xs py-1.5 px-3 bg-sky-500/20 hover:bg-sky-500/40 text-sky-300 border-sky-500/30 font-bold" data-i18n="ui.admin_html.button_a4a22634"><i class="fas fa-plus mr-1"></i> Thêm Mốc</button>
-                                </div>
-                            </div>
+                        <div class="cn-filter-row text-xs">
+                            <button type="button" onclick="Admin.loadKpi()" class="btn-glass cn-ana-btn bg-slate-800 hover:bg-slate-700 text-slate-200 border-white/10" data-i18n="ui.admin_html.button_5990c3d4"><i class="fas fa-sync-alt"></i> Làm mới</button>
                         </div>
                     </div>
 
-                    <div id="kpi-rules-note" class="text-[11px] text-slate-400 px-1"></div>
+                    <!-- Tóm tắt quy tắc chấm điểm dạng Pill gọn đẹp -->
+                    <div id="kpi-rules-note" class="cn-ana-rules-bar"></div>
 
-                    <div class="liquid-glass rounded-xl border border-white/10 overflow-hidden">
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs whitespace-nowrap">
-                                <thead class="bg-slate-900">
-                                    <tr class="border-b border-white/10 text-[11px] text-slate-400 uppercase">
-                                        <th class="py-2.5 px-3" data-i18n="ui.admin_html.th_7a567e8e">Nhân viên</th>
-                                        <th class="py-2.5 px-3 text-center" data-i18n="ui.admin_html.th_ea87e441">Vai trò</th>
-                                        <th class="py-2.5 px-3 text-center" data-i18n="ui.admin_html.th_2c945ef1">Đơn xử lý</th>
-                                        <th class="py-2.5 px-3 text-center" data-i18n="ui.admin_html.th_203b1737">Đúng hạn (+)</th>
-                                        <th class="py-2.5 px-3 text-center" data-i18n="ui.admin_html.th_28742439">Bị Hối / Báo lại (-)</th>
-                                        <th class="py-2.5 px-3 text-center" data-i18n="ui.admin_html.th_a579e5d7">Đánh giá Sao</th>
-                                        <th class="py-2.5 px-3 text-center" data-i18n="ui.admin_html.th_452f0999">Biến động</th>
-                                        <th class="py-2.5 px-3 text-right" data-i18n="ui.admin_html.th_0b54428a">Điểm KPI</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="kpi-tbody" class="divide-y divide-white/5"></tbody>
-                            </table>
-                        </div>
+                    <!-- Sub-tabs chuyển từng bảng KPI riêng biệt (chỉ hiện 1 bảng/lần) -->
+                    <div class="cn-ana-subtabs">
+                        <button type="button" id="ana-tab-kpi-score" class="cn-ana-subtab is-active-fuchsia" onclick="Admin.switchAnaPane('kpi','score')">
+                            <i class="fas fa-trophy text-fuchsia-300"></i> Bảng Điểm KPI &amp; Thưởng
+                        </button>
+                        <button type="button" id="ana-tab-kpi-logs" class="cn-ana-subtab" onclick="Admin.switchAnaPane('kpi','logs')">
+                            <i class="fas fa-history text-sky-300"></i> Nhật Ký Cộng / Trừ KPI
+                        </button>
+                        <button type="button" id="ana-tab-kpi-reviews" class="cn-ana-subtab" onclick="Admin.switchAnaPane('kpi','reviews')">
+                            <i class="fas fa-star text-amber-300"></i> Đánh Giá Sao Khách Hàng
+                        </button>
                     </div>
 
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div class="liquid-glass rounded-xl border border-white/10 p-3 space-y-2">
-                            <h4 class="text-xs font-extrabold text-fuchsia-300 uppercase" data-i18n="ui.admin_html.h4_1243c60b"><i class="fas fa-history mr-1"></i> Nhật Ký Cộng / Trừ KPI Gần Nhất</h4>
-                            <div class="max-h-64 overflow-y-auto">
-                                <table class="w-full text-left text-[11px]">
-                                    <thead class="text-slate-400 border-b border-white/10">
-                                        <tr><th class="py-1.5 px-2" data-i18n="ui.admin_html.th_7a567e8e">Nhân viên</th><th class="py-1.5 px-2" data-i18n="ui.admin_html.th_7e8daf4c">Sự kiện</th><th class="py-1.5 px-2 text-right" data-i18n="ui.admin_html.th_620d443d">Điểm</th><th class="py-1.5 px-2 text-right" data-i18n="ui.admin_html.th_72c571f1">Giờ</th></tr>
+                    <div class="cn-ana-panes">
+                        <!-- Pane 1: Bảng Xếp Hạng KPI Nhân Viên -->
+                        <div id="ana-pane-kpi-score" class="saas-table-card flex flex-col cn-pane-medium">
+                            <div class="cn-ana-card-head">
+                                <h4 class="font-bold text-xs uppercase tracking-wider text-fuchsia-300 cn-ana-title-row">
+                                    <i class="fas fa-trophy"></i> BẢNG ĐIỂM KPI &amp; THƯỞNG NHÂN VIÊN TRONG KỲ
+                                </h4>
+                                <span class="text-[11px] text-slate-400">Tự động cộng / trừ theo SLA &amp; đánh giá sao</span>
+                            </div>
+                            <div class="cn-table-scroll-8">
+                                <table class="saas-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 24%;" data-i18n="ui.admin_html.th_7a567e8e">Nhân viên</th>
+                                            <th style="width: 10%; text-align: center;" data-i18n="ui.admin_html.th_ea87e441">Vai trò</th>
+                                            <th style="width: 10%; text-align: center;" data-i18n="ui.admin_html.th_2c945ef1">Đơn xử lý</th>
+                                            <th style="width: 11%; text-align: center;" data-i18n="ui.admin_html.th_203b1737">Đúng hạn (+)</th>
+                                            <th style="width: 13%; text-align: center;" data-i18n="ui.admin_html.th_28742439">Bị Hối / Báo lại (-)</th>
+                                            <th style="width: 11%; text-align: center;" data-i18n="ui.admin_html.th_a579e5d7">Đánh giá Sao</th>
+                                            <th style="width: 10%; text-align: center;" data-i18n="ui.admin_html.th_452f0999">Biến động</th>
+                                            <th style="width: 11%; text-align: right;" data-i18n="ui.admin_html.th_0b54428a">Điểm KPI</th>
+                                        </tr>
                                     </thead>
-                                    <tbody id="kpi-logs-tbody" class="divide-y divide-white/5"></tbody>
+                                    <tbody id="kpi-tbody"></tbody>
                                 </table>
                             </div>
                         </div>
-                        <div class="liquid-glass rounded-xl border border-white/10 p-3 space-y-2">
-                            <h4 class="text-xs font-extrabold text-amber-300 uppercase" data-i18n="ui.admin_html.h4_decf8bca"><i class="fas fa-star mr-1"></i> Đánh Giá Sao Từ Khách Hàng</h4>
-                            <div id="kpi-reviews-list" class="max-h-64 overflow-y-auto space-y-2"></div>
+
+                        <!-- Pane 2: Nhật Ký Cộng / Trừ KPI -->
+                        <div id="ana-pane-kpi-logs" class="saas-table-card flex flex-col hidden cn-pane-medium" style="display:none;">
+                            <div class="cn-ana-card-head">
+                                <div class="flex items-center gap-2">
+                                    <h4 class="text-xs font-bold text-fuchsia-300 uppercase tracking-wider cn-ana-title-row" data-i18n="ui.admin_html.h4_1243c60b"><i class="fas fa-history"></i> Nhật Ký Cộng / Trừ KPI</h4>
+                                    <span id="kpi-logs-count" class="cn-count-pill bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">0</span>
+                                </div>
+                                <div class="cn-filter-row">
+                                    <input type="text" id="kpi-logs-search" oninput="Admin.filterKpiLogs()" placeholder="Tìm NV, mã HĐ..." class="liquid-input cn-filter-input" style="width: 180px;" />
+                                    <select id="kpi-logs-type-filter" onchange="Admin.filterKpiLogs()" class="liquid-input cn-filter-select">
+                                        <option value="">Tất cả</option>
+                                        <option value="plus">Cộng điểm (+)</option>
+                                        <option value="minus">Trừ điểm (-)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="cn-table-scroll-8 is-tall">
+                                <table class="saas-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 25%;" data-i18n="ui.admin_html.th_7a567e8e">Nhân viên</th>
+                                            <th style="width: 51%;" data-i18n="ui.admin_html.th_7e8daf4c">Sự kiện</th>
+                                            <th style="width: 12%; text-align: right;" data-i18n="ui.admin_html.th_620d443d">Điểm</th>
+                                            <th style="width: 12%; text-align: right;" data-i18n="ui.admin_html.th_72c571f1">Giờ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="kpi-logs-tbody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Pane 3: Đánh Giá Sao Khách Hàng -->
+                        <div id="ana-pane-kpi-reviews" class="saas-table-card flex flex-col hidden cn-pane-narrow" style="display:none;">
+                            <div class="cn-ana-card-head">
+                                <div class="flex items-center gap-2">
+                                    <h4 class="text-xs font-bold text-amber-300 uppercase tracking-wider cn-ana-title-row" data-i18n="ui.admin_html.h4_decf8bca"><i class="fas fa-star"></i> Đánh Giá Sao Khách Hàng</h4>
+                                    <span id="kpi-reviews-count" class="cn-count-pill bg-amber-500/20 text-amber-300 border border-amber-500/30">0</span>
+                                </div>
+                                <select id="kpi-reviews-star-filter" onchange="Admin.filterKpiReviews()" class="liquid-input cn-filter-select">
+                                    <option value="">Tất cả sao</option>
+                                    <option value="5">5⭐</option>
+                                    <option value="4">4⭐</option>
+                                    <option value="low">≤ 3⭐</option>
+                                </select>
+                            </div>
+                            <div id="kpi-reviews-list" class="p-3 space-y-2 cn-table-scroll-8"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel Thiết lập SLA & Quy tắc Điểm KPI (Tách riêng hoàn toàn vào Segment 3: #analytics-sla-view) -->
+                <div id="kpi-config-panel" class="hidden cn-ana-split-5-7" style="display:none;">
+                    <!-- Cột trái (5fr): Quy Tắc Điểm KPI & SLA Mặc Định -->
+                    <div class="saas-table-card flex flex-col">
+                        <div class="cn-ana-card-head">
+                            <div>
+                                <h4 class="font-bold text-xs uppercase tracking-wider text-fuchsia-300 cn-ana-title-row" data-i18n="ui.admin_html.h4_dd8b37a9">
+                                    <i class="fas fa-sliders-h"></i> Quy Tắc Điểm KPI &amp; SLA Mặc Định
+                                </h4>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Áp dụng ngoài khung giờ cao điểm &amp; cách tính điểm thưởng/phạt</p>
+                            </div>
+                        </div>
+                        <div class="cn-ana-card-body space-y-4 text-xs">
+                            <!-- Nhóm 1: SLA Mặc định -->
+                            <div class="cn-sla-group">
+                                <div class="cn-sla-group-title text-sky-300">
+                                    <i class="fas fa-stopwatch"></i> Chuẩn Thời Gian Mặc Định (Thấp điểm)
+                                </div>
+                                <div class="cn-sla-grid-3">
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_f3347a2d">SLA Bếp (phút)</label>
+                                        <input type="number" min="1" id="cfg-default-kitchen-sla" class="liquid-input cn-ana-input font-mono text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_7712d1dd">SLA Phục vụ (phút)</label>
+                                        <input type="number" min="1" id="cfg-default-waiter-sla" class="liquid-input cn-ana-input font-mono text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_eb77081a">Điểm KPI nền</label>
+                                        <input type="number" min="0" id="cfg-kpi-base" class="liquid-input cn-ana-input font-mono text-center font-bold text-white" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Nhóm 2: Thưởng / Phạt Tốc độ -->
+                            <div class="cn-sla-group">
+                                <div class="cn-sla-group-title text-emerald-300">
+                                    <i class="fas fa-bolt"></i> Cộng / Trừ Theo Tốc Độ Phục Vụ
+                                </div>
+                                <div class="cn-sla-grid-2">
+                                    <div>
+                                        <label class="block text-[10px] text-emerald-400 mb-1" data-i18n="ui.admin_html.label_24a3a18f">Bếp đúng hạn (+)</label>
+                                        <input type="number" id="cfg-kitchen-ontime" class="liquid-input cn-ana-input font-mono text-emerald-300 text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-rose-400 mb-1" data-i18n="ui.admin_html.label_0beb2e6f">Bếp bị Hối (trừ)</label>
+                                        <input type="number" min="0" id="cfg-kitchen-rush-pen" class="liquid-input cn-ana-input font-mono text-rose-300 text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-emerald-400 mb-1" data-i18n="ui.admin_html.label_679111bc">PV đúng hạn (+)</label>
+                                        <input type="number" id="cfg-waiter-ontime" class="liquid-input cn-ana-input font-mono text-emerald-300 text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-rose-400 mb-1" data-i18n="ui.admin_html.label_f6902c59">PV bị Báo lại (trừ)</label>
+                                        <input type="number" min="0" id="cfg-waiter-remind-pen" class="liquid-input cn-ana-input font-mono text-rose-300 text-center" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Nhóm 3: Điểm Đánh Giá Sao -->
+                            <div class="cn-sla-group">
+                                <div class="cn-sla-group-title text-amber-300">
+                                    <i class="fas fa-star"></i> Điểm Theo Đánh Giá Sao Của Khách
+                                </div>
+                                <div class="cn-sla-grid-5">
+                                    <div>
+                                        <label class="block text-[10px] text-amber-300 mb-1 text-center font-bold" data-i18n="ui.admin_html.label_1bb13c36">5⭐</label>
+                                        <input type="number" id="cfg-star-5" class="liquid-input cn-ana-input font-mono text-amber-300 text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-amber-200 mb-1 text-center font-bold" data-i18n="ui.admin_html.label_9ea3aa40">4⭐</label>
+                                        <input type="number" id="cfg-star-4" class="liquid-input cn-ana-input font-mono text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1 text-center font-bold" data-i18n="ui.admin_html.label_a82d4523">3⭐</label>
+                                        <input type="number" id="cfg-star-3" class="liquid-input cn-ana-input font-mono text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-rose-300 mb-1 text-center font-bold" data-i18n="ui.admin_html.label_bca2b119">2⭐</label>
+                                        <input type="number" id="cfg-star-2" class="liquid-input cn-ana-input font-mono text-rose-300 text-center" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-rose-400 mb-1 text-center font-bold" data-i18n="ui.admin_html.label_c1df3d37">1⭐</label>
+                                        <input type="number" id="cfg-star-1" class="liquid-input cn-ana-input font-mono text-rose-400 text-center" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end pt-1">
+                                <button type="button" onclick="Admin.saveKpiSlaSettings()" class="btn-glass cn-ana-btn bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border-emerald-500/30" data-i18n="ui.admin_html.button_3adad443">
+                                    <i class="fas fa-save"></i> Lưu Cấu Hình KPI &amp; Mặc Định
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cột phải (7fr): Mốc Khung Giờ Cao Điểm / Thấp Điểm -->
+                    <div class="saas-table-card flex flex-col">
+                        <div class="cn-ana-card-head">
+                            <div>
+                                <h4 class="font-bold text-xs uppercase tracking-wider text-sky-300 cn-ana-title-row" data-i18n="ui.adm_html.div_e955fed3">
+                                    <i class="fas fa-clock"></i> Mốc Khung Giờ Cao Điểm / Thấp Điểm
+                                </h4>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Tự động nới hoặc siết giới hạn phút SLA theo giờ đông khách trong ngày</p>
+                            </div>
+                        </div>
+                        <div class="cn-ana-card-body space-y-4">
+                            <!-- Danh sách các mốc đã tạo -->
+                            <div id="kpi-sla-slots-list" class="space-y-2"></div>
+
+                            <!-- Form thêm mốc mới: 2 hàng CSS Grid chuẩn chỉnh -->
+                            <div class="cn-sla-form-box space-y-3 text-xs">
+                                <div class="cn-sla-group-title text-sky-300" style="margin-bottom: 0;">
+                                    <i class="fas fa-plus-circle"></i> Thêm Mốc Khung Giờ Mới
+                                </div>
+                                <div class="cn-sla-form-row1">
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_36b960fe">Tên khung giờ</label>
+                                        <input type="text" id="sla-slot-name" placeholder="VD: Cao điểm Tối" data-i18n-placeholder="ui.admin_html.ph_0afbbb4c" class="liquid-input cn-ana-input" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_3d386501">Loại</label>
+                                        <select id="sla-slot-type" class="liquid-input cn-ana-input bg-slate-900">
+                                            <option value="peak" data-i18n="ui.admin_html.option_ec6eef25">Cao điểm</option>
+                                            <option value="off_peak" data-i18n="ui.admin_html.option_1bb55c8a">Thấp điểm</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_0a85a9ae">Từ giờ</label>
+                                        <input type="time" id="sla-slot-start" value="18:00" class="liquid-input cn-ana-input font-mono" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1" data-i18n="ui.admin_html.label_9f5a0c77">Đến giờ</label>
+                                        <input type="time" id="sla-slot-end" value="21:00" class="liquid-input cn-ana-input font-mono" />
+                                    </div>
+                                </div>
+                                <div class="cn-sla-form-row2">
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1">SLA Bếp (phút)</label>
+                                        <input type="number" min="1" id="sla-slot-kitchen" value="15" class="liquid-input cn-ana-input font-mono text-center" title="SLA Bếp (phút)" data-i18n-title="ui.adm_html.input_title_75828fd9" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] text-slate-400 mb-1">SLA Phục vụ (phút)</label>
+                                        <input type="number" min="1" id="sla-slot-waiter" value="5" class="liquid-input cn-ana-input font-mono text-center" title="SLA Phục vụ (phút)" data-i18n-title="ui.adm_html.input_title_925bc428" />
+                                    </div>
+                                    <div>
+                                        <button type="button" onclick="Admin.addSlaSlot()" class="btn-glass cn-ana-btn w-full bg-sky-500/20 hover:bg-sky-500/40 text-sky-300 border-sky-500/30" data-i18n="ui.admin_html.button_a4a22634">
+                                            <i class="fas fa-plus"></i> Thêm Mốc
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1791,6 +1933,9 @@
                         <h3 class="font-bold text-base text-sky-400" data-i18n="ui.admin_html.h3_f428d8e1">Cài Đặt Hệ Thống & Thanh Toán VietQR</h3>
                         <p class="text-xs text-slate-400 mt-0.5" data-i18n="ui.adm_html.p_6c9cb14c">Chọn nhóm chức năng bên dưới để cấu hình nhanh gọn</p>
                     </div>
+                    <button type="button" onclick="handleAdminShutdownHost()" class="btn-glass text-xs py-1.5 px-3 bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border-rose-500/40 font-bold flex items-center gap-1.5" title="Dừng / Tắt Hệ Thống CyberNexus OS (Safe Shutdown)">
+                        <i class="fas fa-power-off text-xs"></i> Tắt Server An Toàn
+                    </button>
                 </div>
 
                 <!-- Sub-tabs nhóm chức năng Cài đặt -->
@@ -1812,6 +1957,15 @@
                     </button>
                     <button type="button" onclick="Admin.switchSettingsGroup('wan')" data-sg-btn="wan" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition" data-i18n="ui.admin_html.button_030cf0d8">
                         <i class="fas fa-satellite-dish mr-1"></i> Master WAN
+                    </button>
+                    <button type="button" onclick="Admin.switchSettingsGroup('backup')" data-sg-btn="backup" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition">
+                        <i class="fas fa-database mr-1 text-emerald-400"></i> Sao Lưu &amp; Khôi Phục
+                    </button>
+                    <button type="button" onclick="Admin.switchSettingsGroup('mobile_https'); if(window.loadMobileHttpsPanel) window.loadMobileHttpsPanel();" data-sg-btn="mobile_https" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition">
+                        <i class="fas fa-mobile-screen-button mr-1 text-teal-400"></i> Mobile HTTPS 8443 (QR)
+                    </button>
+                    <button type="button" onclick="Admin.switchSettingsGroup('hikvision'); if(typeof Admin.loadHikvisionDevices==='function') Admin.loadHikvisionDevices();" data-sg-btn="hikvision" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition">
+                        <i class="fas fa-id-card-alt mr-1 text-indigo-400"></i> Máy Chấm Công (Hikvision)
                     </button>
                     <button type="button" onclick="Admin.switchSettingsGroup('all')" data-sg-btn="all" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white border border-transparent ml-auto transition" data-i18n="ui.admin_html.button_f971dfa1">
                         Hiện tất cả
@@ -2056,13 +2210,13 @@
                             <div><b class="text-xs text-slate-200" data-i18n="ui.adm_html.b_4e2bf3fb">Nhận đơn mang về từ trang khách</b><p class="text-[10px] text-slate-400" data-i18n="ui.adm_html.p_fc19e387">Đơn tạo online vào danh sách chờ xử lý của quán; trang offline chỉ xem menu đã lưu.</p></div>
                             <select name="customer_order_enabled" class="liquid-input bg-slate-900 text-xs"><option value="1"  data-i18n="ui.admin_html.option_8108f6b9">Bật</option><option value="0"  data-i18n="ui.admin_html.option_4320b18f">Tắt</option></select>
                         </div>
-                        <div class="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-                            <div><b class="text-xs text-slate-200" data-i18n="ui.adm_html.b_d21ed4cd">Đặt món QR theo bàn</b><p class="text-[10px] text-slate-400"></p></div>
-                            
-                                <select name="customer_table_order_enabled" class="liquid-input bg-slate-900 text-xs"><option value="1"  data-i18n="ui.admin_html.option_8108f6b9">Bật</option><option value="0"  data-i18n="ui.admin_html.option_4320b18f">Tắt</option></select>
-                            
-                                <span class="rounded-full border border-amber-400/20 bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 whitespace-nowrap shrink-0" data-i18n="ui.adm_html.span_729e2c3a">Chưa cấp phép</span>
-                            
+                        <div id="row-qr-table-order" class="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                            <div>
+                                <b class="text-xs text-slate-200" data-i18n="ui.adm_html.b_d21ed4cd">Đặt món QR theo bàn</b>
+                                <p class="text-[10px] text-slate-400">Khách quét mã QR riêng tại bàn để gọi thêm món trực tiếp vào hóa đơn đang mở (module <code class="text-amber-300/80">qr_table_order</code>).</p>
+                            </div>
+                            <select id="select-qr-table-order" name="customer_table_order_enabled" class="liquid-input bg-slate-900 text-xs"><option value="1" data-i18n="ui.admin_html.option_8108f6b9">Bật</option><option value="0" data-i18n="ui.admin_html.option_4320b18f">Tắt</option></select>
+                            <span id="badge-qr-table-order-locked" class="hidden rounded-full border border-amber-400/20 bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 whitespace-nowrap shrink-0" data-i18n="ui.adm_html.span_729e2c3a">Chưa cấp phép</span>
                         </div>
                     </div>
 
@@ -2250,7 +2404,7 @@
 
                                 <div class="p-2.5 rounded-lg bg-slate-900/60 border border-white/5 text-[10px] text-slate-400 flex items-start gap-2">
                                     <i class="fas fa-circle-info text-sky-400 mt-0.5 shrink-0"></i>
-                                    <span data-i18n="ui.adm_html.span_a9c611bc">Trình chiếu chuyển mượt mà: Ảnh chiếu theo thời lượng đã cài (6s), video phát hết clip mới tự động chuyển. Tối đa 12 slide. Dữ liệu lưu an toàn trên SQLite WAL.</span>
+                                    <span data-i18n="ui.adm_html.span_a9c611bc">Trình chiếu chuyển mượt mà: Ảnh chiếu theo thời lượng đã cài (6s), video phát hết clip mới tự động chuyển. Tối đa 12 slide. Dữ liệu lưu an toàn trên CyberNexus OS.</span>
                                 </div>
                             </div>
 
@@ -2306,6 +2460,158 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- ========================================================= -->
+                    <!-- CỔNG THANH TOÁN PAYOS (VIETQR TỰ ĐỘNG ĐỐI SOÁT - PAY-PAYOS-01) -->
+                    <!-- ========================================================= -->
+                    <div id="admin-payos-panel" class="settings-group hidden p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-950 via-emerald-950/25 to-slate-900 border border-emerald-500/40 space-y-4 shadow-xl" data-settings-group="vietqr">
+                        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-base shrink-0">
+                                    <i class="fas fa-bolt"></i>
+                                </span>
+                                <div>
+                                    <h4 class="font-bold text-xs uppercase tracking-wider text-emerald-300">Cổng Thanh Toán PayOS Tự Động <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] border border-amber-500/40">ADD-ON TÍNH PHÍ</span></h4>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Kết nối <b>trực tiếp từ máy quán tới tài khoản PayOS riêng của quán</b> (tiền về thẳng tài khoản ngân hàng của quán, tự đối soát 2 giây/lần — hoàn toàn không đi qua Master CyberNexus).</p>
+                                </div>
+                            </div>
+                            <span id="payos-status-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 border border-white/10">Đang tắt</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/80 border border-white/10 cursor-pointer">
+                                <input type="checkbox" id="payos-enabled" class="w-4 h-4 accent-emerald-500">
+                                <span class="text-xs font-bold text-emerald-300">Bật PayOS trên POS</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/80 border border-white/10 cursor-pointer">
+                                <input type="checkbox" id="payos-auto-settle" checked class="w-4 h-4 accent-sky-500">
+                                <span class="text-xs font-bold text-sky-300">Tự chốt đơn khi nhận tiền</span>
+                            </label>
+                            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/80 border border-white/10 cursor-pointer">
+                                <input type="checkbox" id="payos-auto-print" class="w-4 h-4 accent-amber-500">
+                                <span class="text-xs font-bold text-amber-300">Tự động in hóa đơn (ON/OFF)</span>
+                            </label>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] text-slate-300 mb-1">PayOS Client ID:</label>
+                                <input type="text" id="payos-client-id" placeholder="Nhập x-client-id từ my.payos.vn..." class="liquid-input w-full text-xs font-mono text-sky-300" />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-300 mb-1">Hạn mã QR (phút):</label>
+                                <input type="number" id="payos-expire-minutes" min="2" max="30" value="5" class="liquid-input w-full text-xs font-mono text-amber-300" />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-300 mb-1">PayOS API Key <span id="payos-api-key-hint" class="text-[10px] text-slate-500"></span>:</label>
+                                <input type="password" id="payos-api-key" placeholder="Nhập x-api-key (được mã hóa an toàn)..." class="liquid-input w-full text-xs font-mono text-emerald-300" />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-300 mb-1">PayOS Checksum Key <span id="payos-checksum-hint" class="text-[10px] text-slate-500"></span>:</label>
+                                <input type="password" id="payos-checksum-key" placeholder="Nhập Checksum Key (ký HMAC-SHA256)..." class="liquid-input w-full text-xs font-mono text-purple-300" />
+                            </div>
+                        </div>
+
+                        <div id="payos-license-lock-banner" class="hidden p-3 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-200 text-xs font-semibold">
+                            <i class="fas fa-lock mr-1 text-amber-400"></i> Quán hiện chưa đăng ký module Add-on <b>Cổng Thanh Toán PayOS Tự Động</b> (<code>mod_payos_payment</code>). POS vẫn dùng VietQR Offline bình thường — liên hệ CyberNexus để mở khóa tính năng tự động đối soát PayOS!
+                        </div>
+
+                        <div id="payos-cfg-feedback" class="hidden text-xs font-semibold px-3 py-2 rounded-lg"></div>
+
+                        <div class="flex flex-wrap items-center justify-end gap-2">
+                            <button type="button" onclick="PayosAdmin.test()" class="px-3.5 py-2 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-400/40 text-indigo-200 text-xs font-bold cursor-pointer">
+                                <i class="fas fa-vial mr-1"></i> Kiểm Tra Kết Nối PayOS
+                            </button>
+                            <button type="button" onclick="PayosAdmin.save()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer shadow-lg shadow-emerald-600/20">
+                                <i class="fas fa-save mr-1"></i> Lưu Cấu Hình PayOS
+                            </button>
+                        </div>
+                    </div>
+                    <script>
+                    (function () {
+                        const PayosAdmin = {
+                            setMsg(txt, ok) {
+                                const el = document.getElementById('payos-cfg-feedback');
+                                if (!el) return;
+                                el.textContent = txt;
+                                el.className = 'text-xs font-semibold px-3 py-2 rounded-lg ' + (ok ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-rose-500/15 border border-rose-500/40 text-rose-300');
+                            },
+                            async load() {
+                                try {
+                                    const r = await fetch('/api/payos/config', { credentials: 'same-origin' });
+                                    if (!r.ok) return;
+                                    const d = await r.json();
+                                    if (!d || !d.success) return;
+                                    const en = document.getElementById('payos-enabled');
+                                    const as = document.getElementById('payos-auto-settle');
+                                    const ap = document.getElementById('payos-auto-print');
+                                    const cid = document.getElementById('payos-client-id');
+                                    const em = document.getElementById('payos-expire-minutes');
+                                    const wu = document.getElementById('payos-webhook-url');
+                                    const badge = document.getElementById('payos-status-badge');
+                                    if (en) en.checked = !!d.enabled;
+                                    if (as) as.checked = d.auto_settle !== false;
+                                    if (ap) ap.checked = !!d.auto_print;
+                                    if (cid) cid.value = d.client_id || '';
+                                    if (em) em.value = d.expire_minutes || 5;
+                                    if (wu && d.webhook_url) wu.textContent = d.webhook_url;
+                                    const ah = document.getElementById('payos-api-key-hint');
+                                    const ch = document.getElementById('payos-checksum-hint');
+                                    if (ah) ah.textContent = d.has_api_key ? '(đã lưu & mã hóa — để trống nếu giữ nguyên)' : '(chưa cấu hình)';
+                                    if (ch) ch.textContent = d.has_checksum_key ? '(đã lưu & mã hóa — để trống nếu giữ nguyên)' : '(chưa cấu hình)';
+                                    const lockBanner = document.getElementById('payos-license-lock-banner');
+                                    if (lockBanner) lockBanner.classList.toggle('hidden', !!d.licensed);
+                                    if (badge) {
+                                        badge.textContent = !d.licensed ? '🔒 Chưa mua Add-on' : (d.enabled ? '⚡ Đang kích hoạt' : 'Đang tắt');
+                                        badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold ' + (!d.licensed ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : (d.enabled ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400 border border-white/10'));
+                                    }
+                                } catch (_) {}
+                            },
+                            async save() {
+                                const payload = {
+                                    enabled: !!document.getElementById('payos-enabled')?.checked,
+                                    auto_settle: !!document.getElementById('payos-auto-settle')?.checked,
+                                    auto_print: !!document.getElementById('payos-auto-print')?.checked,
+                                    client_id: (document.getElementById('payos-client-id')?.value || '').trim(),
+                                    api_key: (document.getElementById('payos-api-key')?.value || '').trim(),
+                                    checksum_key: (document.getElementById('payos-checksum-key')?.value || '').trim(),
+                                    expire_minutes: Number(document.getElementById('payos-expire-minutes')?.value || 5)
+                                };
+                                try {
+                                    const r = await fetch('/api/payos/config', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                                    const d = await r.json();
+                                    this.setMsg(d.message || (d.success ? 'Đã lưu!' : 'Lỗi lưu cấu hình'), !!d.success);
+                                    if (d.success) {
+                                        if (document.getElementById('payos-api-key')) document.getElementById('payos-api-key').value = '';
+                                        if (document.getElementById('payos-checksum-key')) document.getElementById('payos-checksum-key').value = '';
+                                        this.load();
+                                    }
+                                } catch (e) { this.setMsg('Lỗi kết nối: ' + e.message, false); }
+                            },
+                            async test() {
+                                this.setMsg('⏳ Đang kiểm tra kết nối tới api-merchant.payos.vn...', true);
+                                try {
+                                    const r = await fetch('/api/payos/test', {
+                                        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                            client_id: (document.getElementById('payos-client-id')?.value || '').trim(),
+                                            api_key: (document.getElementById('payos-api-key')?.value || '').trim()
+                                        })
+                                    });
+                                    const d = await r.json();
+                                    this.setMsg(d.message || (d.success ? 'Kết nối thành công!' : 'Thất bại'), !!d.success);
+                                } catch (e) { this.setMsg('Lỗi kết nối: ' + e.message, false); }
+                            },
+                            copyWebhook() {
+                                const txt = document.getElementById('payos-webhook-url')?.textContent || '';
+                                if (!txt) return;
+                                navigator.clipboard?.writeText(txt).then(() => this.setMsg('✅ Đã copy Webhook URL: ' + txt, true)).catch(() => {});
+                            }
+                        };
+                        window.PayosAdmin = PayosAdmin;
+                        document.addEventListener('DOMContentLoaded', () => setTimeout(() => PayosAdmin.load(), 700));
+                    })();
+                    </script>
 
                     <!-- ========================================================= -->
                     <!-- CỔNG CÀ THẺ TÍN DỤNG & SMARTPOS NGÂN HÀNG (ECR ADAPTER)   -->
@@ -2578,7 +2884,7 @@
                         <div class="pt-3 border-t border-white/10 space-y-2">
                             <div class="text-xs font-bold text-sky-300 flex items-center gap-1.5">
                                 <i class="fab fa-telegram text-sky-400"></i>
-                                <span data-i18n="ui.adm_html.span_8e7305fd">Telegram Bot Cảnh Báo &amp; Hỏi Đáp Từ Xa (AI Copilot)</span>
+                                <span data-i18n="ui.adm_html.span_8e7305fd">Telegram Bot Cảnh Báo &amp; Hỏi Đáp Từ Xa (Trợ Lý AI)</span>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <input type="password" id="setting-tg-token" placeholder="Telegram Bot Token (từ @BotFather)" data-i18n-placeholder="ui.admin_html.ph_a815dfce" class="liquid-input py-1.5 px-2.5 text-xs font-mono" autocomplete="off" />
@@ -2964,8 +3270,233 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- BKP-LOC-05: Sao Lưu & Khôi Phục Dữ Liệu Cục Bộ (1-Click Offline-Safe) -->
+                <div class="settings-group hidden mt-2 p-4 rounded-xl bg-slate-900/60 border border-emerald-500/25 space-y-3" data-settings-group="backup">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                        <div>
+                            <h4 class="text-xs font-bold text-emerald-300 flex items-center gap-2">
+                                <i class="fas fa-database"></i> Sao Lưu &amp; Khôi Phục Dữ Liệu Quán (Cục Bộ 1-Click)
+                            </h4>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Hệ thống tự động sao lưu mỗi 6 giờ (giữ 7 bản gần nhất tại máy quán). Khi khôi phục, hệ thống luôn kiểm tra toàn vẹn SQLite và tự chụp 1 bản dự phòng an toàn trước khi ghi đè.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="btn-create-local-bkp" onclick="Admin.createLocalBackup()" class="btn-glass text-xs py-1.5 px-3 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border-emerald-400/40 font-bold">
+                                <i class="fas fa-plus-circle mr-1"></i> Tạo Bản Sao Lưu Ngay
+                            </button>
+                            <label class="btn-glass text-xs py-1.5 px-3 bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border-amber-400/35 font-bold cursor-pointer">
+                                <i class="fas fa-upload mr-1"></i> Nạp File .db Khôi Phục
+                                <input type="file" id="local-backup-upload-input" accept=".db" class="hidden" onchange="Admin.uploadAndRestoreLocalBackup(this)" />
+                            </label>
+                            <button type="button" onclick="Admin.loadLocalBackups()" class="btn-glass text-xs py-1.5 px-3 text-slate-300 hover:text-white border-white/10">
+                                <i class="fas fa-rotate mr-1"></i> Làm Mới
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="local-backup-alert" class="hidden p-3 rounded-xl border text-xs leading-relaxed"></div>
+
+                    <div id="local-backup-meta" class="text-[11px] text-slate-400 font-mono bg-slate-950/50 rounded-lg px-3 py-2 border border-white/5 flex flex-wrap items-center justify-between gap-2">
+                        <span>Đang tải thông tin sao lưu cục bộ...</span>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-white/10 bg-slate-950/40">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-white/10 text-[11px] text-slate-400 bg-slate-900/70">
+                                    <th class="py-2.5 px-3">Tên file sao lưu</th>
+                                    <th class="py-2.5 px-3">Loại</th>
+                                    <th class="py-2.5 px-3">Thời gian tạo</th>
+                                    <th class="py-2.5 px-3 text-right">Dung lượng</th>
+                                    <th class="py-2.5 px-3 text-right">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="local-backup-tbody" class="divide-y divide-white/5">
+                                <tr><td colspan="5" class="py-6 text-center text-slate-500">Đang tải danh sách bản sao lưu...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- MOBILE HTTPS 8443, LOCAL ROOT CA QR & FACEID STAFF PROFILES -->
+                <div class="settings-group hidden mt-2 p-4 rounded-xl bg-slate-900/60 border border-teal-500/30 space-y-4" data-settings-group="mobile_https">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                        <div>
+                            <h4 class="text-sm font-black text-teal-300 flex items-center gap-2">
+                                <i class="fas fa-shield-halved"></i> Hạ Tầng HTTPS Nội Bộ (:8443) — App Phục Vụ &amp; Chấm Công FaceID
+                            </h4>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Chạy song song: <b>HTTPS :8443</b> cho nhân viên (PWA không trắng, Camera FaceID, Chuông Bếp) và giữ <b>HTTP :8501</b> cho QR khách vãng lai.</p>
+                        </div>
+                        <button type="button" onclick="window.loadMobileHttpsPanel()" class="btn-glass text-xs py-1.5 px-3 text-teal-300 border-teal-400/30">
+                            <i class="fas fa-rotate-right mr-1"></i> Làm mới
+                        </button>
+                    </div>
+
+                    <div id="mhttps-status-bar" class="text-xs font-mono bg-slate-950/70 border border-white/10 rounded-xl px-3 py-2 text-slate-300">
+                        Đang kiểm tra trạng thái chứng chỉ SSL nội bộ...
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-xl bg-slate-950/60 border border-amber-500/30 flex flex-col items-center text-center space-y-2.5">
+                            <div class="text-xs font-black text-amber-300 uppercase tracking-wider">Bước 1A: QR SSL cho iPhone (iOS)</div>
+                            <div class="bg-white p-2.5 rounded-xl"><div id="qr-ssl-ca-box"></div></div>
+                            <div id="qr-ssl-ca-url" class="text-[11px] font-mono text-amber-200 break-all"></div>
+                            <div class="text-[11px] text-slate-400 leading-relaxed text-left bg-black/30 p-2.5 rounded-lg w-full flex-1">
+                                1. Quét QR bằng Camera iPhone → bấm <b>Cho phép</b> tải hồ sơ.<br/>
+                                2. Vào <b>Cài đặt → Đã tải về hồ sơ → Cài đặt</b>.<br/>
+                                3. Vào <b>Cài đặt chung → Giới thiệu → Cài đặt tin cậy chứng nhận</b> → bật <b>CyberNexus Local Root CA</b>.
+                            </div>
+                            <a id="btn-dl-mobileconfig" href="/api/ssl/cybernexus-ca.mobileconfig" class="w-full btn-glass text-[11px] py-1.5 text-amber-200 border-amber-400/40 font-bold text-center">Tải cho iPhone (.mobileconfig)</a>
+                        </div>
+
+                        <div class="p-4 rounded-xl bg-slate-950/60 border border-emerald-500/30 flex flex-col items-center text-center space-y-2.5">
+                            <div class="text-xs font-black text-emerald-300 uppercase tracking-wider">Bước 1B: QR SSL cho Android</div>
+                            <div class="bg-white p-2.5 rounded-xl"><div id="qr-ssl-android-box"></div></div>
+                            <div id="qr-ssl-android-url" class="text-[11px] font-mono text-emerald-200 break-all"></div>
+                            <div class="text-[11px] text-slate-400 leading-relaxed text-left bg-black/30 p-2.5 rounded-lg w-full flex-1">
+                                1. Quét QR bằng Camera/Chrome trên Android để tải <b>CyberNexus-Local-CA.crt</b>.<br/>
+                                2. Vào <b>Cài đặt → tìm "chứng chỉ" → Cài đặt chứng chỉ → Chứng chỉ CA</b>.<br/>
+                                3. Bấm <b>Vẫn cài đặt</b> → chọn file vừa tải trong thư mục <b>Tải xuống (Download)</b>.
+                            </div>
+                            <a id="btn-dl-cacrt" href="/api/ssl/ca.crt" class="w-full btn-glass text-[11px] py-1.5 text-emerald-200 border-emerald-400/40 font-bold text-center">Tải cho Android (.CRT)</a>
+                        </div>
+
+                        <div class="p-4 rounded-xl bg-slate-950/60 border border-teal-500/35 flex flex-col items-center text-center space-y-2.5">
+                            <div class="text-xs font-black text-teal-300 uppercase tracking-wider">Bước 2: QR Mở App Nhân Viên (:8443)</div>
+                            <div class="bg-white p-2.5 rounded-xl"><div id="qr-staff-https-box"></div></div>
+                            <div id="qr-staff-https-url" class="text-[11px] font-mono text-teal-300 break-all"></div>
+                            <div class="text-[11px] text-slate-400 leading-relaxed text-left bg-black/30 p-2.5 rounded-lg w-full flex-1">
+                                • <b>iPhone (Safari):</b> Bấm <b>Chia sẻ → Thêm vào Màn hình chính</b>.<br/>
+                                • <b>Android (Chrome):</b> Bấm <b>⋮ (3 chấm) → Thêm vào Màn hình chính → Cài đặt</b>.<br/>
+                                • Mở từ icon <b>CN</b> ngoài Màn hình chính để quét FaceID &amp; nhận chuông đẩy.
+                            </div>
+                            <a id="btn-open-staff-https" href="/staff" target="_blank" class="w-full btn-glass text-xs py-1.5 bg-teal-500/20 text-teal-200 border-teal-400/40 font-bold text-center">
+                                <i class="fas fa-external-link-alt mr-1"></i> Mở App Nhân Viên (:8443/staff)
+                            </a>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-400 bg-slate-950/50 border border-white/5 rounded-xl px-3 py-2">
+                        <i class="fas fa-info-circle text-teal-400 mr-1"></i> Toàn bộ quản lý <b>Trạng thái ca trực, Duyệt lý do mất kết nối, Chốt ca hộ &amp; Xem/Xóa mẫu FaceID</b> đã được gom gọn trực tiếp trong mục <b>Nhân Sự &amp; Hiệu Suất</b>.
+                    </div>
+                </div>
+
+                <!-- Nhóm Cài Đặt Thiết Bị Chấm Công Hikvision (Chuyển từ Bảng Lương về đúng chỗ) -->
+                <div class="settings-group hidden mt-2 space-y-4" data-settings-group="hikvision" id="settings-hikvision-slot"></div>
             </div>
         </section>
+
+        <!-- MODAL XEM & XÓA ẢNH KHUÔN MẶT MẪU FACEID (DÙNG CHUNG TỪ BẢNG CHẤM CÔNG REAL-TIME) -->
+        <div id="mhttps-face-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" style="display:none;" onclick="if(event.target===this && window.closeStaffFaceModal) window.closeStaffFaceModal()">
+            <div class="bg-slate-900 border border-teal-500/40 rounded-2xl p-5 w-full max-w-sm text-center space-y-3 shadow-2xl">
+                <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                    <h4 id="mhttps-face-modal-title" class="text-sm font-black text-teal-300">Mẫu Khuôn Mặt FaceID</h4>
+                    <button type="button" onclick="window.closeStaffFaceModal && window.closeStaffFaceModal()" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+                </div>
+                <img id="mhttps-face-modal-img" src="" alt="FaceID Sample" class="w-56 h-56 mx-auto rounded-full object-cover border-4 border-teal-500/50 bg-slate-950" />
+                <div id="mhttps-face-modal-meta" class="text-[11px] font-mono text-slate-400"></div>
+                <div class="flex gap-2">
+                    <button type="button" id="mhttps-face-modal-del" class="flex-1 btn-glass text-xs py-2 bg-rose-500/20 text-rose-300 border-rose-500/35 font-bold cursor-pointer">Xóa mẫu</button>
+                    <button type="button" onclick="window.closeStaffFaceModal && window.closeStaffFaceModal()" class="flex-1 btn-glass text-xs py-2 font-bold cursor-pointer">Đóng</button>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            window.loadMobileHttpsPanel = async function () {
+                const st = document.getElementById('mhttps-status-bar');
+                try {
+                    const r = await fetch('/api/ssl/info', { cache: 'no-store' });
+                    const d = await r.json();
+                    if (st) {
+                        st.innerHTML = d.ca_ready
+                            ? '<span class="text-emerald-400 font-bold">✅ HTTPS :' + d.https_port + ' ĐANG HOẠT ĐỘNG</span> • IP LAN: <b class="text-white">' + d.primary_ip + '</b> • HTTP QR Khách: :' + d.http_port
+                            : '<span class="text-rose-400 font-bold">⚠️ HTTPS chưa sẵn sàng:</span> ' + (d.error || 'Kiểm tra khởi động lại Slave');
+                    }
+                    const caUrl = d.mobileconfig_url || (location.origin + '/api/ssl/cybernexus-ca.mobileconfig');
+                    const androidCaUrl = d.ca_crt_url || (location.origin + '/api/ssl/ca.crt');
+                    const staffUrl = d.staff_https_url || ('https://' + location.hostname + ':8443/staff');
+                    const caBox = document.getElementById('qr-ssl-ca-box');
+                    const andBox = document.getElementById('qr-ssl-android-box');
+                    const stBox = document.getElementById('qr-staff-https-box');
+                    if (document.getElementById('qr-ssl-ca-url')) document.getElementById('qr-ssl-ca-url').textContent = caUrl;
+                    if (document.getElementById('qr-ssl-android-url')) document.getElementById('qr-ssl-android-url').textContent = androidCaUrl;
+                    if (document.getElementById('qr-staff-https-url')) document.getElementById('qr-staff-https-url').textContent = staffUrl;
+                    if (document.getElementById('btn-dl-mobileconfig')) document.getElementById('btn-dl-mobileconfig').href = caUrl;
+                    if (document.getElementById('btn-dl-cacrt')) document.getElementById('btn-dl-cacrt').href = androidCaUrl;
+                    if (document.getElementById('btn-open-staff-https')) document.getElementById('btn-open-staff-https').href = staffUrl;
+                    if (caBox && window.QRCode) { caBox.innerHTML = ''; new QRCode(caBox, { text: caUrl, width: 170, height: 170 }); }
+                    if (andBox && window.QRCode) { andBox.innerHTML = ''; new QRCode(andBox, { text: androidCaUrl, width: 170, height: 170 }); }
+                    if (stBox && window.QRCode) { stBox.innerHTML = ''; new QRCode(stBox, { text: staffUrl, width: 170, height: 170 }); }
+                } catch (e) {
+                    if (st) st.textContent = 'Lỗi tải thông tin SSL: ' + e.message;
+                }
+            };
+            window.closeStaffFaceModal = function () {
+                const m = document.getElementById('mhttps-face-modal');
+                if (!m) return;
+                m.classList.add('hidden');
+                m.style.display = 'none';
+            };
+            window.viewStaffFaceSample = function (name, photoPath, updatedAt, uid) {
+                const m = document.getElementById('mhttps-face-modal');
+                document.getElementById('mhttps-face-modal-title').textContent = 'Mẫu FaceID — ' + name;
+                document.getElementById('mhttps-face-modal-img').src = photoPath + (photoPath.indexOf('?') === -1 ? ('?t=' + Date.now()) : '');
+                document.getElementById('mhttps-face-modal-meta').textContent = 'Cập nhật: ' + (updatedAt || '—');
+                const delBtn = document.getElementById('mhttps-face-modal-del');
+                if (delBtn) {
+                    delBtn.onclick = function () {
+                        if (uid) window.resetStaffFaceProfile(uid);
+                    };
+                }
+                if (m) {
+                    m.classList.remove('hidden');
+                    m.style.display = 'flex';
+                }
+            };
+            window.setShiftDisconnectReason = async function (attId, code) {
+                const note = prompt('Ghi chú thêm (có thể bỏ trống):', '') || '';
+                const token = localStorage.getItem('pos_token') || '';
+                const r = await fetch('/api/mobile_faceid/shift_reason', {
+                    method: 'POST', credentials: 'include',
+                    headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+                    body: JSON.stringify({ attendance_id: attId, reason_code: code, note: note })
+                });
+                const j = await r.json();
+                alert((j && j.message) || 'Đã cập nhật lý do.');
+                if (window.AttendanceKiosk && AttendanceKiosk.loadLiveBoard) AttendanceKiosk.loadLiveBoard(true);
+            };
+            window.toggleStaffPinPolicy = async function (uid, allowPin) {
+                const token = localStorage.getItem('pos_token') || '';
+                const r = await fetch('/api/mobile_faceid/pin_policy', {
+                    method: 'POST', credentials: 'include',
+                    headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+                    body: JSON.stringify({ user_id: uid, allow_pin_fallback: allowPin })
+                });
+                const j = await r.json();
+                alert((j && j.message) || 'Đã cập nhật chính sách FaceID/PIN.');
+                if (window.AttendanceKiosk) {
+                    AttendanceKiosk._faceProfilesFetchedAt = 0;
+                    AttendanceKiosk.loadLiveBoard(true);
+                }
+            };
+            window.resetStaffFaceProfile = async function (uid) {
+                if (!confirm('Xóa mẫu khuôn mặt FaceID của nhân viên này để đăng ký lại?')) return;
+                const token = localStorage.getItem('pos_token') || '';
+                const r = await fetch('/api/mobile_faceid/profiles?user_id=' + encodeURIComponent(uid), {
+                    method: 'DELETE',
+                    credentials: 'include',
+                    headers: token ? { Authorization: 'Bearer ' + token } : {}
+                });
+                const j = await r.json();
+                alert((j && j.message) || 'Đã xóa mẫu khuôn mặt.');
+                const m = document.getElementById('mhttps-face-modal');
+                if (m) m.classList.add('hidden');
+                if (window.AttendanceKiosk) {
+                    AttendanceKiosk._faceProfilesFetchedAt = 0;
+                    AttendanceKiosk.loadLiveBoard(true);
+                }
+            };
+        </script>
 
         <!-- ========================================== -->
         <!-- TAB MEDIA: 10-BAND DSP EQUALIZER & JUKEBOX -->
@@ -3541,10 +4072,6 @@
                                 <button type="button" onclick="Admin.smartSearchDishImages()" class="btn-glass text-xs py-1.5 px-2.5 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 hover:text-white border border-emerald-500/30 flex items-center gap-1 shadow" title="Tìm ảnh món thật (0 AI Token) & tự đồng bộ màu sắc menu" data-i18n="ui.admin_html.button_7182ec8c" data-i18n-title="ui.adm_html.button_title_bce3f4e9">
                                     <i class="fas fa-magnifying-glass text-emerald-300"></i> Tìm & Đồng Bộ Ảnh
                                 </button>
-                                <button type="button" onclick="Admin.aiGenerateDishImage()" class="btn-glass text-xs py-1.5 px-2.5 bg-purple-500/20 text-purple-300 hover:bg-purple-500 hover:text-white border border-purple-500/30 flex items-center gap-1 shadow" data-i18n="ui.admin_html.button_60cbdc5d">
-                                    <i class="fas fa-wand-magic-sparkles text-amber-400"></i> AI Tạo Ảnh
-                                </button>
-                                
                                 <label class="btn-glass text-xs py-1.5 px-2.5 cursor-pointer flex items-center gap-1 hover:bg-slate-700 bg-sky-500/20 text-sky-300 border border-sky-500/30 shadow" data-i18n="ui.admin_html.label_9ec7a573">
                                     <i class="fas fa-upload"></i> Tải & Cắt Chuẩn
                                     <input type="file" id="modal-prod-image-file" accept="image/*" class="hidden" onchange="Admin.handleProductImageUpload(this)" />
@@ -3622,8 +4149,8 @@
     </div>
 
     <!-- Modal: Smart 4:3 Image Cropper (Tự Động & Chỉnh Tay Cắt Chuẩn 4:3) -->
-    <div id="dish-cropper-modal" class="liquid-modal-overlay !z-[80]">
-        <div class="liquid-glass liquid-modal-content p-5 w-[620px] max-w-[95vw] text-white shadow-2xl border border-sky-500/40 rounded-2xl relative flex flex-col">
+    <div id="dish-cropper-modal" class="liquid-modal-overlay" style="z-index: 10050 !important;">
+        <div class="liquid-glass liquid-modal-content p-5 text-white shadow-2xl border border-sky-500/40 rounded-2xl relative flex flex-col" style="width: min(640px, 95vw); max-width: 95vw;">
             <!-- Modal Header -->
             <div class="flex justify-between items-center pb-3 border-b border-white/10 shrink-0">
                 <div class="flex items-center gap-2.5">
@@ -3799,13 +4326,13 @@
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-300 mb-1" data-i18n="ui.admin_html.label_9cffc0e6">Mã PIN đăng nhập nhanh (6 số):</label>
-                        <input type="text" id="modal-user-pincode" placeholder="123456" maxlength="6" class="liquid-input w-full font-mono font-bold text-amber-400" />
+                        <input type="text" id="modal-user-pincode" placeholder="Nhập 6 số PIN" maxlength="6" class="liquid-input w-full font-mono font-bold text-amber-400" />
                     </div>
                 </div>
 
                 <div id="modal-user-pass-container">
                     <label class="block font-semibold text-slate-300 mb-1" data-i18n="ui.admin_html.label_ce1da46c">Mật khẩu đăng nhập:</label>
-                    <input type="password" id="modal-user-password" placeholder="Mặc định: 123456" data-i18n-placeholder="ui.admin_html.ph_adc6adb7" class="liquid-input w-full" />
+                    <input type="password" id="modal-user-password" placeholder="Nhập mật khẩu" class="liquid-input w-full" />
                 </div>
 
                 <div class="p-2.5 rounded-xl bg-slate-900/60 border border-white/5 text-[11px] text-slate-400 space-y-1">
@@ -4909,7 +5436,6 @@
 
     <!-- BATCH PRINT PREVIEW MODAL -->
     <div id="admin-batch-print-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
-        <div class="liquid-glass w-full max-w-5xl rounded-3xl border border-purple-500/30 p-5 text-white shadow-2xl flex flex-col max-h-[92vh]">
             <div class="flex items-center justify-between pb-3 border-b border-white/10 mb-3 shrink-0">
                 <div class="flex items-center gap-2">
                     <span class="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/30 flex items-center justify-center text-sm"><i class="fas fa-print"></i></span>
@@ -4943,6 +5469,14 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-8 h-8 rounded-xl bg-teal-500/20 text-teal-400 border border-teal-500/30 flex items-center justify-center text-sm"><i class="fas fa-compact-disc"></i></span>
                     <div>
+                        <h3 class="font-black text-base text-white" data-i18n="ui.admin_html.h3_daae4276">Quản Lý Kho Nhạc Offline & Jukebox</h3>
+                        <p class="text-[11px] text-slate-400" data-i18n="ui.adm_html.p_a1ce5495">Danh mục bài hát phát tại quán & khách yêu cầu qua mã QR</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="Admin.openUploadMediaModal()" class="btn-glass-primary px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 shadow-sm" data-i18n="ui.admin_html.button_b830591f">
+                        <i class="fas fa-upload"></i> Tải Thêm Nhạc
+                    </button>
                         <h3 class="font-black text-base text-white" data-i18n="ui.admin_html.h3_daae4276">Quản Lý Kho Nhạc Offline & Jukebox</h3>
                         <p class="text-[11px] text-slate-400" data-i18n="ui.adm_html.p_a1ce5495">Danh mục bài hát phát tại quán & khách yêu cầu qua mã QR</p>
                     </div>
@@ -5281,19 +5815,20 @@
     <script src="assets/js/i18n.js?v=2"></script>
     <script src="assets/js/license_ping.js?v=2" data-license-rights=""></script>
     <script src="assets/vendor/qrcode.min.js"></script>
-    <script src="assets/js/security_utils.js?v=2"></script>
-    <script src="assets/js/admin_inline_ext.js?v=20261116"></script>
+    <script src="assets/js/security_utils.js?v=20261219z"></script>
+    <script src="assets/js/admin_inline_ext.js?v=20261219z"></script>
     <script src="assets/js/image_processor.js?v=1"></script>
-    <script src="assets/js/jukebox-engine.js?v=2"></script>
+    <script src="assets/js/jukebox-engine.js?v=20261219z7"></script>
     <script src="assets/js/date_format_ddmmyy.js?v=1"></script>
     <script src="assets/js/receipt_template.js?v=1"></script>
-    <script src="assets/js/admin.js?v=44"></script>
-    <script src="assets/js/admin_ops_kpi.js?v=1"></script>
-    <script src="assets/js/admin_inventory.js?v=2"></script>
-    <script src="assets/js/admin_bom_studio.js?v=1"></script>
-    <script src="assets/js/cn_station_nav.js?v=1"></script>
+    <script src="assets/js/admin.js?v=20261219z"></script>
+    <script src="assets/js/admin_ops_kpi.js?v=20261219b"></script>
+    <script src="assets/js/attendance_kiosk.js?v=20261219z"></script>
+    <script src="assets/js/admin_inventory.js?v=20261219z"></script>
+    <script src="assets/js/admin_bom_studio.js?v=20261219z"></script>
+    <script src="assets/js/cn_station_nav.js?v=20261219z"></script>
     <script src="assets/js/admin_media_dsp.js?v=1"></script>
-    <script src="assets/js/admin_finance_ecr.js?v=1"></script>
+    <script src="assets/js/admin_finance_ecr.js?v=20261219z"></script>
     
 
     <!-- Mobile Bottom Navigation Bar (md:hidden) -->
@@ -5358,5 +5893,48 @@
             </div>
         </div>
     </div>
+
+    <!-- ADMIN-MOBILE-APPLE-50: iOS 18 Bottom Tab Bar & More Sheet (hidden on desktop > 768px) -->
+    <nav id="adm-mobile-tabbar" aria-label="Điều hướng Admin di động">
+        <button type="button" class="adm-mtab active" data-atab="dashboard" onclick="admMobileGo('dashboard')"><i class="fas fa-chart-line"></i><span>Tổng quan</span></button>
+        <button type="button" class="adm-mtab" data-atab="orders" onclick="admMobileGo('orders')"><i class="fas fa-receipt"></i><span>Đơn hàng</span></button>
+        <button type="button" class="adm-mtab" data-atab="products" onclick="admMobileGo('products')"><i class="fas fa-mug-hot"></i><span>Thực đơn</span></button>
+        <button type="button" class="adm-mtab" data-atab="finance" onclick="admMobileGo('finance')"><i class="fas fa-wallet"></i><span>Thu chi</span></button>
+        <button type="button" class="adm-mtab" data-atab="more" onclick="document.getElementById('adm-mobile-more-sheet').classList.add('open')"><i class="fas fa-ellipsis"></i><span>Thêm</span></button>
+    </nav>
+    <div id="adm-mobile-more-sheet" onclick="if(event.target===this)this.classList.remove('open')">
+        <div class="adm-msheet-panel">
+            <div class="adm-msheet-grabber"></div>
+            <div class="adm-msheet-group">Quản lý cửa hàng</div>
+            <div class="adm-msheet-list">
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('categories')"><span><i class="fas fa-tags"></i>Danh mục món</span><span>›</span></button>
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('tables')"><span><i class="fas fa-table-cells"></i>Bàn &amp; Khu vực (QR)</span><span>›</span></button>
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('users')"><span><i class="fas fa-users"></i>Nhân viên &amp; Chấm công</span><span>›</span></button>
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('operations')"><span><i class="fas fa-boxes-stacked"></i>Kho &amp; Vận hành</span><span>›</span></button>
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('analytics')"><span><i class="fas fa-chart-pie"></i>Phân tích &amp; Báo cáo</span><span>›</span></button>
+            </div>
+            <div class="adm-msheet-group">Media &amp; Hệ thống</div>
+            <div class="adm-msheet-list">
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('media')"><span><i class="fas fa-music"></i>Media &amp; Jukebox</span><span>›</span></button>
+                <button type="button" class="adm-msheet-row" onclick="admMobileGo('settings')"><span><i class="fas fa-sliders"></i>Cài đặt quán &amp; Máy in</span><span>›</span></button>
+                <a class="adm-msheet-row" href="index.html"><span><i class="fas fa-cash-register"></i>Mở POS Thu Ngân</span><span>↗</span></a>
+                <a class="adm-msheet-row" href="kitchen.html"><span><i class="fas fa-fire-burner"></i>Mở KDS Bếp</span><span>↗</span></a>
+                <button type="button" class="adm-msheet-row" onclick="document.getElementById('adm-mobile-more-sheet').classList.remove('open');if(window.handleLogout)handleLogout();else if(window.CyberCommonUI)CyberCommonUI.logout();"><span style="color:#ef4444"><i class="fas fa-sign-out-alt" style="color:#ef4444"></i>Đăng xuất</span><span>›</span></button>
+            </div>
+        </div>
+    </div>
+    <script>
+    window.admMobileGo = function(tab) {
+        var sh = document.getElementById('adm-mobile-more-sheet');
+        if (sh) sh.classList.remove('open');
+        if (window.Admin && Admin.switchTab) Admin.switchTab(tab);
+        document.querySelectorAll('#adm-mobile-tabbar .adm-mtab').forEach(function(b) {
+            var isCore = ['dashboard','orders','products','finance'].indexOf(tab) >= 0;
+            b.classList.toggle('active', b.dataset.atab === (isCore ? tab : 'more'));
+        });
+        var main = document.querySelector('main');
+        if (main) main.scrollTop = 0;
+    };
+    </script>
 </body>
 </html>

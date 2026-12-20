@@ -11,6 +11,8 @@
 #include "printer_bridge.hpp"
 #include "hikvision_isapi.hpp"
 #include "vietqr_emvco.hpp"
+#include "payos_client.hpp"
+#include "pin_vault.hpp"
 #include <fstream>
 #include <algorithm>
 #include <array>
@@ -1701,7 +1703,9 @@ void Dot6Handlers::registerDot6Routes(httplib::Server& svr) {
         if (req.has_param("amount")) {
             try { amount = std::stoll(req.get_param_value("amount")); } catch (...) {}
         }
-        std::string note = "TT " + orderCode;
+        std::string note = req.has_param("add_info") && !req.get_param_value("add_info").empty()
+            ? req.get_param_value("add_info")
+            : ("TT " + orderCode);
         std::string emv = SaleApp::VietQr::buildEmvCoPayload(bankId, accNo, amount, note, accName);
         ApiHandlers::sendJson(res, {
             {"success", true},
@@ -1730,12 +1734,492 @@ void Dot6Handlers::registerDot6Routes(httplib::Server& svr) {
         if (req.has_param("amount")) {
             try { amount = std::stoll(req.get_param_value("amount")); } catch (...) {}
         }
-        std::string note = "TT " + orderCode;
+        std::string note = req.has_param("add_info") && !req.get_param_value("add_info").empty()
+            ? req.get_param_value("add_info")
+            : ("TT " + orderCode);
         std::string emv = SaleApp::VietQr::buildEmvCoPayload(bankId, accNo, amount, note, accName);
         std::string svg = SaleApp::VietQr::buildOfflineVietQrSvg(bankId, accNo, accName, amount, note, emv);
         res.status = 200;
         res.set_header("Cache-Control", "no-store");
         res.set_content(svg, "image/svg+xml; charset=utf-8");
+    });
+
+    // =========================================================================
+    // PAY-PAYOS-01: PayOS Automated VietQR Payment Gateway + Dual-Channel Sync
+    // =========================================================================
+    auto ensurePayosSchema = [](Database& db) {
+        try {
+            db.execute(R"(
+                CREATE TABLE IF NOT EXISTS payos_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    payos_order_code INTEGER UNIQUE NOT NULL,
+                    order_id INTEGER DEFAULT 0,
+                    order_code TEXT DEFAULT '',
+                    table_id INTEGER DEFAULT 0,
+                    table_code TEXT DEFAULT '',
+                    amount INTEGER DEFAULT 0,
+                    description TEXT DEFAULT '',
+                    payment_link_id TEXT DEFAULT '',
+                    qr_code TEXT DEFAULT '',
+                    account_no TEXT DEFAULT '',
+                    account_name TEXT DEFAULT '',
+                    bank_bin TEXT DEFAULT '',
+                    status TEXT DEFAULT 'PENDING',
+                    bank_ref TEXT DEFAULT '',
+                    expired_at INTEGER DEFAULT 0,
+                    paid_at TEXT DEFAULT '',
+                    created_at TEXT DEFAULT (datetime('now','localtime'))
+                )
+            )");
+        } catch (...) {}
+    };
+
+    struct PayosCfg {
+        bool enabled = false;
+        std::string clientId;
+        std::string apiKey;
+        std::string checksumKey;
+        bool autoSettle = true;
+        bool autoPrint = false;
+        int expireMinutes = 5;
+    };
+
+    auto loadPayosCfg = [](Database& db) -> PayosCfg {
+        PayosCfg c;
+        try {
+            auto rows = db.query("SELECT setting_key, setting_value FROM store_settings WHERE setting_key LIKE 'payos_%'");
+            for (const auto& r : rows) {
+                std::string k = jStr(r, "setting_key");
+                std::string v = jStr(r, "setting_value");
+                if (k == "payos_enabled") c.enabled = (v == "1" || v == "true");
+                else if (k == "payos_client_id") c.clientId = v;
+                else if (k == "payos_api_key_enc" && !v.empty()) c.apiKey = CyberNexus::PinVault::decryptSecret(v, "CYBERNEXUS_PAYOS_KEY");
+                else if (k == "payos_checksum_key_enc" && !v.empty()) c.checksumKey = CyberNexus::PinVault::decryptSecret(v, "CYBERNEXUS_PAYOS_KEY");
+                else if (k == "payos_auto_settle") c.autoSettle = (v != "0" && v != "false");
+                else if (k == "payos_auto_print") c.autoPrint = (v == "1" || v == "true");
+                else if (k == "payos_expire_minutes" && !v.empty()) {
+                    try { c.expireMinutes = std::max(2, std::min(30, std::stoi(v))); } catch (...) {}
+                }
+            }
+        } catch (...) {}
+        return c;
+    };
+
+    auto saveStoreSet = [](Database& db, const std::string& k, const std::string& v) {
+        db.execute(
+            "INSERT INTO store_settings (setting_key, setting_value) VALUES (:k, :v) "
+            "ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
+            {{":k", k}, {":v", v}});
+    };
+
+    static std::mutex g_payosSettleMtx;
+    auto settlePayosTx = [ensurePayosSchema, loadPayosCfg](Database& db, int64_t payosOrderCode, double paidAmt, const std::string& bankRef) -> json {
+        std::lock_guard<std::mutex> lk(g_payosSettleMtx);
+        ensurePayosSchema(db);
+        auto tx = db.queryRow("SELECT * FROM payos_transactions WHERE payos_order_code = :c LIMIT 1", {{":c", payosOrderCode}});
+        if (tx.is_null()) return {{"found", false}};
+        std::string curSt = jStr(tx, "status", "PENDING");
+        int64_t oid = tx.contains("order_id") && tx["order_id"].is_number() ? tx["order_id"].get<int64_t>() : 0;
+        double expectedAmt = tx.contains("amount") && tx["amount"].is_number() ? tx["amount"].get<double>() : 0.0;
+        if (paidAmt <= 0.0) paidAmt = expectedAmt;
+
+        if (curSt != "PAID") {
+            db.execute(
+                "UPDATE payos_transactions SET status = 'PAID', bank_ref = :br, paid_at = datetime('now','localtime') WHERE payos_order_code = :c",
+                {{":br", bankRef}, {":c", payosOrderCode}});
+
+            PayosCfg pcfg = loadPayosCfg(db);
+            if (pcfg.autoSettle && oid > 0) {
+                auto ord = db.queryRow("SELECT id, total_amount, COALESCE(paid_amount,0) AS paid_amount, COALESCE(payment_status,'unpaid') AS payment_status, COALESCE(kitchen_status,'pending') AS kitchen_status FROM orders WHERE id = :id LIMIT 1", {{":id", oid}});
+                if (!ord.is_null()) {
+                    double totAmt = ord.contains("total_amount") && ord["total_amount"].is_number() ? ord["total_amount"].get<double>() : expectedAmt;
+                    double prevPaid = ord.contains("paid_amount") && ord["paid_amount"].is_number() ? ord["paid_amount"].get<double>() : 0.0;
+                    double newPaid = prevPaid + paidAmt;
+                    bool fullyPaid = (newPaid >= totAmt - 0.5);
+                    std::string newPaySt = fullyPaid ? "paid" : "partial";
+                    std::string newSettleSt = fullyPaid ? "settled" : "extra_due";
+                    db.execute(
+                        "UPDATE orders SET payment_status = :ps, payment_method = 'banking', paid_amount = :pa, "
+                        "settlement_status = :ss, payment_verified_by = 'PAYOS_AUTO', bank_ref = :br, "
+                        "paid_at = COALESCE(paid_at, datetime('now','localtime')) WHERE id = :id",
+                        {
+                            {":ps", newPaySt}, {":pa", newPaid}, {":ss", newSettleSt},
+                            {":br", bankRef.empty() ? ("PAYOS-" + std::to_string(payosOrderCode)) : bankRef},
+                            {":id", oid}
+                        });
+                    if (fullyPaid) {
+                        bool kdsOn = LicenseService::instance().isModuleEnabled("kitchen_kds");
+                        if (!kdsOn) {
+                            db.execute(
+                                "UPDATE orders SET kitchen_status = 'served', "
+                                "kitchen_ready_at = COALESCE(kitchen_ready_at, datetime('now','localtime')), "
+                                "served_at = COALESCE(served_at, datetime('now','localtime')), "
+                                "status = 'completed', completed_at = COALESCE(completed_at, datetime('now','localtime')) "
+                                "WHERE id = :id AND status != 'cancelled'",
+                                {{":id", oid}});
+                            db.execute("UPDATE tables_areas SET status = 'free', active_order_id = NULL WHERE active_order_id = :oid", {{":oid", oid}});
+                        } else {
+                            db.execute("UPDATE orders SET kitchen_status = 'pending' WHERE id = :id AND COALESCE(kitchen_status,'') IN ('awaiting_payment','awaiting_waiter','awaiting_kitchen_push')", {{":id", oid}});
+                        }
+                    }
+                }
+            }
+        }
+        return {{"found", true}, {"status", "PAID"}, {"order_id", oid}, {"amount", paidAmt}, {"bank_ref", bankRef}};
+    };
+
+    svr.Get("/api/payos/config", [loadPayosCfg](const httplib::Request& req, httplib::Response& res) {
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập!"}}, 401); return; }
+        auto& db = Database::instance();
+        PayosCfg c = loadPayosCfg(db);
+        bool licensed = LicenseService::instance().isModuleEnabled("mod_payos_payment");
+        ApiHandlers::sendJson(res, {
+            {"success", true},
+            {"licensed", licensed},
+            {"enabled", licensed && c.enabled},
+            {"client_id", c.clientId},
+            {"has_api_key", !c.apiKey.empty()},
+            {"has_checksum_key", !c.checksumKey.empty()},
+            {"auto_settle", c.autoSettle},
+            {"auto_print", c.autoPrint},
+            {"expire_minutes", c.expireMinutes}
+        });
+    });
+
+    svr.Post("/api/payos/config", [loadPayosCfg, saveStoreSet](const httplib::Request& req, httplib::Response& res) {
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt || (userOpt->role != "admin" && !userOpt->is_super_admin)) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Chỉ Chủ quán (Admin) mới được cấu hình PayOS!"}}, 403);
+            return;
+        }
+        if (!LicenseService::instance().isModuleEnabled("mod_payos_payment")) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"code", "MODULE_LOCKED"}, {"message", "Quán chưa kích hoạt module Add-on [Cổng Thanh Toán PayOS Tự Động]. Vui lòng liên hệ CyberNexus để nâng cấp!"}}, 403);
+            return;
+        }
+        json body = json::parse(req.body, nullptr, false);
+        if (!body.is_object()) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "JSON không hợp lệ"}}, 400); return; }
+        auto& db = Database::instance();
+        if (body.contains("enabled") && body["enabled"].is_boolean()) {
+            saveStoreSet(db, "payos_enabled", body["enabled"].get<bool>() ? "1" : "0");
+        }
+        if (body.contains("client_id") && body["client_id"].is_string()) {
+            saveStoreSet(db, "payos_client_id", body["client_id"].get<std::string>());
+        }
+        if (body.contains("api_key") && body["api_key"].is_string()) {
+            std::string ak = body["api_key"].get<std::string>();
+            if (!ak.empty()) saveStoreSet(db, "payos_api_key_enc", CyberNexus::PinVault::encryptSecret(ak, "CYBERNEXUS_PAYOS_KEY"));
+        }
+        if (body.contains("checksum_key") && body["checksum_key"].is_string()) {
+            std::string ck = body["checksum_key"].get<std::string>();
+            if (!ck.empty()) saveStoreSet(db, "payos_checksum_key_enc", CyberNexus::PinVault::encryptSecret(ck, "CYBERNEXUS_PAYOS_KEY"));
+        }
+        if (body.contains("auto_settle") && body["auto_settle"].is_boolean()) {
+            saveStoreSet(db, "payos_auto_settle", body["auto_settle"].get<bool>() ? "1" : "0");
+        }
+        if (body.contains("auto_print") && body["auto_print"].is_boolean()) {
+            saveStoreSet(db, "payos_auto_print", body["auto_print"].get<bool>() ? "1" : "0");
+        }
+        if (body.contains("expire_minutes") && body["expire_minutes"].is_number()) {
+            int em = std::max(2, std::min(30, body["expire_minutes"].get<int>()));
+            saveStoreSet(db, "payos_expire_minutes", std::to_string(em));
+        }
+        PayosCfg updated = loadPayosCfg(db);
+        ApiHandlers::sendJson(res, {
+            {"success", true},
+            {"enabled", updated.enabled},
+            {"has_api_key", !updated.apiKey.empty()},
+            {"has_checksum_key", !updated.checksumKey.empty()},
+            {"message", "Đã lưu cấu hình cổng thanh toán PayOS an toàn (mã hóa API Key & Checksum Key)!"}
+        });
+    });
+
+    svr.Post("/api/payos/test", [loadPayosCfg](const httplib::Request& req, httplib::Response& res) {
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt || (userOpt->role != "admin" && !userOpt->is_super_admin)) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Chỉ Admin mới được kiểm tra kết nối PayOS!"}}, 403);
+            return;
+        }
+        auto& db = Database::instance();
+        PayosCfg c = loadPayosCfg(db);
+        json body = json::parse(req.body, nullptr, false);
+        std::string cid = (body.is_object() && body.contains("client_id") && body["client_id"].is_string() && !body["client_id"].get<std::string>().empty()) ? body["client_id"].get<std::string>() : c.clientId;
+        std::string ak = (body.is_object() && body.contains("api_key") && body["api_key"].is_string() && !body["api_key"].get<std::string>().empty()) ? body["api_key"].get<std::string>() : c.apiKey;
+        if (cid.empty() || ak.empty()) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Vui lòng nhập đầy đủ Client ID và API Key trước khi kiểm tra!"}}, 400);
+            return;
+        }
+        int st = 0;
+        std::string raw, err;
+        bool netOk = SaleApp::PayOS::httpsRequest("GET", "/v2/payment-requests/1", "", cid, ak, st, raw, err);
+        if (!netOk) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Không thể kết nối tới api-merchant.payos.vn: " + err}}, 502);
+            return;
+        }
+        json j = json::parse(raw, nullptr, false);
+        std::string code = j.is_object() ? jStr(j, "code") : "";
+        std::string desc = j.is_object() ? jStr(j, "desc") : "";
+        if (st == 401 || st == 403 || code == "401" || code == "403") {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Sai Client ID hoặc API Key PayOS! (" + desc + ")"}}, 401);
+            return;
+        }
+        // HTTP 200 with code 00 or 101 ("Đơn hàng không tồn tại") proves authentication succeeded
+        ApiHandlers::sendJson(res, {{"success", true}, {"message", "Kết nối PayOS thành công! Client ID & API Key hợp lệ (HTTP " + std::to_string(st) + ")."}});
+    });
+
+    svr.Post("/api/payos/create", [ensurePayosSchema, loadPayosCfg](const httplib::Request& req, httplib::Response& res) {
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Chưa đăng nhập!"}}, 401); return; }
+        auto& db = Database::instance();
+        ensurePayosSchema(db);
+        json body = json::parse(req.body, nullptr, false);
+        if (!body.is_object()) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Invalid JSON"}}, 400); return; }
+
+        int64_t orderId = body.contains("order_id") && body["order_id"].is_number() ? body["order_id"].get<int64_t>() : 0;
+        int64_t tableId = body.contains("table_id") && body["table_id"].is_number() ? body["table_id"].get<int64_t>() : 0;
+        std::string orderCodeStr = jStr(body, "order_code", "POS");
+        std::string tableCode = jStr(body, "table_code", "");
+        int64_t amount = body.contains("amount") && body["amount"].is_number() ? static_cast<int64_t>(std::llround(body["amount"].get<double>())) : 0;
+        if (amount <= 0) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Số tiền thanh toán phải lớn hơn 0!"}}, 400);
+            return;
+        }
+
+        auto getSet = [&](const std::string& k, const std::string& def) -> std::string {
+            auto r = db.queryRow("SELECT setting_value FROM store_settings WHERE setting_key = :k LIMIT 1", {{":k", k}});
+            return r.is_null() ? def : jStr(r, "setting_value", def);
+        };
+        std::string bankId = getSet("bank_id", "OCB");
+        std::string accNo = getSet("bank_account_no", "");
+        std::string accName = getSet("bank_account_name", "");
+        std::string desc = jStr(body, "description", "TT " + orderCodeStr);
+        if (desc.size() > 25) desc = desc.substr(0, 25);
+
+        std::string offlineUrl = "/api/payment/vietqr_svg?bank_id=" + bankId + "&account_no=" + accNo + "&amount=" + std::to_string(amount) + "&order_code=" + orderCodeStr;
+
+        PayosCfg pcfg = loadPayosCfg(db);
+        bool hasPayosModule = LicenseService::instance().isModuleEnabled("mod_payos_payment");
+        if (!hasPayosModule || !pcfg.enabled || pcfg.clientId.empty() || pcfg.apiKey.empty() || pcfg.checksumKey.empty()) {
+            ApiHandlers::sendJson(res, {
+                {"success", true},
+                {"mode", "offline_fallback"},
+                {"fallback_reason", !hasPayosModule ? "Chưa kích hoạt module PayOS (dùng VietQR Offline)" : (pcfg.enabled ? "Chưa nhập đủ khóa PayOS của quán" : "VietQR Offline — Thu ngân tự xác nhận")},
+                {"qr_url", offlineUrl},
+                {"amount", amount},
+                {"bank_id", bankId},
+                {"account_no", accNo},
+                {"account_name", accName},
+                {"note", desc},
+                {"order_code", orderCodeStr}
+            });
+            return;
+        }
+
+        // Cancel any previous still-PENDING PayOS link for this order so customer never scans stale amount
+        if (orderId > 0) {
+            auto prev = db.queryRow("SELECT payos_order_code FROM payos_transactions WHERE order_id = :oid AND status = 'PENDING' ORDER BY id DESC LIMIT 1", {{":oid", orderId}});
+            if (!prev.is_null() && prev.contains("payos_order_code") && prev["payos_order_code"].is_number()) {
+                int64_t prevCode = prev["payos_order_code"].get<int64_t>();
+                json cResp; std::string cErr;
+                SaleApp::PayOS::cancelPaymentLink(pcfg.clientId, pcfg.apiKey, prevCode, "Replaced by new POS payment", cResp, cErr);
+                db.execute("UPDATE payos_transactions SET status = 'CANCELLED' WHERE payos_order_code = :c", {{":c", prevCode}});
+            }
+        }
+
+        static std::mt19937_64 rng(static_cast<uint64_t>(std::time(nullptr)));
+        int64_t nowUnix = static_cast<int64_t>(std::time(nullptr));
+        int64_t payosOrderCode = (nowUnix % 1000000000LL) * 1000LL + static_cast<int64_t>(rng() % 900 + 100);
+        int64_t expiredAt = nowUnix + static_cast<int64_t>(pcfg.expireMinutes) * 60LL;
+
+        json payResp;
+        std::string payErr;
+        bool ok = SaleApp::PayOS::createPaymentLink(
+            pcfg.clientId, pcfg.apiKey, pcfg.checksumKey,
+            payosOrderCode, amount, desc,
+            "http://localhost:8501/",
+            "http://localhost:8501/",
+            expiredAt, payResp, payErr);
+
+        if (!ok || !payResp.contains("data") || !payResp["data"].is_object()) {
+            // Auto offline fallback so store checkout NEVER blocks when Internet drops
+            ApiHandlers::sendJson(res, {
+                {"success", true},
+                {"mode", "offline_fallback"},
+                {"fallback_reason", "Không gọi được PayOS (" + payErr + ") — Đã chuyển sang VietQR Offline"},
+                {"qr_url", offlineUrl},
+                {"amount", amount},
+                {"bank_id", bankId},
+                {"account_no", accNo},
+                {"account_name", accName},
+                {"note", desc},
+                {"order_code", orderCodeStr}
+            });
+            return;
+        }
+
+        const auto& pd = payResp["data"];
+        std::string qrCode = jStr(pd, "qrCode");
+        std::string pLinkId = jStr(pd, "paymentLinkId");
+        std::string pAccNo = jStr(pd, "accountNumber", accNo);
+        std::string pAccName = jStr(pd, "accountName", accName);
+        std::string pBin = jStr(pd, "bin", SaleApp::VietQr::bankIdToBin(bankId));
+        std::string pDesc = jStr(pd, "description", desc);
+
+        db.execute(
+            "INSERT INTO payos_transactions (payos_order_code, order_id, order_code, table_id, table_code, amount, description, payment_link_id, qr_code, account_no, account_name, bank_bin, status, expired_at) "
+            "VALUES (:poc, :oid, :oc, :tid, :tc, :amt, :ds, :plid, :qr, :ano, :anm, :bin, 'PENDING', :exp)",
+            {
+                {":poc", payosOrderCode}, {":oid", orderId}, {":oc", orderCodeStr},
+                {":tid", tableId}, {":tc", tableCode}, {":amt", amount}, {":ds", pDesc},
+                {":plid", pLinkId}, {":qr", qrCode}, {":ano", pAccNo}, {":anm", pAccName},
+                {":bin", pBin}, {":exp", expiredAt}
+            });
+
+        ApiHandlers::sendJson(res, {
+            {"success", true},
+            {"mode", "payos"},
+            {"payos_order_code", payosOrderCode},
+            {"payment_link_id", pLinkId},
+            {"status", "PENDING"},
+            {"qr_url", "/api/payos/qr_svg?code=" + std::to_string(payosOrderCode)},
+            {"amount", amount},
+            {"bank_id", bankId},
+            {"bank_bin", pBin},
+            {"account_no", pAccNo},
+            {"account_name", pAccName},
+            {"note", pDesc},
+            {"order_code", orderCodeStr},
+            {"expired_at", expiredAt},
+            {"expire_seconds", pcfg.expireMinutes * 60},
+            {"auto_settle", pcfg.autoSettle},
+            {"auto_print", pcfg.autoPrint}
+        });
+    });
+
+    svr.Get("/api/payos/qr_svg", [ensurePayosSchema](const httplib::Request& req, httplib::Response& res) {
+        auto& db = Database::instance();
+        ensurePayosSchema(db);
+        int64_t code = 0;
+        if (req.has_param("code")) { try { code = std::stoll(req.get_param_value("code")); } catch (...) {} }
+        if (code <= 0) { res.status = 400; return; }
+        auto tx = db.queryRow("SELECT * FROM payos_transactions WHERE payos_order_code = :c LIMIT 1", {{":c", code}});
+        if (tx.is_null()) { res.status = 404; return; }
+        std::string qrPayload = jStr(tx, "qr_code");
+        if (qrPayload.empty()) { res.status = 404; return; }
+        std::string b = jStr(tx, "bank_bin", "PAYOS");
+        std::string a = jStr(tx, "account_no");
+        std::string n = jStr(tx, "account_name");
+        int64_t amt = tx.contains("amount") && tx["amount"].is_number() ? tx["amount"].get<int64_t>() : 0;
+        std::string ds = jStr(tx, "description");
+        std::string svg = SaleApp::VietQr::buildOfflineVietQrSvg(b, a, n, amt, ds, qrPayload);
+        res.status = 200;
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(svg, "image/svg+xml; charset=utf-8");
+    });
+
+    svr.Get("/api/payos/status", [ensurePayosSchema, loadPayosCfg, settlePayosTx](const httplib::Request& req, httplib::Response& res) {
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Unauthorized"}}, 401); return; }
+        auto& db = Database::instance();
+        ensurePayosSchema(db);
+        int64_t code = 0;
+        if (req.has_param("code")) { try { code = std::stoll(req.get_param_value("code")); } catch (...) {} }
+        if (code <= 0) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Thiếu mã PayOS"}}, 400); return; }
+
+        auto tx = db.queryRow("SELECT * FROM payos_transactions WHERE payos_order_code = :c LIMIT 1", {{":c", code}});
+        if (tx.is_null()) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Không tìm thấy giao dịch PayOS"}}, 404); return; }
+        PayosCfg pcfg = loadPayosCfg(db);
+        std::string st = jStr(tx, "status", "PENDING");
+        std::string bankRef = jStr(tx, "bank_ref");
+        int64_t amt = tx.contains("amount") && tx["amount"].is_number() ? tx["amount"].get<int64_t>() : 0;
+        int64_t expAt = tx.contains("expired_at") && tx["expired_at"].is_number() ? tx["expired_at"].get<int64_t>() : 0;
+
+        if (st == "PENDING" && !pcfg.clientId.empty() && !pcfg.apiKey.empty()) {
+            json pResp; std::string pErr;
+            if (SaleApp::PayOS::getPaymentStatus(pcfg.clientId, pcfg.apiKey, code, pResp, pErr) && pResp.contains("data") && pResp["data"].is_object()) {
+                const auto& pd = pResp["data"];
+                std::string remoteSt = jStr(pd, "status", "PENDING");
+                double amtPaid = pd.contains("amountPaid") && pd["amountPaid"].is_number() ? pd["amountPaid"].get<double>() : 0.0;
+                if (remoteSt == "PAID" || amtPaid >= static_cast<double>(amt) - 0.5) {
+                    if (pd.contains("transactions") && pd["transactions"].is_array() && !pd["transactions"].empty()) {
+                        bankRef = jStr(pd["transactions"][0], "reference", bankRef);
+                    }
+                    settlePayosTx(db, code, amtPaid > 0 ? amtPaid : static_cast<double>(amt), bankRef);
+                    st = "PAID";
+                } else if (remoteSt == "CANCELLED" || remoteSt == "EXPIRED") {
+                    db.execute("UPDATE payos_transactions SET status = :s WHERE payos_order_code = :c", {{":s", remoteSt}, {":c", code}});
+                    st = remoteSt;
+                }
+            }
+            if (st == "PENDING" && expAt > 0 && static_cast<int64_t>(std::time(nullptr)) > expAt) {
+                db.execute("UPDATE payos_transactions SET status = 'EXPIRED' WHERE payos_order_code = :c", {{":c", code}});
+                st = "EXPIRED";
+            }
+        }
+
+        ApiHandlers::sendJson(res, {
+            {"success", true},
+            {"payos_order_code", code},
+            {"status", st},
+            {"amount", amt},
+            {"bank_ref", bankRef},
+            {"auto_settle", pcfg.autoSettle},
+            {"auto_print", pcfg.autoPrint}
+        });
+    });
+
+    svr.Post("/api/payos/cancel", [ensurePayosSchema, loadPayosCfg](const httplib::Request& req, httplib::Response& res) {
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Unauthorized"}}, 401); return; }
+        auto& db = Database::instance();
+        ensurePayosSchema(db);
+        json body = json::parse(req.body, nullptr, false);
+        int64_t code = (body.is_object() && body.contains("code") && body["code"].is_number()) ? body["code"].get<int64_t>() : 0;
+        if (code <= 0) { ApiHandlers::sendJson(res, {{"success", false}, {"message", "Thiếu mã PayOS"}}, 400); return; }
+        PayosCfg pcfg = loadPayosCfg(db);
+        if (!pcfg.clientId.empty() && !pcfg.apiKey.empty()) {
+            json cResp; std::string cErr;
+            SaleApp::PayOS::cancelPaymentLink(pcfg.clientId, pcfg.apiKey, code, "Cashier cancelled on POS", cResp, cErr);
+        }
+        db.execute("UPDATE payos_transactions SET status = 'CANCELLED' WHERE payos_order_code = :c AND status = 'PENDING'", {{":c", code}});
+        ApiHandlers::sendJson(res, {{"success", true}, {"status", "CANCELLED"}});
+    });
+
+    // PayOS Webhook receiver (called directly OR relayed from Master VPS Reverse Tunnel)
+    svr.Post("/api/payos/webhook", [ensurePayosSchema, loadPayosCfg, settlePayosTx](const httplib::Request& req, httplib::Response& res) {
+        auto& db = Database::instance();
+        ensurePayosSchema(db);
+        json body = json::parse(req.body, nullptr, false);
+        if (!body.is_object()) {
+            ApiHandlers::sendJson(res, {{"code", "00"}, {"desc", "ok"}, {"success", true}});
+            return;
+        }
+        // PayOS webhook URL validation ping has empty/test data -> always reply 200 OK
+        if (!body.contains("data") || !body["data"].is_object()) {
+            ApiHandlers::sendJson(res, {{"code", "00"}, {"desc", "webhook verified"}, {"success", true}});
+            return;
+        }
+        PayosCfg pcfg = loadPayosCfg(db);
+        std::string sig = jStr(body, "signature");
+        const auto& dataObj = body["data"];
+        int64_t orderCode = dataObj.contains("orderCode") && dataObj["orderCode"].is_number() ? dataObj["orderCode"].get<int64_t>() : 0;
+        if (orderCode == 123) {
+            // Official PayOS webhook test ping (orderCode = 123)
+            ApiHandlers::sendJson(res, {{"code", "00"}, {"desc", "webhook ping ok"}, {"success", true}});
+            return;
+        }
+        if (!pcfg.checksumKey.empty() && !SaleApp::PayOS::verifyWebhookSignature(dataObj, sig, pcfg.checksumKey)) {
+            ApiHandlers::sendJson(res, {{"success", false}, {"message", "Invalid PayOS HMAC signature"}}, 401);
+            return;
+        }
+        std::string code = jStr(body, "code");
+        bool isSuccess = (code == "00") || (body.contains("success") && body["success"].is_boolean() && body["success"].get<bool>());
+        if (isSuccess && orderCode > 0) {
+            double amt = dataObj.contains("amount") && dataObj["amount"].is_number() ? dataObj["amount"].get<double>() : 0.0;
+            std::string ref = jStr(dataObj, "reference");
+            settlePayosTx(db, orderCode, amt, ref);
+        }
+        ApiHandlers::sendJson(res, {{"code", "00"}, {"desc", "success"}, {"success", true}});
     });
 
     // 5. I18N Studio Backend Catalog, DB Entity Sync & Live Publisher (I18N-09 / I18N-11 / I18N-12)

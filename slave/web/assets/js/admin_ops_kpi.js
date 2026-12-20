@@ -2,11 +2,66 @@
  * CyberNexus OS — Extracted module from admin.js (Admin)
  */
 Object.assign(Admin, {
-    // 6. Users & Employees Management
+    async refreshPendingDeviceBadge(preloadedList) {
+        try {
+            let list = preloadedList;
+            if (!Array.isArray(list)) {
+                const token = localStorage.getItem('pos_token') || '';
+                const hdrs = token ? { Authorization: 'Bearer ' + token } : {};
+                const r = await fetch('/api/staff/devices', { headers: hdrs, credentials: 'same-origin', cache: 'no-store' });
+                if (!r.ok) return;
+                const j = await r.json().catch(() => null);
+                list = (j && Array.isArray(j.data)) ? j.data : [];
+            }
+            const pendCnt = list.filter(d => d.status === 'pending').length;
+            const hrBtn = document.getElementById('grp-btn-hr');
+            if (!hrBtn) return;
+            let badge = document.getElementById('hr-pending-dev-badge');
+            if (pendCnt > 0) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.id = 'hr-pending-dev-badge';
+                    badge.style.cssText = 'padding:1px 6px;border-radius:999px;background:#f59e0b;color:#0f172a;font-size:10px;font-weight:900;line-height:1.4;';
+                    hrBtn.appendChild(badge);
+                }
+                badge.textContent = pendCnt + ' TB';
+                badge.title = pendCnt + ' thiết bị nhân viên đang chờ duyệt';
+            } else if (badge) {
+                badge.remove();
+            }
+        } catch (_) {}
+    },
+
+    // 6. Users & Employees Management (+ Unified FaceID Sample & PIN Fallback Controls)
     async loadUsers() {
         try {
-            const res = await fetch('api/users.php');
+            const token = localStorage.getItem('pos_token') || '';
+            const hdrs = token ? { Authorization: 'Bearer ' + token } : {};
+            const [res, faceRes, devRes] = await Promise.all([
+                fetch('api/users'),
+                fetch('/api/mobile_faceid/profiles', { headers: hdrs, credentials: 'same-origin', cache: 'no-store' }).catch(() => null),
+                fetch('/api/staff/devices', { headers: hdrs, credentials: 'same-origin', cache: 'no-store' }).catch(() => null)
+            ]);
             const data = await res.json();
+            this._faceProfilesMap = {};
+            this._staffDevicesMap = {};
+            if (faceRes && faceRes.ok) {
+                const fj = await faceRes.json().catch(() => null);
+                if (fj && Array.isArray(fj.data)) {
+                    fj.data.forEach(p => { this._faceProfilesMap[Number(p.id)] = p; });
+                }
+            }
+            if (devRes && devRes.ok) {
+                const dj = await devRes.json().catch(() => null);
+                if (dj && Array.isArray(dj.data)) {
+                    this.refreshPendingDeviceBadge(dj.data);
+                    dj.data.forEach(d => {
+                        const uid = Number(d.user_id);
+                        if (!this._staffDevicesMap[uid]) this._staffDevicesMap[uid] = [];
+                        this._staffDevicesMap[uid].push(d);
+                    });
+                }
+            }
             if (data.success) {
                 this.users = data.data;
                 this.renderUsersTable();
@@ -16,15 +71,135 @@ Object.assign(Admin, {
         }
     },
 
+    async manageStaffDevice(devId, action, modalUid = null) {
+        const msg = action === 'approve'
+            ? 'Phê duyệt cho thiết bị này đăng nhập tài khoản nhân viên?'
+            : (action === 'delete'
+                ? 'Xóa hẳn thiết bị này khỏi danh sách?'
+                : 'Thu hồi quyền đăng nhập của thiết bị này?');
+        if (!confirm(msg)) return;
+        try {
+            const token = localStorage.getItem('pos_token') || '';
+            const hdrs = { 'Content-Type': 'application/json' };
+            if (token) hdrs.Authorization = 'Bearer ' + token;
+            const r = await fetch('/api/staff/devices/action', {
+                method: 'POST',
+                headers: hdrs,
+                credentials: 'same-origin',
+                body: JSON.stringify({ id: devId, action })
+            });
+            const d = await r.json();
+            if (!d.success) { alert(d.message || 'Không thể cập nhật thiết bị'); return; }
+            await this.loadUsers();
+            if (modalUid && document.getElementById('modal-staff-devices')) {
+                const rem = (this._staffDevicesMap && this._staffDevicesMap[Number(modalUid)]) || [];
+                if (rem.length > 0) this.openStaffDevicesModal(modalUid);
+                else this.closeStaffDevicesModal();
+            }
+        } catch (e) {
+            alert('Lỗi kết nối: ' + e.message);
+        }
+    },
+
+    async revokeAllStaffDevices(uid) {
+        const devs = ((this._staffDevicesMap && this._staffDevicesMap[Number(uid)]) || []).filter(d => d.status === 'trusted');
+        if (!devs.length) return;
+        if (!confirm(`Thu hồi toàn bộ ${devs.length} thiết bị đã duyệt của nhân viên này?`)) return;
+        try {
+            const token = localStorage.getItem('pos_token') || '';
+            const hdrs = { 'Content-Type': 'application/json' };
+            if (token) hdrs.Authorization = 'Bearer ' + token;
+            for (const d of devs) {
+                await fetch('/api/staff/devices/action', {
+                    method: 'POST',
+                    headers: hdrs,
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ id: d.id, action: 'revoke' })
+                });
+            }
+            await this.loadUsers();
+            this.closeStaffDevicesModal();
+        } catch (e) {
+            alert('Lỗi kết nối: ' + e.message);
+        }
+    },
+
+    closeStaffDevicesModal() {
+        const el = document.getElementById('modal-staff-devices');
+        if (el) el.remove();
+    },
+
+    openStaffDevicesModal(uid) {
+        this.closeStaffDevicesModal();
+        const u = (this.users || []).find(x => Number(x.id) === Number(uid)) || {};
+        const devs = ((this._staffDevicesMap && this._staffDevicesMap[Number(uid)]) || []).slice().sort((a, b) => {
+            const rank = (s) => s === 'pending' ? 0 : (s === 'trusted' ? 1 : 2);
+            const ra = rank(a.status), rb = rank(b.status);
+            if (ra !== rb) return ra - rb;
+            return String(b.last_seen_at || '').localeCompare(String(a.last_seen_at || ''));
+        });
+        const trustedCount = devs.filter(d => d.status === 'trusted').length;
+        const escHtml = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const rowsHtml = devs.length ? devs.map((d, idx) => {
+            const isPend = d.status === 'pending';
+            const isRevoked = d.status === 'revoked';
+            const shortUuid = d.device_uuid ? ('…' + String(d.device_uuid).slice(-8)) : '—';
+            const badge = isPend
+                ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 text-[10px] font-bold">Chờ duyệt</span>'
+                : (isRevoked
+                    ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/40 text-[10px] font-bold">Đã thu hồi</span>'
+                    : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-bold">Đã duyệt</span>');
+            const actBtn = (isPend || isRevoked)
+                ? `<div class="flex items-center gap-1.5">
+                    <button type="button" onclick="Admin.manageStaffDevice(${Number(d.id)},'approve',${Number(uid)})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">${isRevoked ? 'Duyệt lại' : 'Duyệt'}</button>
+                    <button type="button" onclick="Admin.manageStaffDevice(${Number(d.id)},'delete',${Number(uid)})" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-xs font-bold cursor-pointer" title="Xóa khỏi danh sách">🗑️</button>
+                   </div>`
+                : `<button type="button" onclick="Admin.manageStaffDevice(${Number(d.id)},'revoke',${Number(uid)})" class="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">Thu hồi</button>`;
+            return `<div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-800/70 border border-white/10">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-bold text-white">#${idx + 1} · ${escHtml(d.device_label || 'Thiết bị di động')}</span>
+                        ${badge}
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-1 font-mono truncate">UUID: ${escHtml(shortUuid)} · IP: ${escHtml(d.last_ip || '—')}</div>
+                    <div class="text-[11px] text-slate-400">Hoạt động: ${escHtml(d.last_seen_at || d.created_at || '—')}</div>
+                </div>
+                <div class="shrink-0">${actBtn}</div>
+            </div>`;
+        }).join('') : '<div class="text-center text-slate-400 text-xs py-6">Chưa có thiết bị nào được ghi nhận.</div>';
+
+        const modal = document.createElement('div');
+        modal.id = 'modal-staff-devices';
+        modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4';
+        modal.innerHTML = `<div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+                <div>
+                    <div class="text-sm font-bold text-white">📱 Thiết bị đăng nhập — ${escHtml(u.fullname || u.username || '')}</div>
+                    <div class="text-[11px] text-slate-400">Mã NV: ${escHtml(u.user_code || '')} · Tổng ${devs.length} thiết bị</div>
+                </div>
+                <button type="button" onclick="Admin.closeStaffDevicesModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+            <div class="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto">${rowsHtml}</div>
+            <div class="flex items-center justify-between gap-2 px-4 py-3 border-t border-white/10 bg-slate-950/50">
+                ${trustedCount > 1 ? `<button type="button" onclick="Admin.revokeAllStaffDevices(${Number(uid)})" class="px-3 py-1.5 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 text-xs font-bold cursor-pointer">Thu hồi tất cả (${trustedCount})</button>` : '<div></div>'}
+                <button type="button" onclick="Admin.closeStaffDevicesModal()" class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer">Đóng</button>
+            </div>
+        </div>`;
+        modal.addEventListener('click', (e) => { if (e.target === modal) this.closeStaffDevicesModal(); });
+        document.body.appendChild(modal);
+    },
+
     renderUsersTable() {
         const tbody = document.getElementById('users-table-body');
         if (!tbody) return;
 
         if (!this.users || this.users.length === 0) {
-            tbody.innerHTML = this.renderEmptyState(8, 'fa-users-gear', (window.cnxT?window.cnxT('js.s_ops.eb4e6846','Chưa có người dùng nào'):'Chưa có người dùng nào'), (window.cnxT?window.cnxT('js.s_ops.042d3dea','Bấm nút "Thêm Người Dùng Mới" để tạo tài khoản nhân viên hoặc thu ngân.'):'Bấm nút "Thêm Người Dùng Mới" để tạo tài khoản nhân viên hoặc thu ngân.'));
+            tbody.innerHTML = this.renderEmptyState(9, 'fa-users-gear', (window.cnxT?window.cnxT('js.s_ops.eb4e6846','Chưa có người dùng nào'):'Chưa có người dùng nào'), (window.cnxT?window.cnxT('js.s_ops.042d3dea','Bấm nút "Thêm Người Dùng Mới" để tạo tài khoản nhân viên hoặc thu ngân.'):'Bấm nút "Thêm Người Dùng Mới" để tạo tài khoản nhân viên hoặc thu ngân.'));
             return;
         }
 
+        const faceMap = this._faceProfilesMap || {};
+        const devMap = this._staffDevicesMap || {};
         let html = '';
         this.users.forEach(u => {
             let roleBadge = '';
@@ -48,6 +223,39 @@ Object.assign(Admin, {
             }
 
             const isLocked = u.status === 'locked';
+            let faceCell = '<span class="text-[11px] text-slate-600">—</span>';
+            if (u.role !== 'customer') {
+                const fp = faceMap[Number(u.id)] || null;
+                const devs = devMap[Number(u.id)] || [];
+                const pendingDevs = devs.filter(d => d.status === 'pending');
+                const trustedDevs = devs.filter(d => d.status === 'trusted');
+                const revokedDevs = devs.filter(d => d.status === 'revoked');
+                let devBadges = '';
+                if (pendingDevs.length > 0) {
+                    const pd = pendingDevs[0];
+                    devBadges = devs.length > 1
+                        ? `<button type="button" onclick="Admin.openStaffDevicesModal(${Number(u.id)})" class="px-2 py-0.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 text-[10px] font-bold cursor-pointer transition" title="Có ${pendingDevs.length} thiết bị chờ duyệt — Bấm để xem & duyệt">⚠️ Duyệt TB (${pendingDevs.length})</button>`
+                        : `<button type="button" onclick="Admin.manageStaffDevice(${pd.id},'approve')" class="px-2 py-0.5 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 text-[10px] font-bold cursor-pointer transition" title="Thiết bị lạ: ${pd.device_label || pd.device_uuid} (IP: ${pd.last_ip || ''}) — Bấm để duyệt">⚠️ Duyệt TB</button>`;
+                } else if (trustedDevs.length > 0) {
+                    devBadges = `<button type="button" onclick="Admin.openStaffDevicesModal(${Number(u.id)})" class="px-2 py-0.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[10px] font-bold cursor-pointer transition" title="Xem danh sách ${trustedDevs.length} thiết bị đã duyệt để quản lý / thu hồi">📱 ${trustedDevs.length} TB</button>`;
+                } else if (revokedDevs.length > 0) {
+                    devBadges = `<button type="button" onclick="Admin.openStaffDevicesModal(${Number(u.id)})" class="px-2 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[10px] font-bold cursor-pointer transition" title="Có ${revokedDevs.length} thiết bị đã thu hồi — Bấm để duyệt lại hoặc xóa">🚫 ${revokedDevs.length} TB thu hồi</button>`;
+                }
+                if (fp && fp.enrolled) {
+                    const safeName = String(u.fullname || '').replace(/'/g, "\\'");
+                    const safePhoto = String(fp.photo_path || '').replace(/'/g, "\\'");
+                    const safeUpd = String(fp.updated_at || '').replace(/'/g, "\\'");
+                    const pinAllowed = Number(fp.allow_pin_fallback || 0) === 1;
+                    faceCell = `<div class="inline-flex flex-wrap items-center justify-center gap-1">`
+                        + `<button type="button" onclick="window.viewStaffFaceSample && window.viewStaffFaceSample('${safeName}','${safePhoto}','${safeUpd}',${Number(u.id)})" class="px-2 py-0.5 rounded-lg bg-teal-500/20 hover:bg-teal-500/35 text-teal-300 border border-teal-500/30 text-[10px] font-bold cursor-pointer transition" title="Xem ảnh mẫu FaceID">👁️ Mẫu</button>`
+                        + `<button type="button" onclick="window.resetStaffFaceProfile && window.resetStaffFaceProfile(${Number(u.id)})" class="px-1.5 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/30 text-[10px] font-bold cursor-pointer transition" title="Xóa mẫu FaceID">🗑️</button>`
+                        + `<button type="button" onclick="window.toggleStaffPinPolicy && window.toggleStaffPinPolicy(${Number(u.id)},${pinAllowed ? 0 : 1})" class="px-2 py-0.5 rounded-lg ${pinAllowed ? 'bg-amber-500/20 text-amber-300 border-amber-500/35' : 'bg-slate-800/80 text-slate-300 border-white/10'} border text-[10px] font-bold cursor-pointer transition" title="Bật/tắt quyền đăng nhập PIN tạm">${pinAllowed ? '🔓 PIN tạm' : '🔒 FaceID'}</button>`
+                        + devBadges
+                        + `</div>`;
+                } else {
+                    faceCell = `<div class="inline-flex flex-wrap items-center justify-center gap-1"><span class="text-[10px] text-slate-500">Chưa tạo mẫu</span>${devBadges}</div>`;
+                }
+            }
 
             html += `
                 <tr class="hover:bg-sky-500/[0.04] transition-colors ${isLocked ? 'opacity-50' : ''}">
@@ -57,6 +265,7 @@ Object.assign(Admin, {
                     <td class="col-center whitespace-nowrap">${roleBadge}</td>
                     <td><span class="text-xs text-slate-400 font-mono whitespace-nowrap">${u.phone || '-'}</span></td>
                     <td class="col-center"><span class="font-mono font-bold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-xs whitespace-nowrap">${u.pin_code || '-'}</span></td>
+                    <td class="col-center">${faceCell}</td>
                     <td class="col-center">
                         <button type="button" onclick="Admin.toggleUserStatus(${u.id})" class="saas-badge ${isLocked ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'} cursor-pointer hover:opacity-80 transition whitespace-nowrap">
                             <span class="w-1.5 h-1.5 rounded-full ${isLocked ? 'bg-rose-400' : 'bg-emerald-400'}"></span>
@@ -164,7 +373,7 @@ Object.assign(Admin, {
         }
 
         const isEdit = !!id;
-        const url = isEdit ? 'api/users.php?action=update' : 'api/users.php?action=add';
+        const url = isEdit ? 'api/users?action=update' : 'api/users?action=add';
         const payload = isEdit 
             ? { id, user_code, fullname, role, phone, pin_code, status: 'active' }
             : { user_code, username, fullname, role, phone, pin_code, password };
@@ -208,7 +417,7 @@ Object.assign(Admin, {
         }
 
         try {
-            const res = await fetch('api/users.php?action=reset_password', {
+            const res = await fetch('api/users?action=reset_password', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id, new_password: newPassword, new_pin: newPin })
@@ -228,7 +437,7 @@ Object.assign(Admin, {
 
     async toggleUserStatus(userId) {
         try {
-            const res = await fetch('api/users.php?action=toggle_status', {
+            const res = await fetch('api/users?action=toggle_status', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id: userId })
@@ -247,7 +456,7 @@ Object.assign(Admin, {
     async deleteUser(userId) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_ops.1ed81930','Bạn có chắc chắn muốn xóa nhân viên này khỏi hệ thống?'):'Bạn có chắc chắn muốn xóa nhân viên này khỏi hệ thống?')))) return;
         try {
-            const res = await fetch(`api/users.php?action=delete&id=${userId}`, { method: 'POST' });
+            const res = await fetch(`api/users?action=delete&id=${userId}`, { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 await this.loadUsers();
@@ -324,7 +533,7 @@ Object.assign(Admin, {
         const dateTo = toInput ? toInput.value : todayStr;
 
         try {
-            const res = await fetch(`api/reports.php?action=service_performance&date_from=${dateFrom}&date_to=${dateTo}`);
+            const res = await fetch(`api/reports?action=service_performance&date_from=${dateFrom}&date_to=${dateTo}`);
             const data = await res.json();
             if (!data.success) {
                 const staffTbody = document.getElementById('ana-staff-tbody');
@@ -375,7 +584,7 @@ Object.assign(Admin, {
                                         <span class="text-[10px] text-slate-400 font-mono">(@${u.username})</span>
                                     </div>
                                 </td>
-                                <td>${roleBadge}</td>
+                                <td class="col-center">${roleBadge}</td>
                                 <td class="col-center font-mono font-bold text-sky-400 text-xs">${u.orders_created}</td>
                                 <td class="col-center font-mono font-bold text-emerald-400 text-xs">${u.orders_served}</td>
                                 <td class="col-money"><span class="font-mono font-bold text-amber-300 text-xs">${this.formatMoney(u.total_revenue)} đ</span></td>
@@ -415,43 +624,57 @@ Object.assign(Admin, {
                 }
             }
 
-            // 4. Audit Service Logs Table
-            const logsTbody = document.getElementById('ana-logs-tbody');
-            if (logsTbody) {
-                const logs = data.recent_logs || [];
-                if (logs.length === 0) {
-                    logsTbody.innerHTML = this.renderEmptyState(7, 'fa-clock-rotate-left', (window.cnxT?window.cnxT('js.s_ops.90d9c47c','Chưa có sự kiện nào'):'Chưa có sự kiện nào'), (window.cnxT?window.cnxT('js.s_ops.3e48d296','Nhật ký audit trail thời gian thực của bếp & phục vụ sẽ ghi nhận tại đây.'):'Nhật ký audit trail thời gian thực của bếp & phục vụ sẽ ghi nhận tại đây.'));
-                } else {
-                    let html = '';
-                    logs.forEach(l => {
-                        let actionBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">${l.action_label}</span>`;
-                        if (l.action === 'order_created') actionBadge = (window.cnxT?window.cnxT('js.s_ops.5b8097e2','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"><i class="fas fa-clipboard-list mr-1"></i>Nhận Order</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"><i class="fas fa-clipboard-list mr-1"></i>Nhận Order</span>');
-                        if (l.action === 'kitchen_ready') actionBadge = (window.cnxT?window.cnxT('js.s_ops.085569cf','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"><i class="fas fa-fire mr-1"></i>Bếp Xong</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"><i class="fas fa-fire mr-1"></i>Bếp Xong</span>');
-                        if (l.action === 'waiter_served') actionBadge = (window.cnxT?window.cnxT('js.s_ops.f9ec39df','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"><i class="fas fa-check-circle mr-1"></i>Đã Bưng Ra</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"><i class="fas fa-check-circle mr-1"></i>Đã Bưng Ra</span>');
-                        if (l.action === 'checkout') actionBadge = (window.cnxT?window.cnxT('js.s_ops.9d62a3f1','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30"><i class="fas fa-cash-register mr-1"></i>Thanh Toán</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30"><i class="fas fa-cash-register mr-1"></i>Thanh Toán</span>');
-                        if (l.action === 'kitchen_reopen') actionBadge = (window.cnxT?window.cnxT('js.s_ops.32e395e1','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"><i class="fas fa-rotate-left mr-1"></i>Nấu Lại</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"><i class="fas fa-rotate-left mr-1"></i>Nấu Lại</span>');
-                        if (l.action === 'cancel_order') actionBadge = (window.cnxT?window.cnxT('js.s_ops.5d6f0456','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/30 text-rose-400 border border-rose-500/40"><i class="fas fa-times-circle mr-1"></i>Hủy Đơn</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/30 text-rose-400 border border-rose-500/40"><i class="fas fa-times-circle mr-1"></i>Hủy Đơn</span>');
-
-                        const timeFormatted = l.created_at ? l.created_at.substring(11, 19) + ' ' + l.created_at.substring(8, 10) + '/' + l.created_at.substring(5, 7) : '--';
-
-                        html += `
-                            <tr class="border-b border-white/5 hover:bg-slate-800/40 transition-colors">
-                                <td class="p-2 text-slate-400 font-mono text-[11px]">${timeFormatted}</td>
-                                <td class="p-2 font-mono font-bold text-sky-400">${l.order_code}</td>
-                                <td class="p-2 font-bold text-amber-300">${l.table_code}</td>
-                                <td class="p-2">${actionBadge}</td>
-                                <td class="p-2 text-white font-semibold">${l.user_name || (window.cnxT?window.cnxT('js.s_adm.fad65698','Hệ thống'):'Hệ thống')}</td>
-                                <td class="p-2 text-slate-400 uppercase text-[10px]">${l.user_role || '--'}</td>
-                                <td class="p-2 text-slate-300 text-[11px] font-sans">${l.note || ''}</td>
-                            </tr>
-                        `;
-                    });
-                    logsTbody.innerHTML = html;
-                }
-            }
+            // 4. Audit Service Logs Table (cache để tìm kiếm & lọc tức thời)
+            this._analyticsLogsCache = data.recent_logs || [];
+            this.filterAnalyticsLogs();
         } catch (e) {
             console.error('Error loading analytics:', e);
         }
+    },
+
+    filterAnalyticsLogs() {
+        const logsTbody = document.getElementById('ana-logs-tbody');
+        const countEl = document.getElementById('ana-logs-count');
+        if (!logsTbody) return;
+        const allLogs = Array.isArray(this._analyticsLogsCache) ? this._analyticsLogsCache : [];
+        const q = (document.getElementById('ana-logs-search')?.value || '').trim().toLowerCase();
+        const act = (document.getElementById('ana-logs-action-filter')?.value || '').trim();
+        const logs = allLogs.filter(l => {
+            if (act && l.action !== act) return false;
+            if (!q) return true;
+            const hay = `${l.order_code || ''} ${l.table_code || ''} ${l.user_name || ''} ${l.note || ''} ${l.action_label || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+        if (countEl) countEl.textContent = logs.length === allLogs.length ? `${logs.length}` : `${logs.length}/${allLogs.length}`;
+        if (logs.length === 0) {
+            logsTbody.innerHTML = this.renderEmptyState(7, 'fa-clock-rotate-left', (window.cnxT?window.cnxT('js.s_ops.90d9c47c','Không có sự kiện phù hợp'):'Không có sự kiện phù hợp'), (window.cnxT?window.cnxT('js.s_ops.3e48d296','Thử thay đổi từ khóa hoặc bộ lọc thao tác để xem nhật ký.'):'Thử thay đổi từ khóa hoặc bộ lọc thao tác để xem nhật ký.'));
+            return;
+        }
+        let html = '';
+        logs.forEach(l => {
+            let actionBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">${l.action_label || l.action || '--'}</span>`;
+            if (l.action === 'order_created') actionBadge = (window.cnxT?window.cnxT('js.s_ops.5b8097e2','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"><i class="fas fa-clipboard-list mr-1"></i>Nhận Order</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30"><i class="fas fa-clipboard-list mr-1"></i>Nhận Order</span>');
+            if (l.action === 'kitchen_ready') actionBadge = (window.cnxT?window.cnxT('js.s_ops.085569cf','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"><i class="fas fa-fire mr-1"></i>Bếp Xong</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"><i class="fas fa-fire mr-1"></i>Bếp Xong</span>');
+            if (l.action === 'waiter_served') actionBadge = (window.cnxT?window.cnxT('js.s_ops.f9ec39df','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"><i class="fas fa-check-circle mr-1"></i>Đã Bưng Ra</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"><i class="fas fa-check-circle mr-1"></i>Đã Bưng Ra</span>');
+            if (l.action === 'checkout') actionBadge = (window.cnxT?window.cnxT('js.s_ops.9d62a3f1','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30"><i class="fas fa-cash-register mr-1"></i>Thanh Toán</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30"><i class="fas fa-cash-register mr-1"></i>Thanh Toán</span>');
+            if (l.action === 'kitchen_reopen') actionBadge = (window.cnxT?window.cnxT('js.s_ops.32e395e1','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"><i class="fas fa-rotate-left mr-1"></i>Nấu Lại</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"><i class="fas fa-rotate-left mr-1"></i>Nấu Lại</span>');
+            if (l.action === 'cancel_order') actionBadge = (window.cnxT?window.cnxT('js.s_ops.5d6f0456','<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/30 text-rose-400 border border-rose-500/40"><i class="fas fa-times-circle mr-1"></i>Hủy Đơn</span>'):'<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/30 text-rose-400 border border-rose-500/40"><i class="fas fa-times-circle mr-1"></i>Hủy Đơn</span>');
+
+            const timeFormatted = l.created_at ? l.created_at.substring(11, 19) + ' ' + l.created_at.substring(8, 10) + '/' + l.created_at.substring(5, 7) : '--';
+
+            html += `
+                <tr class="border-b border-white/5 hover:bg-slate-800/40 transition-colors">
+                    <td class="p-2 text-slate-400 font-mono text-[11px]">${timeFormatted}</td>
+                    <td class="p-2 font-mono font-bold text-sky-400">${l.order_code || '--'}</td>
+                    <td class="p-2 font-bold text-amber-300">${l.table_code || '--'}</td>
+                    <td class="p-2">${actionBadge}</td>
+                    <td class="p-2 text-white font-semibold">${l.user_name || (window.cnxT?window.cnxT('js.s_adm.fad65698','Hệ thống'):'Hệ thống')}</td>
+                    <td class="p-2 text-slate-400 uppercase text-[10px]">${l.user_role || '--'}</td>
+                    <td class="p-2 text-slate-300 text-[11px] font-sans">${l.note || ''}</td>
+                </tr>
+            `;
+        });
+        logsTbody.innerHTML = html;
     },
 
     // ==========================================
@@ -472,7 +695,7 @@ Object.assign(Admin, {
 
         // Fetch current config
         try {
-            const res = await fetch('api/sync_mysql.php?action=get_config');
+            const res = await fetch('api/sync_mysql?action=get_config');
             const data = await res.json();
             if (data.success && data.config) {
                 const c = data.config;
@@ -605,7 +828,7 @@ Object.assign(Admin, {
             }
             this.showSyncAlert('info', `${window.cnxT?window.cnxT('js.s_ops.76dbce02','Đang thử kết nối đến'):'Đang thử kết nối đến'} ${payload.host}:${payload.port}...`);
 
-            const res = await fetch('api/sync_mysql.php?action=test_connection', {
+            const res = await fetch('api/sync_mysql?action=test_connection', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -651,7 +874,7 @@ Object.assign(Admin, {
             }
             this.showSyncAlert('info', `${window.cnxT?window.cnxT('js.s_ops.b5a7253c','Đang sao lưu và đồng bộ toàn bộ bảng dữ liệu lên MySQL... Vui lòng chờ vài giây...'):'Đang sao lưu và đồng bộ toàn bộ bảng dữ liệu lên MySQL... Vui lòng chờ vài giây...'}`);
 
-            const res = await fetch('api/sync_mysql.php?action=sync_data', {
+            const res = await fetch('api/sync_mysql?action=sync_data', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -726,12 +949,187 @@ Object.assign(Admin, {
             }
         });
         const saveRow = document.getElementById('settings-save-row');
-        if (saveRow) saveRow.classList.toggle('hidden', group === 'wan');
+        if (saveRow) saveRow.classList.toggle('hidden', group === 'wan' || group === 'backup');
         if ((group === 'receipt' || group === 'all') && typeof this.initReceiptStudioSettings === 'function') {
             this.initReceiptStudioSettings();
         }
         if ((group === 'wifi' || group === 'all') && typeof this.loadRouterDevices === 'function') {
             this.loadRouterDevices();
+        }
+        if ((group === 'backup' || group === 'all') && typeof this.loadLocalBackups === 'function') {
+            this.loadLocalBackups();
+        }
+    },
+
+    // ========================================================
+    // BKP-LOC-05: Local Store Backup & 1-Click Restore
+    // ========================================================
+    _showLocalBackupAlert(type, msg) {
+        const el = document.getElementById('local-backup-alert');
+        if (!el) return;
+        const styles = {
+            success: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200',
+            error: 'bg-rose-500/15 border-rose-500/40 text-rose-200',
+            info: 'bg-sky-500/15 border-sky-500/40 text-sky-200'
+        };
+        el.className = 'p-3 rounded-xl border text-xs leading-relaxed ' + (styles[type] || styles.info);
+        el.textContent = msg;
+        el.classList.remove('hidden');
+    },
+
+    _fmtBackupBytes(b) {
+        const n = Number(b) || 0;
+        if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+        return (n / 1024).toFixed(1) + ' KB';
+    },
+
+    async loadLocalBackups() {
+        const tbody = document.getElementById('local-backup-tbody');
+        const meta = document.getElementById('local-backup-meta');
+        if (!tbody) return;
+        try {
+            const res = await fetch('/api/local_backups', { credentials: 'include' });
+            const data = await res.json();
+            if (!data.success) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-5 text-center text-rose-400">${(data.message || 'Không tải được danh sách sao lưu')}</td></tr>`;
+                return;
+            }
+            const list = Array.isArray(data.backups) ? data.backups : [];
+            if (meta) {
+                meta.innerHTML = `<span><i class="fas fa-folder-open text-emerald-400 mr-1"></i>Thư mục: <b class="text-slate-200">${(data.backup_dir || 'backups/').replace(/</g, '&lt;')}</b></span><span>DB hiện tại: <b class="text-cyan-300">${this._fmtBackupBytes(data.current_db_size)}</b> • Tổng: <b class="text-emerald-300">${list.length}</b> bản</span>`;
+            }
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">Chưa có bản sao lưu nào. Bấm "Tạo Bản Sao Lưu Ngay" để lưu bản đầu tiên.</td></tr>';
+                return;
+            }
+            const catBadge = (cat) => {
+                if (cat === 'auto') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">Tự động 6h</span>';
+                if (cat === 'manual') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Thủ công</span>';
+                if (cat === 'pre_restore') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Dự phòng trước khôi phục</span>';
+                return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700/60 text-slate-300 border border-white/10">Khác</span>';
+            };
+            tbody.innerHTML = list.map(it => {
+                const fn = String(it.filename || '');
+                const safeFn = fn.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+                const jsFn = fn.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                return `<tr class="hover:bg-white/[0.03] transition">
+                    <td class="py-2.5 px-3 font-mono text-slate-200 font-semibold">${safeFn}</td>
+                    <td class="py-2.5 px-3">${catBadge(it.category)}</td>
+                    <td class="py-2.5 px-3 font-mono text-slate-300">${String(it.modified_at || '')}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-cyan-300">${this._fmtBackupBytes(it.size_bytes)}</td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button type="button" onclick="Admin.restoreLocalBackup('${jsFn}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/35 transition" title="Khôi phục dữ liệu từ bản này">
+                                <i class="fas fa-clock-rotate-left mr-1"></i>Khôi Phục
+                            </button>
+                            <button type="button" onclick="Admin.downloadLocalBackup('${jsFn}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 transition" title="Tải file .db về máy">
+                                <i class="fas fa-download"></i>
+                            </button>
+                            <button type="button" onclick="Admin.deleteLocalBackup('${jsFn}')" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-400/30 transition" title="Xóa bản sao lưu">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+        } catch (err) {
+            tbody.innerHTML = '<tr><td colspan="5" class="py-5 text-center text-rose-400">Lỗi kết nối máy chủ cục bộ khi tải danh sách sao lưu.</td></tr>';
+        }
+    },
+
+    async createLocalBackup() {
+        const btn = document.getElementById('btn-create-local-bkp');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await fetch('/api/local_backups/create', { method: 'POST', credentials: 'include' });
+            const data = await res.json();
+            if (data.success) {
+                this._showLocalBackupAlert('success', data.message || 'Đã tạo bản sao lưu cục bộ thành công!');
+                await this.loadLocalBackups();
+            } else {
+                this._showLocalBackupAlert('error', data.message || 'Không thể tạo bản sao lưu.');
+            }
+        } catch (err) {
+            this._showLocalBackupAlert('error', 'Lỗi kết nối khi tạo bản sao lưu.');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    },
+
+    async restoreLocalBackup(filename) {
+        if (!filename) return;
+        const ok = confirm(`XÁC NHẬN KHÔI PHỤC DỮ LIỆU QUÁN?\n\nHệ thống sẽ khôi phục toàn bộ dữ liệu từ bản:\n• ${filename}\n\n(Dữ liệu hiện tại sẽ được tự động chụp 1 bản dự phòng an toàn pre_restore_*.db trước khi ghi đè).`);
+        if (!ok) return;
+        this._showLocalBackupAlert('info', `Đang kiểm tra toàn vẹn SQLite và khôi phục từ [${filename}]...`);
+        try {
+            const res = await fetch('/api/local_backups/restore', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ filename })
+            });
+            const data = await res.json();
+            if (data.success) {
+                this._showLocalBackupAlert('success', data.message || 'Khôi phục thành công! Trang sẽ tự tải lại sau 2 giây...');
+                setTimeout(() => window.location.reload(), 2000);
+            } else {
+                this._showLocalBackupAlert('error', data.message || 'Khôi phục thất bại.');
+            }
+        } catch (err) {
+            this._showLocalBackupAlert('error', 'Lỗi kết nối khi thực hiện khôi phục.');
+        }
+    },
+
+    async uploadAndRestoreLocalBackup(inputEl) {
+        if (!inputEl || !inputEl.files || !inputEl.files[0]) return;
+        const file = inputEl.files[0];
+        const ok = confirm(`XÁC NHẬN NẠP & KHÔI PHỤC TỪ FILE NGOÀI?\n\nFile: ${file.name} (${this._fmtBackupBytes(file.size)})\n\nHệ thống sẽ kiểm tra toàn vẹn SQLite và tự chụp bản dự phòng pre_restore_*.db trước khi ghi đè.`);
+        if (!ok) { inputEl.value = ''; return; }
+        this._showLocalBackupAlert('info', `Đang tải lên và kiểm tra toàn vẹn file [${file.name}]...`);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await fetch('/api/local_backups/restore', {
+                method: 'POST',
+                credentials: 'include',
+                body: fd
+            });
+            const data = await res.json();
+            if (data.success) {
+                this._showLocalBackupAlert('success', data.message || 'Khôi phục thành công! Trang sẽ tự tải lại sau 2 giây...');
+                setTimeout(() => window.location.reload(), 2000);
+            } else {
+                this._showLocalBackupAlert('error', data.message || 'File không hợp lệ hoặc khôi phục thất bại.');
+            }
+        } catch (err) {
+            this._showLocalBackupAlert('error', 'Lỗi kết nối khi tải file khôi phục.');
+        } finally {
+            inputEl.value = '';
+        }
+    },
+
+    downloadLocalBackup(filename) {
+        if (!filename) return;
+        window.location.href = '/api/local_backups/download?file=' + encodeURIComponent(filename);
+    },
+
+    async deleteLocalBackup(filename) {
+        if (!filename) return;
+        if (!confirm(`Xóa bản sao lưu [${filename}] khỏi máy quán?`)) return;
+        try {
+            const res = await fetch('/api/local_backups?file=' + encodeURIComponent(filename), {
+                method: 'DELETE',
+                credentials: 'include'
+            });
+            const data = await res.json();
+            if (data.success) {
+                this._showLocalBackupAlert('success', data.message || 'Đã xóa file sao lưu.');
+                await this.loadLocalBackups();
+            } else {
+                this._showLocalBackupAlert('error', data.message || 'Không thể xóa file.');
+            }
+        } catch (err) {
+            this._showLocalBackupAlert('error', 'Lỗi kết nối khi xóa file sao lưu.');
         }
     },
 
@@ -846,10 +1244,9 @@ Object.assign(Admin, {
     switchOpsSubtab(subtab) {
         this.currentOpsSubtab = subtab;
         const metaMap = {
+            live_shift: { title: 'TRỰC CA & CHẤM CÔNG', sub: 'Theo dõi nhân viên trực ca thời gian thực, duyệt lý do đi ngoài, nhật ký & công bù', icon: 'fa-signal text-sm' },
             inventory: { title: 'KHO & CHI PHÍ VẬT LIỆU', sub: 'Quản lý tồn kho, định mức BOM, quy đổi đơn vị & chi phí vật tư F&B', icon: 'fa-boxes-stacked text-sm' },
-            payroll: { title: 'CHẤM CÔNG & TIỀN LƯƠNG', sub: 'Quản lý bảng công, duyệt OT, khóa sổ kỳ lương & chi lương', icon: 'fa-money-check-dollar text-sm' },
-            kpi: { title: 'KPI & THƯỞNG NHÂN VIÊN', sub: 'Đánh giá chỉ tiêu hiệu suất, thưởng doanh số & kỷ luật ca', icon: 'fa-bullseye text-sm' },
-            realtime: { title: 'KHO & CHI PHÍ VẬT LIỆU', sub: 'Quản lý tồn kho, định mức BOM, quy đổi đơn vị & chi phí vật tư F&B', icon: 'fa-boxes-stacked text-sm' }
+            payroll: { title: 'BẢNG LƯƠNG & QUYẾT TOÁN', sub: 'Tổng hợp tiền lương ca, tăng ca OT, thưởng KPI, khóa sổ kỳ lương & in phiếu lương', icon: 'fa-money-check-dollar text-sm' }
         };
         const m = metaMap[subtab] || metaMap.inventory;
         const tEl = document.getElementById('ops-dynamic-title');
@@ -859,42 +1256,60 @@ Object.assign(Admin, {
         if (sEl) sEl.textContent = m.sub;
         if (iEl) iEl.className = 'fas ' + m.icon;
 
-        // Update sub-tab buttons
-        ['realtime', 'inventory', 'payroll', 'kpi'].forEach(s => {
-            const btn = document.getElementById(`ops-subtab-${s}`);
+        const segWrap = document.getElementById('live-shift-seg-wrap');
+        if (segWrap) segWrap.classList.toggle('hidden', subtab !== 'live_shift');
+        const paySegWrap = document.getElementById('payroll-seg-wrap');
+        if (paySegWrap) {
+            paySegWrap.classList.toggle('hidden', subtab !== 'payroll');
+            paySegWrap.style.display = (subtab === 'payroll') ? '' : 'none';
+        }
+        if (subtab !== 'live_shift' && typeof this.stopEmbeddedLiveShiftTimer === 'function') {
+            this.stopEmbeddedLiveShiftTimer();
+        }
+
+        // Update sub-tab views
+        ['live_shift', 'inventory', 'payroll'].forEach(s => {
             const view = document.getElementById(`ops-subview-${s}`);
-            if (btn) {
-                if (s === subtab) {
-                    btn.className = 'ops-subtab-btn px-3 py-1.5 rounded-lg font-bold transition-all bg-sky-500/20 text-sky-300 border border-sky-500/40 flex items-center gap-1.5';
-                } else {
-                    btn.className = 'ops-subtab-btn px-3 py-1.5 rounded-lg font-bold transition-all text-slate-400 hover:text-white flex items-center gap-1.5';
-                }
-            }
-            if (view) {
-                if (s === subtab) {
-                    view.classList.remove('hidden');
-                } else {
-                    view.classList.add('hidden');
-                }
-            }
+            if (view) view.classList.toggle('hidden', s !== subtab);
         });
 
-        if (subtab === 'realtime') this.loadRealtimeStaff();
         const subviewReqMod = {
+            live_shift: 'staff_shifts',
             inventory: 'inventory_recipes',
-            payroll: 'staff_shifts',
-            kpi: 'staff_kpi'
+            payroll: 'staff_shifts'
         }[subtab];
         if (subviewReqMod && !this.isModuleAllowed(subviewReqMod)) {
             this.applySubviewLicenseLock(subtab, subviewReqMod, false);
             return;
         }
+        if (subtab === 'live_shift' && typeof this.switchLiveShiftSegment === 'function') {
+            this.switchLiveShiftSegment(this._liveShiftSeg || 'board');
+        }
         if (subtab === 'inventory') this.loadMaterials();
-        if (subtab === 'payroll') this.loadPayroll();
-        if (subtab === 'kpi' && typeof this.loadKpi === 'function') this.loadKpi();
+        if (subtab === 'payroll') {
+            this.switchPayrollSegment(this._payrollSeg || 'sheet');
+        }
+    },
+
+    switchPayrollSegment(seg) {
+        const isConfig = (seg === 'config');
+        this._payrollSeg = isConfig ? 'config' : 'sheet';
+        const pSheet = document.getElementById('payroll-pane-sheet');
+        const pCfg = document.getElementById('payroll-pane-config');
+        const bSheet = document.getElementById('payroll-seg-btn-sheet');
+        const bCfg = document.getElementById('payroll-seg-btn-config');
+        if (pSheet) { pSheet.classList.toggle('hidden', isConfig); pSheet.style.display = isConfig ? 'none' : ''; }
+        if (pCfg) { pCfg.classList.toggle('hidden', !isConfig); pCfg.style.display = isConfig ? '' : 'none'; }
+        if (bSheet) bSheet.className = !isConfig ? 'cn-ana-seg-btn is-active-emerald' : 'cn-ana-seg-btn';
+        if (bCfg) bCfg.className = isConfig ? 'cn-ana-seg-btn is-active-amber' : 'cn-ana-seg-btn';
+        if (typeof this.loadPayroll === 'function') this.loadPayroll();
     },
 
     toggleKpiConfigPanel() {
+        if (typeof this.switchAnalyticsSegment === 'function') {
+            this.switchAnalyticsSegment(this._analyticsSeg === 'sla' ? 'kpi' : 'sla');
+            return;
+        }
         const panel = document.getElementById('kpi-config-panel');
         if (panel) panel.classList.toggle('hidden');
     },
@@ -915,9 +1330,7 @@ Object.assign(Admin, {
             });
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.message || (window.cnxT?window.cnxT('js.s_ops.59e94a7c','Lỗi AI Copilot'):'Lỗi AI Copilot'));
-            const meta = data.credits_charged > 0
-                ? `<div class="mt-2 pt-1.5 border-t border-white/10 text-[10px] text-purple-300 font-mono">⚡ ${data.engine} ${window.cnxT?window.cnxT('js.s_ops.39c178b6','· Đã dùng'):'· Đã dùng'} ${data.credits_charged} AI Credit</div>`
-                : `<div class="mt-2 pt-1.5 border-t border-white/10 text-[10px] text-emerald-300 font-mono">⚡ ${data.engine} · Miễn phí (Offline)</div>`;
+            const meta = `<div class="mt-2 pt-1.5 border-t border-white/10 text-[10px] text-emerald-300 font-mono">Gemini-3.1-Flash-Lite</div>`;
             out.innerHTML = `<div>${(data.answer || '').replace(/</g, '&lt;')}</div>${meta}`;
         } catch (e) {
             out.innerHTML = `<span class="text-rose-300">${e.message || (window.cnxT?window.cnxT('js.s_ops.f39060b1','Không thể kết nối AI Copilot'):'Không thể kết nối AI Copilot')}</span>`;
@@ -1525,7 +1938,7 @@ Object.assign(Admin, {
         }
         const month = monthInput ? monthInput.value : '';
         try {
-            const res = await fetch(`api/operations.php?action=get_kpi_dashboard&month=${encodeURIComponent(month)}`);
+            const res = await fetch(`api/operations?action=get_kpi_dashboard&month=${encodeURIComponent(month)}`);
             const data = await res.json();
             if (!data.success) return;
 
@@ -1561,7 +1974,13 @@ Object.assign(Admin, {
 
             const rulesNote = document.getElementById('kpi-rules-note');
             if (rulesNote) {
-                rulesNote.innerHTML = `Quy tắc hiện tại: Nền <b>${s.kpi_base_score ?? 100}đ</b> ${window.cnxT?window.cnxT('js.s_ops.0fe03e14','· Bếp đúng hạn'):'· Bếp đúng hạn'} <b class="text-emerald-300">+${s.kpi_kitchen_ontime_pts ?? 2}</b> ${window.cnxT?window.cnxT('js.s_ops.cc8fed6e','· Bị hối'):'· Bị hối'} <b class="text-rose-300">-${s.kpi_kitchen_rush_penalty ?? 5}</b> ${window.cnxT?window.cnxT('js.s_ops.27c269fb','· PV đúng hạn'):'· PV đúng hạn'} <b class="text-emerald-300">+${s.kpi_waiter_ontime_pts ?? 2}</b> ${window.cnxT?window.cnxT('js.s_ops.0bf05f35','· Bị Báo lại'):'· Bị Báo lại'} <b class="text-rose-300">-${s.kpi_waiter_remind_penalty ?? 3}</b> ${window.cnxT?window.cnxT('js.s_ops.0b4b133a','· Khách đánh giá 5⭐'):'· Khách đánh giá 5⭐'} <b class="text-amber-300">+${s.kpi_star_5_pts ?? 5}</b> / 1⭐ <b class="text-rose-300">${s.kpi_star_1_pts ?? -5}</b>.`;
+                rulesNote.innerHTML = `
+                    <span class="cn-ana-title-row" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#94a3b8;margin-right:4px;"><i class="fas fa-scale-balanced text-fuchsia-400"></i>Quy tắc KPI:</span>
+                    <span class="cn-rule-pill font-mono">Nền <b class="text-white">${s.kpi_base_score ?? 100}đ</b></span>
+                    <span class="cn-rule-pill">Bếp: <b class="text-emerald-400">+${s.kpi_kitchen_ontime_pts ?? 2}</b> / <b class="text-rose-400">-${s.kpi_kitchen_rush_penalty ?? 5}</b></span>
+                    <span class="cn-rule-pill">Phục vụ: <b class="text-emerald-400">+${s.kpi_waiter_ontime_pts ?? 2}</b> / <b class="text-rose-400">-${s.kpi_waiter_remind_penalty ?? 3}</b></span>
+                    <span class="cn-rule-pill">Khách: <b class="text-amber-300">5⭐ +${s.kpi_star_5_pts ?? 5}</b> · <b class="text-rose-400">1⭐ ${s.kpi_star_1_pts ?? -5}</b></span>
+                `;
             }
 
             // Render SLA Time Slots
@@ -1610,50 +2029,81 @@ Object.assign(Admin, {
                 }).join('') || (window.cnxT?window.cnxT('js.s_ops.6696e1cb','<tr><td colspan="8" class="py-6 text-center text-slate-500">Chưa có dữ liệu nhân viên</td></tr>'):'<tr><td colspan="8" class="py-6 text-center text-slate-500">Chưa có dữ liệu nhân viên</td></tr>');
             }
 
-            // Render KPI Logs
-            const logsEl = document.getElementById('kpi-logs-tbody');
-            if (logsEl) {
-                const logs = data.recent_logs || [];
-                logsEl.innerHTML = logs.length === 0
-                    ? '<tr><td colspan="4" class="py-4 text-center text-slate-500">Chưa có biến động KPI trong kỳ này.</td></tr>'
-                    : logs.map(l => {
-                        const d = Number(l.points_delta || 0);
-                        return `
-                            <tr class="hover:bg-white/5">
-                                <td class="py-1.5 px-2 font-semibold text-white">${l.user_name || (window.cnxT?window.cnxT('js.s_adm.fad65698','Hệ thống'):'Hệ thống')}</td>
-                                <td class="py-1.5 px-2 text-slate-300">${l.note || l.event_type} <span class="font-mono text-[10px] text-sky-400">${l.order_code || ''}</span></td>
-                                <td class="py-1.5 px-2 text-right font-mono font-bold ${d >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${d >= 0 ? '+' + d : d}</td>
-                                <td class="py-1.5 px-2 text-right font-mono text-slate-400">${(l.created_at || '').substring(11, 16)}</td>
-                            </tr>
-                        `;
-                    }).join('');
-            }
-
-            // Render Customer Reviews
-            const revEl = document.getElementById('kpi-reviews-list');
-            if (revEl) {
-                const revs = data.recent_reviews || [];
-                revEl.innerHTML = revs.length === 0
-                    ? '<div class="py-4 text-center text-xs text-slate-500">Chưa có đánh giá sao từ khách hàng trong kỳ này.</div>'
-                    : revs.map(r => `
-                        <div class="p-2.5 rounded-lg bg-slate-900/70 border border-white/10 text-xs space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-amber-400 font-bold">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
-                                <span class="text-[10px] font-mono text-slate-400">${r.table_code || ''} • ${r.order_code || ''} • ${(r.created_at || '').substring(0, 16)}</span>
-                            </div>
-                            ${r.comment ? `<div class="text-slate-300 italic">"${r.comment}"</div>` : (window.cnxT?window.cnxT('js.s_ops.3bde4bad','<div class="text-[10px] text-slate-500">Không có nhận xét thêm</div>'):'<div class="text-[10px] text-slate-500">Không có nhận xét thêm</div>')}
-                        </div>
-                    `).join('');
-            }
+            // Render KPI Logs & Customer Reviews (cache để tìm kiếm & lọc tức thời)
+            this._kpiLogsCache = data.recent_logs || [];
+            this._kpiReviewsCache = data.recent_reviews || [];
+            this.filterKpiLogs();
+            this.filterKpiReviews();
         } catch (err) {
             console.error('loadKpi error:', err);
         }
     },
 
+    filterKpiLogs() {
+        const logsEl = document.getElementById('kpi-logs-tbody');
+        const countEl = document.getElementById('kpi-logs-count');
+        if (!logsEl) return;
+        const allLogs = Array.isArray(this._kpiLogsCache) ? this._kpiLogsCache : [];
+        const q = (document.getElementById('kpi-logs-search')?.value || '').trim().toLowerCase();
+        const type = (document.getElementById('kpi-logs-type-filter')?.value || '').trim();
+        const logs = allLogs.filter(l => {
+            const d = Number(l.points_delta || 0);
+            if (type === 'plus' && d <= 0) return false;
+            if (type === 'minus' && d >= 0) return false;
+            if (!q) return true;
+            const hay = `${l.user_name || ''} ${l.note || ''} ${l.event_type || ''} ${l.order_code || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+        if (countEl) countEl.textContent = logs.length === allLogs.length ? `${logs.length}` : `${logs.length}/${allLogs.length}`;
+        logsEl.innerHTML = logs.length === 0
+            ? '<tr><td colspan="4" class="py-6 text-center text-slate-500">Không có nhật ký KPI phù hợp.</td></tr>'
+            : logs.map(l => {
+                const d = Number(l.points_delta || 0);
+                const badgeCls = d >= 0
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+                return `
+                    <tr class="hover:bg-white/5">
+                        <td class="font-semibold text-white">${l.user_name || (window.cnxT?window.cnxT('js.s_adm.fad65698','Hệ thống'):'Hệ thống')}</td>
+                        <td class="text-slate-300">${l.note || l.event_type} <span class="font-mono text-[10px] text-sky-400">${l.order_code || ''}</span></td>
+                        <td style="text-align:right;"><span class="cn-score-badge ${d >= 0 ? 'is-plus' : 'is-minus'}">${d >= 0 ? '+' + d : d}</span></td>
+                        <td style="text-align:right;" class="font-mono text-slate-400">${(l.created_at || '').substring(11, 16)}</td>
+                    </tr>
+                `;
+            }).join('');
+    },
+
+    filterKpiReviews() {
+        const revEl = document.getElementById('kpi-reviews-list');
+        const countEl = document.getElementById('kpi-reviews-count');
+        if (!revEl) return;
+        const allRevs = Array.isArray(this._kpiReviewsCache) ? this._kpiReviewsCache : [];
+        const star = (document.getElementById('kpi-reviews-star-filter')?.value || '').trim();
+        const revs = allRevs.filter(r => {
+            const rt = Number(r.rating || 0);
+            if (star === '5') return rt === 5;
+            if (star === '4') return rt === 4;
+            if (star === 'low') return rt <= 3;
+            return true;
+        });
+        if (countEl) countEl.textContent = revs.length === allRevs.length ? `${revs.length}` : `${revs.length}/${allRevs.length}`;
+        revEl.innerHTML = revs.length === 0
+            ? '<div class="py-6 text-center text-xs text-slate-500">Chưa có đánh giá sao phù hợp trong kỳ này.</div>'
+            : revs.map(r => `
+                <div class="p-2.5 rounded-lg bg-slate-900/70 border border-white/10 text-xs space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-amber-400 font-bold">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                        <span class="text-[10px] font-mono text-slate-400">${r.table_code || ''} • ${r.order_code || ''} • ${(r.created_at || '').substring(0, 16)}</span>
+                    </div>
+                    ${r.comment ? `<div class="text-slate-300 italic">"${r.comment}"</div>` : (window.cnxT?window.cnxT('js.s_ops.3bde4bad','<div class="text-[10px] text-slate-500">Không có nhận xét thêm</div>'):'<div class="text-[10px] text-slate-500">Không có nhận xét thêm</div>')}
+                </div>
+            `).join('');
+    },
+
     async saveKpiSlaSettings() {
         const g = (id, def) => Number(document.getElementById(id)?.value ?? def);
         try {
-            const res = await fetch('api/operations.php?action=save_kpi_sla_settings', {
+            const res = await fetch('api/operations?action=save_kpi_sla_settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1692,7 +2142,7 @@ Object.assign(Admin, {
             return;
         }
         try {
-            const res = await fetch('api/operations.php?action=save_sla_slot', {
+            const res = await fetch('api/operations?action=save_sla_slot', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name, slot_type, start_time, end_time, kitchen_sla_minutes, waiter_sla_minutes, is_active: 1 })
@@ -1709,7 +2159,7 @@ Object.assign(Admin, {
 
     async toggleSlaSlot(id, name, slot_type, start_time, end_time, kitchen_sla_minutes, waiter_sla_minutes, is_active) {
         try {
-            const res = await fetch('api/operations.php?action=save_sla_slot', {
+            const res = await fetch('api/operations?action=save_sla_slot', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id, name, slot_type, start_time, end_time, kitchen_sla_minutes, waiter_sla_minutes, is_active })
@@ -1722,7 +2172,7 @@ Object.assign(Admin, {
     async deleteSlaSlot(id) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_ops.685ec780','Xóa khung giờ SLA này?'):'Xóa khung giờ SLA này?')))) return;
         try {
-            const res = await fetch('api/operations.php?action=delete_sla_slot', {
+            const res = await fetch('api/operations?action=delete_sla_slot', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id })
@@ -1735,7 +2185,7 @@ Object.assign(Admin, {
     // 8.1 Realtime Staff
     async loadRealtimeStaff() {
         try {
-            const res = await fetch('api/operations.php?action=get_realtime_staff');
+            const res = await fetch('api/operations?action=get_realtime_staff');
             const data = await res.json();
             if (!data.success) return;
 
@@ -1858,7 +2308,7 @@ Object.assign(Admin, {
             if (!ok) return;
         }
         try {
-            const res = await fetch('api/operations.php?action=approve_overtime', {
+            const res = await fetch('api/operations?action=approve_overtime', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ attendance_id: attId, approved: !!approved, overtime_multiplier: mult })
@@ -1878,7 +2328,7 @@ Object.assign(Admin, {
             return;
         }
         try {
-            const res = await fetch('api/operations.php?action=manual_checkout', {
+            const res = await fetch('api/operations?action=manual_checkout', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ attendance_id: attId, user_id: userId })
@@ -1917,7 +2367,7 @@ Object.assign(Admin, {
             const search = document.getElementById('inv-search-input')?.value.trim() || '';
             const cat = document.getElementById('inv-category-filter')?.value || 'all';
 
-            const res = await fetch(`api/operations.php?action=get_materials&search=${encodeURIComponent(search)}&category=${encodeURIComponent(cat)}`);
+            const res = await fetch(`api/operations?action=get_materials&search=${encodeURIComponent(search)}&category=${encodeURIComponent(cat)}`);
             const data = await res.json();
             if (!data.success) return;
 
@@ -2027,7 +2477,7 @@ Object.assign(Admin, {
 
     async loadMonthMaterialExpense() {
         try {
-            const res = await fetch('api/operations.php?action=get_transactions&period=month&type=import');
+            const res = await fetch('api/operations?action=get_transactions&period=month&type=import');
             const data = await res.json();
             if (data.success) {
                 const el = document.getElementById('inv-stat-month-expense');
@@ -2083,7 +2533,7 @@ Object.assign(Admin, {
         };
 
         try {
-            const res = await fetch('api/operations.php?action=save_material', {
+            const res = await fetch('api/operations?action=save_material', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -2104,7 +2554,7 @@ Object.assign(Admin, {
     async deleteMaterial(id, name) {
         if (!(await window.cnxConfirm(`Bạn có chắc muốn xóa nguyên vật liệu "${name}" khỏi danh mục quản lý?`))) return;
         try {
-            const res = await fetch('api/operations.php?action=delete_material', {
+            const res = await fetch('api/operations?action=delete_material', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id })
@@ -2361,4 +2811,7 @@ Object.assign(Admin, {
         });
         this.loadHikvisionDevices();
     }
+});
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => { if (window.Admin && Admin.refreshPendingDeviceBadge) Admin.refreshPendingDeviceBadge(); }, 600);
 });

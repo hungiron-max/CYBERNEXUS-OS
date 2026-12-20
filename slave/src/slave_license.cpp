@@ -33,16 +33,16 @@ void LicenseService::ensureTableExists() {
         db.execute(R"(
             CREATE TABLE IF NOT EXISTS local_license_cache (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
-                license_key TEXT DEFAULT 'GP-ENTERPRISE-2026-NEXUS',
-                store_name TEXT DEFAULT 'Góc Phố Coffee & Tea',
-                owner_name TEXT DEFAULT 'Chủ Hộ Kinh Doanh',
-                plan_name TEXT DEFAULT 'Gói Chuỗi Đỉnh Cao (Enterprise)',
-                subscription_status TEXT DEFAULT 'active',
-                expire_date TEXT DEFAULT '2028-12-31',
-                days_left INTEGER DEFAULT 730,
+                license_key TEXT DEFAULT '',
+                store_name TEXT DEFAULT 'CyberNexus POS',
+                owner_name TEXT DEFAULT '',
+                plan_name TEXT DEFAULT '',
+                subscription_status TEXT DEFAULT 'trial',
+                expire_date TEXT DEFAULT '',
+                days_left INTEGER DEFAULT 0,
                 machine_id TEXT,
                 bound_machine_id TEXT,
-                enabled_modules TEXT DEFAULT '["pos_core","vietqr_payment","qr_customer_order","qr_table_order","advertising_promotions","kitchen_kds","inventory_recipes","advanced_reports","staff_shifts"]',
+                enabled_modules TEXT DEFAULT '["pos_core","vietqr_payment","qr_customer_order","advanced_reports","staff_shifts"]',
                 last_sync_at TEXT,
                 last_sync_status TEXT DEFAULT 'ready'
             )
@@ -128,7 +128,7 @@ void LicenseService::initCatalog() {
         },
         {
             "qr_customer_order", "Thực Đơn QR Khách Hàng",
-            "Khách xem thực đơn điện tử, thông tin thanh toán và đặt món mang về qua smartphone (customer.php).",
+            "Khách xem thực đơn điện tử, thông tin thanh toán và đặt món mang về qua smartphone.",
             "fa-mobile-screen-button", "Tự Động", "purple", "Khách Hàng", false, false, 0.0, {}
         },
         {
@@ -148,8 +148,8 @@ void LicenseService::initCatalog() {
         },
         {
             "kitchen_kds", "Màn Hình Bếp & Pha Chế (KDS)",
-            "Giao diện hiển thị đơn thời gian thực cho Bếp & Quầy Bar (kitchen.php) kèm âm báo và trạng thái món.",
-            "fa-utensils", "Vận Hành", "amber", "Chế Biến", false, false, 0.0, {}
+            "Giao diện hiển thị đơn thời gian thực cho Bếp & Quầy Bar (kitchen.html) kèm âm báo và trạng thái món.",
+            "fa-utensils", "Add-on", "amber", "Chế Biến", false, true, 0.0, {}
         },
         {
             "inventory_recipes", "Quản Lý Kho & Định Lượng Vật Tư",
@@ -160,11 +160,6 @@ void LicenseService::initCatalog() {
             "ai_invoice_ocr", "AI OCR Hóa Đơn & Giấy Viết Tay",
             "Trí tuệ nhân tạo Google Gemini Vision AI bóc tách hóa đơn in nhiệt và phiếu viết tay nhập kho tự động.",
             "fa-brain", "AI Thông Minh", "rose", "Trí Tuệ Nhân Tạo", false, false, 0.0, {}
-        },
-        {
-            "ai_dish_studio", "AI Tạo Ảnh Món Ăn Tự Động",
-            "Studio AI tạo ảnh đồ uống, món ăn chuyên nghiệp chuẩn tỷ lệ 4:3 cho menu bán hàng tự động.",
-            "fa-wand-magic-sparkles", "AI Studio", "fuchsia", "Trí Tuệ Nhân Tạo", false, false, 0.0, {}
         },
         {
             "advanced_reports", "Báo Cáo Doanh Thu Chuyên Sâu",
@@ -179,32 +174,37 @@ void LicenseService::initCatalog() {
         {
             "staff_kpi", "KPI, Thưởng & Phụ Cấp Nhân Viên",
             "Chấm điểm KPI tự động từ chấm công và đơn hàng, thưởng/phạt, phụ cấp và thực nhận từng nhân viên; yêu cầu module Nhân Viên, Phân Ca & Chấm Công.",
-            "fa-bullseye", "Add-on", "fuchsia", "Nhân Sự", false, true, 99000.0, {"staff_shifts"}
+            "fa-bullseye", "Add-on", "fuchsia", "Nhân Sự", false, true, 0.0, {"staff_shifts"}
         },
         {
             "finance_reports", "Báo Cáo Tài Chính: Doanh Thu, Lãi Lỗ, Chi Phí & Thuế",
             "Báo cáo lãi/lỗ theo tháng: doanh thu, giá vốn, các loại chi phí, lương nhân sự, thuế GTGT/TNDN, điểm hòa vốn và xuất CSV cho kế toán; yêu cầu module Báo Cáo Nâng Cao.",
-            "fa-file-invoice-dollar", "Add-on", "teal", "Tài Chính", false, true, 199000.0, {"advanced_reports"}
+            "fa-file-invoice-dollar", "Add-on", "teal", "Tài Chính", false, true, 0.0, {"advanced_reports"}
         },
         {
             "cloud_sync_backup", "Sao Lưu & Đồng Bộ Đa Chi Nhánh",
-            "Tự động sao lưu dữ liệu SQLite/MySQL, hỗ trợ đồng bộ dữ liệu đám mây đa chi nhánh và khôi phục khi cần.",
+            "Tự động sao lưu dữ liệu an toàn, hỗ trợ đồng bộ dữ liệu đám mây đa chi nhánh và khôi phục khi cần.",
             "fa-cloud-arrow-up", "Đám Mây", "sky", "Hệ Thống", false, false, 0.0, {}
         },
         {
             "mod_media_stream", "Máy Chủ Media Streaming & Smart Jukebox",
             "Stream nhạc Lossless Offline 100%, 10-Band DSP Equalizer Studio, QR Jukebox khách chọn bài và cơ chế Auto Audio Ducking.",
-            "fa-compact-disc", "Add-on", "fuchsia", "Giải Trí", false, true, 149000.0, {}
+            "fa-compact-disc", "Add-on", "fuchsia", "Giải Trí", false, true, 0.0, {}
         },
         {
             "mod_network_qos", "Quản Trị Băng Thông & Tường Lửa Router (SNM)",
             "Điều khiển Router Ubiquiti / MikroTik: Cấp băng thông VIP cho khách có hóa đơn, chặn web đen, lọc DNS và bảo vệ mạng quán.",
-            "fa-network-wired", "Add-on", "amber", "Hạ Tầng", false, true, 199000.0, {}
+            "fa-network-wired", "Add-on", "amber", "Hạ Tầng", false, true, 0.0, {}
         },
         {
             "mod_card_payment", "Cổng Cà Thẻ Tín Dụng & SmartPOS (ECR)",
             "Liên kết tự động máy POS/SmartPOS ngân hàng đời mới (PAX, Sunmi, Verifone, Ingenico, VNPAY), đẩy số tiền tự động, thu phụ phí thẻ & đối soát lô.",
-            "fa-credit-card", "Add-on", "indigo", "Thanh Toán", false, true, 149000.0, {}
+            "fa-credit-card", "Add-on", "indigo", "Thanh Toán", false, true, 0.0, {}
+        },
+        {
+            "mod_payos_payment", "Cổng Thanh Toán PayOS Tự Động",
+            "Kết nối trực tiếp tài khoản PayOS riêng của quán: sinh mã VietQR động, tự đối soát tiền về trên POS & Màn hình phụ, tùy chọn ON/OFF tự in hóa đơn.",
+            "fa-bolt", "Add-on", "emerald", "Thanh Toán", false, true, 0.0, {"vietqr_payment"}
         }
     };
 
@@ -553,7 +553,7 @@ bool LicenseService::isSystemActive(std::string* outCode, std::string* outReason
     if (isMachineMismatch(&mismatchBound, &mismatchCur)) {
         if (mismatchBound == "SIGNATURE_TAMPERED") {
             if (outCode) *outCode = "LICENSE_SIGNATURE_TAMPERED";
-            if (outReason) *outReason = "Phát hiện dữ liệu bản quyền local_license_cache bị chỉnh sửa trái phép (Chữ ký ECDSA P-256 không khớp)!";
+            if (outReason) *outReason = "Phát hiện dữ liệu bản quyền không hợp lệ hoặc đã bị chỉnh sửa trái phép!";
         } else {
             if (outCode) *outCode = "HARDWARE_NODE_LOCK_MISMATCH";
             if (outReason) *outReason = "Thiết bị không khớp Hardware ID đã khóa bản quyền (" + mismatchBound + ")!";
@@ -815,7 +815,7 @@ json LicenseService::verifyLicenseOnline(const std::string& licenseKey, const st
                 if (!sigOk) {
                     return {
                         {"success", false},
-                        {"message", "Chữ ký số ECDSA P-256 trả về từ Master không hợp lệ! Vui lòng kiểm tra phiên bản Master Server."}
+                        {"message", "Chữ ký bản quyền trả về từ hệ thống không hợp lệ! Vui lòng kiểm tra lại phiên bản CyberNexus OS."}
                     };
                 }
 
@@ -951,7 +951,7 @@ json LicenseService::getLicenseStatus(int64_t tenantId) {
         if (mismatchBound == "SIGNATURE_TAMPERED") {
             state = "signature_tampered";
             subStatus = "signature_tampered";
-            msg = "Phát hiện dữ liệu bản quyền bị chỉnh sửa trái phép (Chữ ký ECDSA P-256 không khớp)! Vui lòng đồng bộ lại với Master.";
+            msg = "Phát hiện dữ liệu bản quyền bị chỉnh sửa trái phép! Vui lòng đồng bộ lại bản quyền.";
         } else if (mismatchBound.rfind("VOLUME_", 0) == 0) {
             state = "machine_mismatch";
             subStatus = "machine_mismatch";
@@ -1047,7 +1047,7 @@ json LicenseService::getLicenseStatus(int64_t tenantId) {
             {"total_catalog_count", m_catalog.size()},
             {"last_sync_at", t.value("last_sync_at", "")},
             {"master_server_url", SaleApp::Config::AppConfig::instance().getMasterServerUrl()},
-            {"app_version", "v2.5.0 C++ Native Zero-Trust"}
+            {"app_version", "CyberNexus OS v2.5"}
         }}
     };
 }

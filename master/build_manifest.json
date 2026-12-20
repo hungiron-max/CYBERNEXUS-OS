@@ -1,0 +1,31 @@
+{
+  "scope": "master",
+  "app_version": "2.9.10",
+  "ota_version": "2026.12.11.04",
+  "channel": "stable",
+  "git_commit": "1cac98454802",
+  "build_time": "2026-12-12 09:13:34",
+  "build_dir": "H:\\CyberNexus_Build\\cybernexus-os",
+  "files": {
+    "master/cybernexus_master.exe": {
+      "size": 9086338,
+      "sha256": "3e1739b727b30f8de87380c00002b14c8a2c06ed74a2c30defa3c2cfac5fecc7",
+      "mtime": "2026-12-12 08:55:37"
+    },
+    "master/CyberNexus_Control_Center.exe": {
+      "size": 6386065,
+      "sha256": "c72918b44391adc23c67a0a6a6f50bb24d572685535a7367ef5aafc92e119e56",
+      "mtime": "2026-12-12 09:13:29"
+    },
+    "master/CyberNexus_Setup_Stub.exe": {
+      "size": 3987451,
+      "sha256": "eb5457e8689ee3a5c4c004d5894dd2012d322a9102fc3f08d613a60b14da0544",
+      "mtime": "2026-12-09 10:36:09"
+    },
+    "CyberNexus_Vault_Admin.exe": {
+      "size": 6115068,
+      "sha256": "f789c324372ae781d5a4dc775d122affcbdb021c9dc95978cafcf14d51dbce83",
+      "mtime": "2026-12-02 11:10:30"
+    }
+  }
+}

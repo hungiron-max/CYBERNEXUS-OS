@@ -415,8 +415,53 @@
 
             if (this.audio.getAttribute('data-src') !== fullSrc) {
                 this.audio.setAttribute('data-src', fullSrc);
-                this.audio.src = fullSrc;
-                this.audio.load();
+                // Always reload active EQ from server on track change so remote EQ edits take effect automatically
+                this.loadActiveEq();
+                const seq = (this._audioFetchSeq = (this._audioFetchSeq || 0) + 1);
+                const ext = (fullSrc.split('?')[0].split('.').pop() || '').toLowerCase();
+                const mimeMap = {
+                    mp3: 'audio/mpeg',
+                    wav: 'audio/wav',
+                    ogg: 'audio/ogg',
+                    m4a: 'audio/mp4',
+                    aac: 'audio/aac',
+                    flac: 'audio/flac',
+                    webm: 'audio/webm'
+                };
+                const mime = mimeMap[ext] || 'audio/mpeg';
+                const playUrl = `/api/media/play?path=${encodeURIComponent(fullSrc.replace(/^\/+/, ''))}`;
+                fetch(playUrl, { headers: { 'X-CNX-Player': '1' }, credentials: 'same-origin' })
+                    .then(r => {
+                        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                        return r.arrayBuffer();
+                    })
+                    .then(buf => {
+                        if (seq !== this._audioFetchSeq) return;
+                        if (this._currentBlobUrl) {
+                            try { URL.revokeObjectURL(this._currentBlobUrl); } catch (_) {}
+                            this._currentBlobUrl = null;
+                        }
+                        const blobUrl = URL.createObjectURL(new Blob([buf], { type: mime }));
+                        this._currentBlobUrl = blobUrl;
+                        this.audio.src = blobUrl;
+                        this.audio.load();
+                        if (startTime !== null && !isNaN(startTime) && startTime > 0) {
+                            this.audio.currentTime = startTime;
+                        }
+                        return this.audio.play();
+                    })
+                    .then(() => {
+                        if (seq !== this._audioFetchSeq) return;
+                        this.isPlaying = true;
+                        localStorage.setItem('cybernexus_juke_intent', 'playing');
+                        this._notifyListeners();
+                    })
+                    .catch(err => {
+                        if (seq === this._audioFetchSeq) {
+                            console.log('[JukeboxEngine] Lỗi phát nhạc qua Blob stream:', err);
+                        }
+                    });
+                return;
             }
 
             if (startTime !== null && !isNaN(startTime) && startTime > 0) {
@@ -455,7 +500,7 @@
                 this.init();
                 if (!track || !track.file_path) return;
                 const fullSrc = track.file_path.startsWith('/') ? track.file_path : ('/' + track.file_path);
-                if (this.currentTrack && this.currentTrack.file_path === track.file_path && this.audio && this.audio.getAttribute('data-current-src') === fullSrc && !this.audio.paused) {
+                if (this.currentTrack && this.currentTrack.file_path === track.file_path && this.audio && this.audio.getAttribute('data-src') === fullSrc && !this.audio.paused) {
                     return;
                 }
                 this.currentTrack = track;
@@ -472,7 +517,7 @@
             }
         },
 
-        play() {
+        play(fromRemote = false) {
             this.init();
             localStorage.setItem('cybernexus_juke_intent', 'playing');
             if (!this.isLeader) {
@@ -481,9 +526,17 @@
                 this._resumeLocalAudio();
             }
             this._broadcast({ type: 'COMMAND_PLAY' });
+            if (!fromRemote) {
+                fetch('/api/media/jukebox/playback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'sync_state', is_playing: true })
+                }).catch(() => {});
+            }
         },
 
-        pause() {
+        pause(fromRemote = false) {
+            this._audioFetchSeq = (this._audioFetchSeq || 0) + 1;
             localStorage.setItem('cybernexus_juke_intent', 'paused');
             this.isPlaying = false;
             if (this.audio) {
@@ -491,6 +544,13 @@
             }
             this._broadcast({ type: 'COMMAND_PAUSE' });
             this._notifyListeners();
+            if (!fromRemote) {
+                fetch('/api/media/jukebox/playback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'sync_state', is_playing: false })
+                }).catch(() => {});
+            }
         },
 
         async skip() {
@@ -604,6 +664,25 @@
             if (this.queue.length > prevQueueCount && prevQueueCount > 0) {
                 const latest = this.queue[this.queue.length - 1];
                 this.onCustomerSongAdded(latest);
+            }
+
+            // Apply remote Play/Pause/Volume commands sent from mobile controller
+            if (typeof data.remote_cmd_seq === 'number') {
+                if (this._lastRemoteSeq === undefined) {
+                    this._lastRemoteSeq = data.remote_cmd_seq;
+                } else if (data.remote_cmd_seq > this._lastRemoteSeq) {
+                    this._lastRemoteSeq = data.remote_cmd_seq;
+                    if (this.isLeader) {
+                        if (typeof data.remote_volume === 'number' && data.remote_volume >= 0 && Math.round(this.volume * 100) !== data.remote_volume) {
+                            this.setVolume(data.remote_volume);
+                        }
+                        if (data.is_playing === false && this.isPlaying) {
+                            this.pause(true);
+                        } else if (data.is_playing === true && !this.isPlaying) {
+                            this.play(true);
+                        }
+                    }
+                }
             }
 
             this._notifyListeners();

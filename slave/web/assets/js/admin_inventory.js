@@ -576,7 +576,7 @@ Object.assign(Admin, {
                     ? imgItem.base64
                     : await this.preprocessInvoiceImageForOcr(imgItem.base64, 1600);
 
-                const res = await fetch('api/operations.php?action=ai_parse_invoice', {
+                const res = await fetch('api/operations?action=ai_parse_invoice', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -969,7 +969,7 @@ Object.assign(Admin, {
         }
 
         try {
-            const res = await fetch('api/operations.php?action=batch_import_materials', {
+            const res = await fetch('api/operations?action=batch_import_materials', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1008,7 +1008,7 @@ Object.assign(Admin, {
     async openStockTransactionModal(type = 'import', matId = null) {
         if (!Array.isArray(this.materialsList) || this.materialsList.length === 0) {
             try {
-                const res = await fetch('api/operations.php?action=get_materials&category=all');
+                const res = await fetch('api/operations?action=get_materials&category=all');
                 const data = await res.json();
                 if (data && data.success) this.materialsList = data.materials || [];
             } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('admin_inventory.js', e) : console.debug('admin_inventory.js', e)); }
@@ -1102,7 +1102,7 @@ Object.assign(Admin, {
         }
 
         try {
-            const res = await fetch('api/operations.php?action=create_material_transaction', {
+            const res = await fetch('api/operations?action=create_material_transaction', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1150,7 +1150,7 @@ Object.assign(Admin, {
 
     async loadSupplierFinance() {
         try {
-            const res = await fetch('api/operations.php?action=get_supplier_finance');
+            const res = await fetch('api/operations?action=get_supplier_finance');
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.message || (window.cnxT?window.cnxT('js.s_inv.a07fc1c7','Không thể tải dữ liệu nhà cung cấp.'):'Không thể tải dữ liệu nhà cung cấp.'));
             this.supplierFinanceState = {
@@ -1237,7 +1237,7 @@ Object.assign(Admin, {
             note: document.getElementById('supplier-form-note').value.trim()
         };
         try {
-            const res = await fetch('api/operations.php?action=save_supplier', {
+            const res = await fetch('api/operations?action=save_supplier', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
             });
             const data = await res.json();
@@ -1277,7 +1277,7 @@ Object.assign(Admin, {
             note: document.getElementById('supplier-payment-note').value.trim()
         };
         try {
-            const res = await fetch('api/operations.php?action=record_supplier_payment', {
+            const res = await fetch('api/operations?action=record_supplier_payment', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
             });
             const data = await res.json();
@@ -1304,7 +1304,7 @@ Object.assign(Admin, {
         const type = document.getElementById('hist-type-select')?.value || 'all';
 
         try {
-            const res = await fetch(`api/operations.php?action=get_transactions&period=${period}&type=${type}`);
+            const res = await fetch(`api/operations?action=get_transactions&period=${period}&type=${type}`);
             const data = await res.json();
             if (!data.success) return;
 
@@ -1389,7 +1389,7 @@ Object.assign(Admin, {
             params.set('page', String(Math.max(1, page || 1)));
             params.set('page_size', '50');
 
-            const res = await fetch(`api/operations.php?action=get_payroll&${params.toString()}`);
+            const res = await fetch(`api/operations?action=get_payroll&${params.toString()}`);
             const data = await res.json();
             if (!data.success) return;
 
@@ -1617,7 +1617,7 @@ Object.assign(Admin, {
             const params = this._payrollFilterParams();
             params.set('page', String(Math.max(1, page || 1)));
             params.set('page_size', '50');
-            const res = await fetch(`api/operations.php?action=get_payroll&${params.toString()}`);
+            const res = await fetch(`api/operations?action=get_payroll&${params.toString()}`);
             const data = await res.json();
             if (!data.success) return;
 
@@ -1773,7 +1773,7 @@ Object.assign(Admin, {
         try {
             const params = this._payrollFilterParams();
             params.set('limit', 'all');
-            const res = await fetch(`api/operations.php?action=get_payroll&${params.toString()}`);
+            const res = await fetch(`api/operations?action=get_payroll&${params.toString()}`);
             const data = await res.json();
             if (!data.success) throw new Error(data.error || (window.cnxT?window.cnxT('js.s_inv.1ed26ab3','Không thể tải dữ liệu xuất PDF'):'Không thể tải dữ liệu xuất PDF'));
             const fullRows = data.attendance_records || [];
@@ -1870,7 +1870,7 @@ Object.assign(Admin, {
             return;
         }
         try {
-            const res = await fetch('api/operations.php?action=save_attendance_record', {
+            const res = await fetch('api/operations?action=save_attendance_record', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1904,7 +1904,7 @@ Object.assign(Admin, {
             return;
         }
         try {
-            const res = await fetch('api/operations.php?action=delete_attendance_record', {
+            const res = await fetch('api/operations?action=delete_attendance_record', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id: attId, edit_reason: String(reason).trim() })
@@ -1922,7 +1922,7 @@ Object.assign(Admin, {
         const month = document.getElementById('payroll-month-input')?.value || this._payrollMonth || '';
         if (!month) return;
         try {
-            const res = await fetch('api/operations.php?action=save_payroll_cycle', {
+            const res = await fetch('api/operations?action=save_payroll_cycle', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ month })
@@ -1942,7 +1942,7 @@ Object.assign(Admin, {
         const ok = await window.cnxConfirm(`${window.cnxT?window.cnxT('js.s_inv.bc80e4f2','Khóa sổ kỳ lương tháng'):'Khóa sổ kỳ lương tháng'} ${month}${window.cnxT?window.cnxT('js.s_inv.12fcbb6f','? Sau khi khóa sẽ không thể sửa/xóa công tháng này trừ khi mở khóa.'):'? Sau khi khóa sẽ không thể sửa/xóa công tháng này trừ khi mở khóa.'}`, { title: (window.cnxT?window.cnxT('ui.admin_html.button_06fef539','Khóa Sổ Kỳ Lương'):'Khóa Sổ Kỳ Lương') });
         if (!ok) return;
         try {
-            const res = await fetch('api/operations.php?action=lock_payroll_cycle', {
+            const res = await fetch('api/operations?action=lock_payroll_cycle', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ month })
@@ -1960,7 +1960,7 @@ Object.assign(Admin, {
         const month = document.getElementById('payroll-month-input')?.value || this._payrollMonth || '';
         if (!month) return;
         try {
-            const res = await fetch('api/operations.php?action=unlock_payroll_cycle', {
+            const res = await fetch('api/operations?action=unlock_payroll_cycle', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ month })
@@ -1981,7 +1981,7 @@ Object.assign(Admin, {
         if (methodInput === null) return;
         const paidMethod = String(methodInput).trim().toLowerCase() === 'cash' ? 'cash' : 'banking';
         try {
-            const res = await fetch('api/operations.php?action=mark_payroll_paid', {
+            const res = await fetch('api/operations?action=mark_payroll_paid', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ month, paid_method: paidMethod })
@@ -2027,7 +2027,7 @@ Object.assign(Admin, {
         const note = document.getElementById('padj-note')?.value.trim() || '';
 
         try {
-            const res = await fetch('api/operations.php?action=save_payroll_cycle', {
+            const res = await fetch('api/operations?action=save_payroll_cycle', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2107,7 +2107,7 @@ Object.assign(Admin, {
         }
 
         try {
-            const res = await fetch('api/operations.php?action=update_hourly_rate', {
+            const res = await fetch('api/operations?action=update_hourly_rate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ user_id: userId, hourly_rate: rate })
@@ -2129,7 +2129,7 @@ Object.assign(Admin, {
     // 8.6 Shift Configuration & Auto-closing
     async loadShiftSettings() {
         try {
-            const res = await fetch('api/operations.php?action=get_shift_settings');
+            const res = await fetch('api/operations?action=get_shift_settings');
             const data = await res.json();
             if (!data.success || !data.data) return;
 
@@ -2188,7 +2188,7 @@ Object.assign(Admin, {
         };
 
         try {
-            const res = await fetch('api/operations.php?action=save_shift_settings', {
+            const res = await fetch('api/operations?action=save_shift_settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)

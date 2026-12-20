@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CyberNexus Partner — Sổ Tay Vận Hành Dành Cho Đại Lý Phân Phối</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --bg2: #0b1120;
+    --panel: rgba(15, 23, 42, 0.9);
+    --panel-2: rgba(30, 41, 59, 0.72);
+    --border: rgba(148, 163, 184, 0.16);
+    --border-teal: rgba(45, 212, 191, 0.35);
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --muted: #94a3b8;
+    --teal: #2dd4bf;
+    --emerald: #34d399;
+    --sky: #38bdf8;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --violet: #a78bfa;
+  }
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --bg2: #e2e8f0;
+    --panel: rgba(255, 255, 255, 0.96);
+    --panel-2: #f8fafc;
+    --border: rgba(15, 23, 42, 0.12);
+    --border-teal: rgba(13, 148, 136, 0.35);
+    --text: #1e293b;
+    --text-strong: #0f172a;
+    --muted: #64748b;
+    --teal: #0d9488;
+    --emerald: #059669;
+    --sky: #0284c7;
+    --amber: #d97706;
+    --rose: #e11d48;
+    --violet: #7c3aed;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  body {
+    background-image:
+      radial-gradient(ellipse at 12% 8%, rgba(45, 212, 191, 0.12), transparent 45%),
+      radial-gradient(ellipse at 88% 12%, rgba(56, 189, 248, 0.10), transparent 45%);
+  }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 270px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 20px 14px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+  .brand-badge {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #14b8a6, #0ea5e9);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 900; font-size: 16px;
+  }
+  .brand-title { font-weight: 800; color: var(--text-strong); font-size: 14px; }
+  .brand-sub { font-size: 11px; color: var(--teal); font-weight: 600; }
+  .toc a {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    transition: all 0.15s;
+  }
+  .toc a:hover, .toc a.active {
+    background: rgba(45, 212, 191, 0.12);
+    color: var(--teal);
+  }
+  .theme-btn {
+    margin-top: 16px;
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .main {
+    flex: 1;
+    padding: 28px 36px 60px;
+    max-width: 1040px;
+  }
+  .hero {
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(14, 165, 233, 0.12));
+    border: 1px solid var(--border-teal);
+    border-radius: 18px;
+    padding: 24px 28px;
+    margin-bottom: 24px;
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 24px; color: var(--text-strong); }
+  .hero p { margin: 0; color: var(--muted); }
+  .section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 24px;
+    margin-bottom: 20px;
+  }
+  .section h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+    color: var(--teal);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .section h3 { margin: 16px 0 8px; font-size: 15px; color: var(--text-strong); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .card-title { font-weight: 700; color: var(--text-strong); margin-bottom: 6px; font-size: 13.5px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 700;
+  }
+  .b-teal { background: rgba(45, 212, 191, 0.16); color: var(--teal); }
+  .b-emerald { background: rgba(52, 211, 153, 0.16); color: var(--emerald); }
+  .b-amber { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+  .b-sky { background: rgba(56, 189, 248, 0.16); color: var(--sky); }
+  .b-rose { background: rgba(251, 113, 133, 0.16); color: var(--rose); }
+  .step-list { list-style: none; padding: 0; margin: 0; }
+  .step-list li {
+    position: relative;
+    padding: 10px 12px 10px 42px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 10px;
+  }
+  .step-num {
+    position: absolute; left: 12px; top: 10px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--teal); color: #042f2e;
+    font-weight: 900; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-strong); background: var(--panel-2); font-weight: 700; }
+  .tip {
+    background: rgba(56, 189, 248, 0.1);
+    border-left: 4px solid var(--sky);
+    padding: 12px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 12px;
+    font-size: 13px;
+  }
+  .warn {
+    background: rgba(251, 191, 36, 0.1);
+    border-left: 4px solid var(--amber);
+    padding: 12px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 12px;
+    font-size: 13px;
+  }
+  code {
+    background: rgba(148, 163, 184, 0.18);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: var(--sky);
+  }
+  @media (max-width: 860px) {
+    .layout { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: static; }
+    .main { padding: 18px 16px 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">CN</div>
+      <div>
+        <div class="brand-title">CyberNexus Partner</div>
+        <div class="brand-sub">Sổ Tay Vận Hành Đại Lý</div>
+      </div>
+    </div>
+    <nav class="toc">
+      <a href="#sec-overview">1. Cổng /partner &amp; Màn hình</a>
+      <a href="#sec-wallet">2. Ví ký quỹ &amp; Chiết khấu</a>
+      <a href="#sec-create">3. Tạo quán &amp; Cấp Key</a>
+      <a href="#sec-package">4. Nhận bộ cài đặt</a>
+      <a href="#sec-install">5. Cài đặt POS &amp; Kích hoạt</a>
+      <a href="#sec-aftercare">6. Mở Module, Gia hạn &amp; Tái cấp</a>
+      <a href="#sec-tips">7. Tips &amp; Xử lý sự cố</a>
+    </nav>
+    <button class="theme-btn" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'light' ? '' : 'light'">
+      Đổi giao diện Sáng / Tối
+    </button>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>Sổ Tay Vận Hành CyberNexus Partner Portal</h1>
+      <p>Hướng dẫn toàn diện dành cho Đại lý phân phối: hiểu đúng từng chỉ số trên màn hình, quy trình ký quỹ, tạo quán, cấp License Key, tải bộ cài 1-Click, kích hoạt tại quán và hỗ trợ sau bán hàng.</p>
+    </div>
+
+    <section id="sec-overview" class="section">
+      <h2>1. Cổng Đăng Nhập Riêng <code>/partner</code> &amp; Màn Hình Chính</h2>
+      <p>Đại lý đăng nhập tại cổng riêng: <strong><code>https://partner.cybernexus.cloud</code></strong> (hoặc <code>/partner</code>, tách biệt hoàn toàn với cổng SuperAdmin).</p>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span class="badge b-teal">3 Tab Chính</span> Điều hướng gọn gàng</div>
+          <p><strong>Cửa Hàng Của Tôi:</strong> Danh sách quán do đại lý tạo, trạng thái Online/Offline, tải bộ cài đặt, mở module lẻ, gia hạn, tái cấp Key, mở khóa máy, reset PIN.<br>
+          <strong>Sao Kê Ví Ký Quỹ:</strong> Lịch sử nạp tiền, trừ tiền cấp quán, mở module và gia hạn.<br>
+          <strong>Sổ Tay Vận Hành:</strong> Hướng dẫn nhanh quy trình ngay trong Portal.</p>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="badge b-emerald">4 Thẻ KPI</span> Chỉ số của riêng Đại lý</div>
+          <p><strong>Hạng &amp; Chiết Khấu:</strong> Cấp bậc &amp; % giảm giá hiện tại.<br>
+          <strong>Số Dư Ví Ký Quỹ:</strong> Tiền khả dụng để cấp Key, mở Module &amp; gia hạn.<br>
+          <strong>Cửa Hàng Đang Quản Lý:</strong> Tổng số quán của đại lý.<br>
+          <strong>Tổng Chi Tiêu Qua Ví:</strong> Tổng giá trị đã khấu trừ qua ví.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sec-wallet" class="section">
+      <h2>2. Quy trình Ví Ký Quỹ &amp; Chiết Khấu</h2>
+      <ul class="step-list">
+        <li><span class="step-num">1</span><strong>Nạp tiền ký quỹ:</strong> Đại lý chuyển khoản cho CyberNexus theo thỏa thuận hợp đồng. SuperAdmin kiểm tra giao dịch và bấm <strong>Nạp tiền vào ví</strong> cho mã đại lý của bạn.</li>
+        <li><span class="step-num">2</span><strong>Cơ chế khấu trừ tự động:</strong> Khi bạn cấp bản quyền cho 1 quán, hệ thống lấy <em>Giá niêm yết (MSRP) &times; (100% - % Chiết khấu)</em> và trừ trực tiếp vào Ví ký quỹ. Ví dụ gói 3.990.000đ với hạng Vàng (40%) chỉ trừ <strong>2.394.000đ</strong>.</li>
+        <li><span class="step-num">3</span><strong>Đối soát sao kê:</strong> Bấm nút lịch sử (biểu tượng đồng hồ) ở dòng Đại lý để xem chi tiết từng lần nạp tiền, trừ tiền, số dư trước/sau và mã quán tương ứng.</li>
+      </ul>
+      <div class="warn">Lưu ý: Nếu số dư ví nhỏ hơn số tiền thực trừ của gói đã chọn, hệ thống sẽ báo <code>Số dư ví đại lý không đủ</code> và từ chối cấp Key để đảm bảo an toàn tài chính.</div>
+    </section>
+
+    <section id="sec-create" class="section">
+      <h2>3. Quy trình Tạo Quán Mới &amp; Cấp License Key</h2>
+      <ul class="step-list">
+        <li><span class="step-num">1</span>Bấm nút <strong>Cấp Bản Quyền Cho Quán</strong> ở góc trên bên phải (hoặc nút <strong>Cấp Key</strong> trong bảng).</li>
+        <li><span class="step-num">2</span>Điền đầy đủ thông tin khách hàng: <strong>Tên Quán (*)</strong>, <strong>SĐT Chủ Quán (*)</strong>, <strong>Tên Chủ Quán</strong>, <strong>Email</strong>, <strong>Địa Chỉ Lắp Đặt</strong>.</li>
+        <li><span class="step-num">3</span>Chọn <strong>Gói Phần Mềm</strong> (<code>STA</code>, <code>Pro</code>, <code>Pro-Max</code>, <code>Ultra</code>) và <strong>Thời Hạn</strong> (1 tháng / 1 năm / Trọn đời). Kiểm tra bảng tính tiền thực trừ ví bên dưới.</li>
+        <li><span class="step-num">4</span>Bấm <strong>Khấu Trừ Ví &amp; Sinh License Tức Thì</strong>. Hệ thống sẽ trả về ngay <strong>Mã Quán</strong> (VD: <code>GP006</code>) và <strong>License Key</strong> (dạng <code>CBNX-XXXX-XXXX-XXXX-XXXX</code>). Bấm <strong>Copy</strong> để lưu lại.</li>
+      </ul>
+    </section>
+
+    <section id="sec-package" class="section">
+      <h2>4. Quy trình Duyệt, Đóng Gói &amp; Tải Bộ Cài</h2>
+      <p>Quán do Đại lý cấp từ Ví ký quỹ được tự động xác nhận thanh toán (<code>payment_confirmed = 1</code>). Bộ cài được hệ thống đóng gói tự động và đồng bộ link tải về tab <strong>Cửa Hàng Của Tôi</strong>.</p>
+      <table>
+        <thead>
+          <tr><th>Giai đoạn</th><th>Nơi xử lý</th><th>Trạng thái hiển thị</th><th>Việc Đại lý cần làm</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Vừa cấp Key</strong></td>
+            <td>Cổng <code>/partner</code></td>
+            <td><span class="badge b-amber">Chờ Đóng Gói</span></td>
+            <td>Gửi Mã quán + Key cho kỹ thuật chuẩn bị máy tại quán.</td>
+          </tr>
+          <tr>
+            <td><strong>2. Đóng gói &amp; Đồng bộ</strong></td>
+            <td>Hệ thống xử lý trung tâm</td>
+            <td><span class="badge b-sky">Đang đồng bộ Link</span></td>
+            <td>Hệ thống đóng gói <code>CyberNexus_POS_Setup_GPxxx.exe</code> và đồng bộ link tải về cổng Đại lý.</td>
+          </tr>
+          <tr>
+            <td><strong>3. Sẵn sàng tải về</strong></td>
+            <td>Tab <strong>Cửa Hàng Của Tôi</strong></td>
+            <td><span class="badge b-emerald">Tải Bộ Cài</span></td>
+            <td>Bấm nút <strong>Tải Bộ Cài</strong> để tải file <code>.zip</code> trực tiếp.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="tip">Mẹo: Gói cài đặt được nén trong file <code>.zip</code> để tránh trình duyệt hoặc Zalo chặn file <code>.exe</code>. Khi cài tại máy POS của quán, chỉ cần giải nén ra đúng 1 file <code>.exe</code> và bấm đúp để cài.</div>
+    </section>
+
+    <section id="sec-install" class="section">
+      <h2>5. Quy trình Cài Đặt Tại Quán &amp; Kích Hoạt Bản Quyền</h2>
+      <ul class="step-list">
+        <li><span class="step-num">1</span><strong>Giải nén &amp; Chạy cài đặt:</strong> Copy file <code>CyberNexus_POS_Setup_GPxxx.zip</code> vào máy chủ POS của quán, giải nén và chạy file <code>.exe</code> bằng quyền <strong>Run as Administrator</strong>.</li>
+        <li><span class="step-num">2</span><strong>Cài đặt tự động:</strong> Bộ cài tự động cấu hình dịch vụ <code>CyberNexus Slave</code>, cơ sở dữ liệu và mở <strong>Control Center</strong>.</li>
+        <li><span class="step-num">3</span><strong>Kích hoạt &amp; Khóa phần cứng:</strong> Nhập đúng <strong>Mã Quán</strong> + <strong>License Key (CBNX-...)</strong>. Máy chủ Master xác thực và gắn cố định <strong>Machine ID</strong> của máy POS đó vào bản quyền quán.</li>
+        <li><span class="step-num">4</span><strong>Kiểm tra Online:</strong> Quay lại tab <strong>Cửa Hàng Của Tôi</strong> trên Portal Đại lý, quán sẽ hiện trạng thái <span class="badge b-emerald">Online</span> cùng độ trễ (ms).</li>
+      </ul>
+    </section>
+
+    <section id="sec-aftercare" class="section">
+      <h2>6. Mở Module Lẻ, Gia Hạn, Tái Cấp Key &amp; Hỗ Trợ Sau Bán Hàng</h2>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Mở thêm Module lẻ (Trừ ví)</div>
+          <p>Bấm <strong>Mở Module</strong> ở dòng quán &rarr; tick chọn các module chưa bật (xem sẵn giá sau chiết khấu) &rarr; bấm xác nhận để trừ ví và đẩy quyền mới xuống quán ngay lập tức.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Gia hạn gói cước (Trừ ví)</div>
+          <p>Bấm <strong>Gia Hạn</strong> &rarr; chọn 1 tháng / 1 năm / Trọn đời &rarr; tiền sau chiết khấu tự trừ vào ví và cộng dồn ngày hết hạn cho quán.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Tái cấp License Key</div>
+          <p>Khi cần đổi Key mới cho quán: bấm <strong>Tái Cấp Key</strong> để sinh chuỗi <code>CBNX-...</code> mới thay Key cũ và tự động mở khóa Machine ID để kích hoạt lại.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Mở khóa máy &amp; Reset PIN 6 số</div>
+          <p>Dùng icon vi mạch (<strong>Mở khóa máy</strong>) khi quán thay máy POS/cài lại Windows, và icon chiếc khiên (<strong>Reset PIN</strong>) khi chủ quán quên mã PIN 6 số.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sec-tips" class="section">
+      <h2>7. Tips Vận Hành &amp; Xử Lý Sự Cố Nhanh</h2>
+      <ul class="step-list">
+        <li><span class="step-num">!</span><strong>Trạng thái "Chờ Đóng Gói" quá lâu:</strong> Liên hệ Kỹ thuật Master Local kiểm tra hàng đợi đóng gói hoặc bấm làm mới trang <strong>Cửa Hàng Của Tôi</strong> sau 1–2 phút.</li>
+        <li><span class="step-num">!</span><strong>Quán báo lỗi "License đã gắn máy khác":</strong> Dùng nút <strong>Mở khóa phần cứng</strong> trên Portal Đại lý rồi bấm kiểm tra lại bản quyền tại Control Center của quán.</li>
+        <li><span class="step-num">!</span><strong>Bảo mật tài khoản &amp; Bật 2FA (Microsoft Authenticator):</strong> Bấm nút <strong>2FA</strong> trên góc phải thanh điều hướng để quét QR bằng app <strong>Microsoft Authenticator</strong> và lưu 6 mã dự phòng. Không chia sẻ mật khẩu hoặc mã OTP; mọi lần tải bộ cài đều ghi Audit Log.</li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

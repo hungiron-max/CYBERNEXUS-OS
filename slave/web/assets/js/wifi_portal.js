@@ -77,7 +77,7 @@ function switchWifiTab(mode) {
 
     if (gaugeArc && gaugeNeedle) {
         if (isFree) {
-            gaugeArc.style.stroke = '#38bdf8';
+            gaugeArc.style.stroke = '#10b981';
             gaugeArc.style.strokeDashoffset = '82';
             gaugeNeedle.style.transform = 'rotate(-10deg)';
         } else {
@@ -98,8 +98,8 @@ function switchWifiTab(mode) {
 
     if (tierPill) {
         tierPill.className = isFree
-            ? 'px-2.5 py-1 rounded-xl text-[10px] font-black bg-sky-500/20 text-sky-300 border border-sky-400/30'
-            : 'px-2.5 py-1 rounded-xl text-[10px] font-black bg-amber-500/25 text-amber-300 border border-amber-400/40';
+            ? 'px-3 py-1 rounded-full text-[10px] font-black tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+            : 'px-3 py-1 rounded-full text-[10px] font-black tracking-wider bg-amber-500/25 text-amber-300 border border-amber-400/40';
         tierPill.textContent = isFree ? 'FREE' : 'VIP';
     }
 }
@@ -190,8 +190,8 @@ async function unlockWifi(mode) {
         ? { mode: 'vip', order_code: (document.getElementById('wifi-vip-order').value || '').trim() }
         : {
             mode: 'free',
-            customer_name: (document.getElementById('wifi-free-name').value || '').trim(),
-            phone: (document.getElementById('wifi-free-phone').value || '').trim()
+            customer_name: (document.getElementById('wifi-free-name')?.value || '').trim(),
+            phone: (document.getElementById('wifi-free-phone')?.value || '').trim()
         };
 
     try {
@@ -205,7 +205,18 @@ async function unlockWifi(mode) {
         out.className = 'p-3.5 rounded-2xl text-xs font-bold text-center bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 shadow-lg shadow-emerald-500/15';
         const mins = Number(data.minutes || (mode === 'vip' ? _vipMinutes : _freeMinutes));
         const okTitle = _wtx('wifi.unlock_success', null, (window.cnxT?window.cnxT('js.s_wifi.e3c1469a','Kết nối thành công!'):'Kết nối thành công!'));
-        out.innerHTML = `<div class="flex items-center justify-center gap-1.5 text-emerald-300 text-sm mb-1"><i class="fas fa-check-circle"></i> ${escapeHtml(okTitle)}</div><div>${escapeHtml(data.message)}</div><div id="wifi-session-countdown" class="mt-1.5 text-[11px] font-mono text-sky-300"></div>`;
+        const isEn = window.CNX_I18N && window.CNX_I18N.getLang && window.CNX_I18N.getLang() === 'en';
+        let okMsg = data.message || '';
+        if (isEn) {
+            if (window.CNX_I18N && typeof window.CNX_I18N.apiMessage === 'function') {
+                const tr = window.CNX_I18N.apiMessage(okMsg);
+                if (tr && tr !== okMsg) okMsg = tr;
+            }
+            if (/[\u00C0-\u1EF9]/.test(okMsg)) {
+                okMsg = `High-speed WiFi connected (${mins} minutes)! Enjoy your visit.`;
+            }
+        }
+        out.innerHTML = `<div class="flex items-center justify-center gap-1.5 text-emerald-300 text-sm mb-1"><i class="fas fa-check-circle"></i> ${escapeHtml(okTitle)}</div><div>${escapeHtml(okMsg)}</div><div id="wifi-session-countdown" class="mt-1.5 text-[11px] font-mono text-sky-300"></div>`;
         if (_countdownTimer) clearInterval(_countdownTimer);
         let remSec = mins * 60;
         const updateCd = () => {

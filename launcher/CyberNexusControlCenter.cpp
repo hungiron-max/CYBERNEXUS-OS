@@ -42,6 +42,8 @@ constexpr UINT ID_TRAY_START_ALL = 1002;
 constexpr UINT ID_TRAY_STOP_ALL = 1003;
 constexpr UINT ID_TRAY_QUIT = 1004;
 constexpr int CONTROL_PORT = 8599;
+static UINT g_wmTaskbarCreated = 0;
+static bool g_startMinimized = false;
 
 struct LogLine {
     std::string ts;
@@ -485,7 +487,78 @@ void openControlCenterWindow() {
     ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+static std::string getCcPrefsPath() {
+    wchar_t exePath[MAX_PATH] = {0};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    return (fs::path(exePath).parent_path() / "control_center_prefs.json").string();
+}
+
+static void loadCcPrefs() {
+    try {
+        std::ifstream ifs(getCcPrefsPath());
+        if (ifs) {
+            json j = json::parse(ifs, nullptr, false);
+            if (j.is_object() && j.contains("start_minimized") && j["start_minimized"].is_boolean()) {
+                g_startMinimized = j["start_minimized"].get<bool>();
+            }
+        }
+    } catch (...) {}
+}
+
+static void saveCcPrefs() {
+    try {
+        std::ofstream ofs(getCcPrefsPath());
+        if (ofs) {
+            ofs << json({{"start_minimized", g_startMinimized}}).dump(2);
+        }
+    } catch (...) {}
+}
+
+static bool isCcAutostartEnabled() {
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
+        return false;
+    }
+    DWORD type = 0, cb = 0;
+    LONG rc = RegQueryValueExW(hKey, L"CyberNexusControlCenter", nullptr, &type, nullptr, &cb);
+    RegCloseKey(hKey);
+    return (rc == ERROR_SUCCESS && cb > 0);
+}
+
+static bool setCcAutostartEnabled(bool enabled) {
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_SET_VALUE, &hKey) != ERROR_SUCCESS) {
+        return false;
+    }
+    bool ok = false;
+    if (enabled) {
+        wchar_t exePath[MAX_PATH] = {0};
+        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        std::wstring cmd = std::wstring(L"\"") + exePath + L"\"";
+        DWORD bytes = static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t));
+        ok = (RegSetValueExW(hKey, L"CyberNexusControlCenter", 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()), bytes) == ERROR_SUCCESS);
+    } else {
+        LONG rc = RegDeleteValueW(hKey, L"CyberNexusControlCenter");
+        ok = (rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND);
+    }
+    RegCloseKey(hKey);
+    return ok;
+}
+
+static void addOrRestoreTrayIcon() {
+    if (!g_hwnd) return;
+    for (int i = 0; i < 5; ++i) {
+        if (Shell_NotifyIconW(NIM_ADD, &g_nid)) return;
+        if (Shell_NotifyIconW(NIM_MODIFY, &g_nid)) return;
+        Sleep(250);
+    }
+}
+
 LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (g_wmTaskbarCreated != 0 && msg == g_wmTaskbarCreated) {
+        addOrRestoreTrayIcon();
+        return 0;
+    }
     if (msg == WM_TRAYICON) {
         if (lp == WM_LBUTTONDBLCLK) {
             openControlCenterWindow();
@@ -570,8 +643,8 @@ std::string buildControlCenterHtml() {
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CyberNexus OS — Control Center</title>
-<link rel="icon" type="image/png" href="/favicon.png?v=20261118">
-<link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261118">
+<link rel="icon" type="image/png" href="/favicon.png?v=20261216purple">
+<link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261216purple">
 <style>
 :root{color-scheme:dark;--bg:#0b0f19;--card:rgba(22,29,46,.78);--border:rgba(255,255,255,.09);--text:#f1f5f9;--muted:#94a3b8;--green:#10b981;--red:#ef4444;--amber:#f59e0b;--sky:#38bdf8;}
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif}
@@ -623,6 +696,7 @@ button:hover{background:rgba(255,255,255,.13);transform:translateY(-1px)}
       <button class="btn-green" onclick="act('/api/control/start-all')" data-i18n="cc.start_all">▶ Khởi chạy tất cả</button>
       <button onclick="runDiag()" data-i18n="cc.diag_btn">🛡 Kiểm tra Port &amp; Code</button>
       <button id="btn-check-updates" style="position:relative;" onclick="checkUpdates()"><span data-i18n="cc.check_updates">☁ Kiểm tra Update</span><span id="cc-upd-dot" style="display:none;position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:999px;background:#ef4444;border:2px solid #0b1120;box-shadow:0 0 8px #ef4444;"></span></button>
+      <button onclick="openCcSettingsModal()" data-i18n="cc.settings_btn">⚙️ Cấu Hình</button>
       <button class="btn-danger" onclick="quitAll()" data-i18n="cc.quit_all">⏻ Thoát Hệ Thống</button>
     </div>
   </div>
@@ -793,17 +867,19 @@ async function refresh(){
         <div><div class="title" style="font-size:15px">${s.pin_reset_ready ? '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;margin-right:6px" title="Đã nhận file PIN 6 số mặc định từ Master"></span>' : ''}${s.name}</div><div class="sub">${s.work_dir}</div></div>
         <span class="pill ${s.running ? 'on' : 'off'}">${s.running ? 'ĐANG CHẠY' : 'ĐÃ DỪNG'}</span>
       </div>
-      <div class="meta">
+      <div class="meta" style="${s.id === 'master' ? 'grid-template-columns:repeat(4,1fr)' : ''}">
         <div><span>PORT</span><b>${s.port}</b></div>
         <div><span>PID</span><b>${s.pid || '—'}</b></div>
         <div><span>TRẠNG THÁI</span><b>${s.running ? 'Online' : 'Offline'}</b></div>
+        ${s.id === 'master' ? `<div><span>LOCAL ↔ VPS</span><b id="cc-vps-link" style="color:${window._vpsColor || '#94a3b8'}">${window._vpsText || 'Đang kiểm tra...'}</b></div>` : ''}
       </div>
       <div class="actions">
         ${s.running
           ? `<button class="btn-danger" onclick="act('/api/control/stop',{id:'${s.id}'})">■ Dừng</button>
              <button onclick="act('/api/control/restart',{id:'${s.id}'})">↻ Khởi động lại</button>
              <button class="btn-primary" onclick="openKiosk('${s.web_url}')" title="Mở ứng dụng toàn màn hình (F11 để thu nhỏ)">⛶ Open</button>
-             ${s.id === 'master' ? `<button onclick="openKiosk('http://localhost:8500/super_admin?tab=cluster')" title="Mở Bảng Chỉ Huy Cụm Dual-Master (Local ↔ VPS)">🔀 Cụm</button>` : ''}`
+             ${s.id === 'master' ? `<button onclick="act('/api/control/lab-start').then(()=>openKiosk('http://127.0.0.1:8510/super_admin'))" title="Khởi chạy & Mở Sandbox LAB (:8510 — Chỉ 2 DB mẫu: Góc Phố Demo & Si Đô La Test)">🧪 LAB :8510</button>
+             <button onclick="if(confirm('Reset Sandbox LAB (:8510) về đúng 2 DB mẫu (Góc Phố Demo & Si Đô La Test)? Không ảnh hưởng PROD :8500.')) act('/api/control/lab-reset')" title="Khôi phục sạch LAB DB về 2 quán mẫu">♻️ Reset LAB</button>` : ''}`
           : `<button class="btn-green" onclick="act('/api/control/start',{id:'${s.id}'})">▶ Khởi chạy</button>`
         }
         ${s.pin_reset_ready ? `<button class="btn-green" onclick="act('/api/control/open-pin-file')">● Mở File PIN 6 Số</button>` : ''}
@@ -811,6 +887,28 @@ async function refresh(){
     </div>`).join('');
   allLogs = st.logs || [];
   renderLogs();
+  pollVpsLink();
+}
+let _lastVpsCheck = 0;
+async function pollVpsLink(){
+  const now = Date.now();
+  if (now - _lastVpsCheck < 12000) return;
+  _lastVpsCheck = now;
+  try {
+    const r = await api('/api/control/vps-status');
+    if (r && r.online) {
+      window._vpsText = '● Online' + (r.latency_ms ? ` (${r.latency_ms}ms)` : '');
+      window._vpsColor = '#34d399';
+    } else {
+      window._vpsText = '● Offline';
+      window._vpsColor = '#f87171';
+    }
+  } catch(_) {
+    window._vpsText = '● Offline';
+    window._vpsColor = '#f87171';
+  }
+  const el = document.getElementById('cc-vps-link');
+  if (el) { el.textContent = window._vpsText; el.style.color = window._vpsColor; }
 }
 function renderLogs(){
   const f = document.getElementById('log-filter').value;
@@ -827,14 +925,14 @@ async function openKiosk(url){
   }
 }
 async function runDiag(){
-  document.getElementById('diag-status').textContent = 'Đang quét Port, DLL .sig, Web SHA-256 & SQLite...';
+  document.getElementById('diag-status').textContent = 'Đang kiểm tra toàn vẹn hệ thống CyberNexus OS...';
   const [ports, integ] = await Promise.all([api('/api/control/ports'), api('/api/control/integrity')]);
   const box = document.getElementById('diag-box');
   let html = ports.ports.map(p => `<div class="diag-item"><b>Port ${p.port}</b><br>${p.in_use ? `Đang dùng bởi <b>${p.process_name}</b> (PID ${p.pid}) ${!p.is_cybernexus ? `<br><button onclick="act('/api/control/free-port',{port:${p.port}})" style="margin-top:6px;padding:4px 8px;font-size:11px" class="btn-danger">Giải phóng Port</button>` : ''}` : '<span style="color:#34d399">Trống (Sẵn sàng)</span>'}</div>`).join('');
   html += integ.results.filter(r => r.available).map(r => {
     const dllBad = (r.dlls||[]).filter(d=>!d.ok).length;
     const webMod = r.web && r.web.has_manifest ? (r.web.modified.length + r.web.missing.length) : -1;
-    return `<div class="diag-item"><b>Toàn vẹn ${r.service.toUpperCase()}</b><br>SQLite: <b>${r.database}</b><br>DLL .sig: ${r.dlls.length ? (dllBad===0 ? `<span style="color:#34d399">${r.dlls.length}/${r.dlls.length} Hợp lệ</span>` : `<span style="color:#f87171">${dllBad} DLL sai chữ ký!</span>`) : 'N/A'}<br>Web Code: ${webMod===-1 ? 'Chưa có manifest' : (webMod===0 ? `<span style="color:#34d399">${r.web.verified} file chuẩn</span>` : `<span style="color:#fbbf24">${r.web.modified.length} sửa, ${r.web.missing.length} thiếu</span>`)}</div>`;
+    return `<div class="diag-item"><b>Toàn vẹn ${r.service.toUpperCase()}</b><br>Dữ liệu: <b>${r.database}</b><br>Thành phần hệ thống: ${r.dlls.length ? (dllBad===0 ? `<span style="color:#34d399">${r.dlls.length}/${r.dlls.length} Hợp lệ</span>` : `<span style="color:#f87171">${dllBad} thành phần không hợp lệ!</span>`) : 'N/A'}<br>Giao diện Web: ${webMod===-1 ? 'Chưa có manifest' : (webMod===0 ? `<span style="color:#34d399">${r.web.verified} tệp chuẩn</span>` : `<span style="color:#fbbf24">${r.web.modified.length} sửa, ${r.web.missing.length} thiếu</span>`)}</div>`;
   }).join('');
   box.innerHTML = html;
   document.getElementById('diag-status').textContent = 'Đã quét xong lúc ' + new Date().toLocaleTimeString();
@@ -935,6 +1033,45 @@ async function checkUpdates(){
   }
   showCcModal({ title: ccT('cc.ota_check_title', 'Kiểm tra phiên bản OTA'), message: r.summary || 'Hệ thống đang ở phiên bản mới nhất.' });
 }
+async function openCcSettingsModal(){
+  try {
+    const r = await api('/api/control/settings');
+    const ov = document.createElement('div');
+    ov.id = 'cc-settings-modal';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,8,18,0.82);backdrop-filter:blur(8px);';
+    ov.innerHTML = `<div style="width:100%;max-width:480px;border-radius:18px;border:1px solid rgba(56,189,248,0.35);background:linear-gradient(160deg,#0f172a,#090e1c);box-shadow:0 24px 60px rgba(0,0,0,0.7);padding:22px;color:#f1f5f9;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <div style="font-size:16px;font-weight:800;">⚙️ Cấu Hình Control Center</div>
+        <button type="button" onclick="document.getElementById('cc-settings-modal')?.remove()" style="padding:4px 10px;">✕</button>
+      </div>
+      <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:10px;">Khởi Động Cùng Hệ Điều Hành &amp; Khay Hệ Thống (System Tray)</div>
+      <div style="display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" id="cfg-cc-autostart" ${r.autostart ? 'checked' : ''} onchange="saveCcSettings()" style="width:16px;height:16px;accent-color:#10b981;cursor:pointer;">
+          <span>🚀 Khởi động cùng Windows (Tự động chạy khi bật máy)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" id="cfg-cc-start-min" ${r.start_minimized ? 'checked' : ''} onchange="saveCcSettings()" style="width:16px;height:16px;accent-color:#10b981;cursor:pointer;">
+          <span>📥 Thu nhỏ khi khởi động (Chạy ẩn dưới System Tray ngay từ đầu)</span>
+        </label>
+      </div>
+      <div id="cfg-cc-status" style="min-height:20px;margin-top:10px;font-size:12px;color:#34d399;font-weight:600;"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+        <button type="button" class="btn-primary" onclick="document.getElementById('cc-settings-modal')?.remove()">Đóng</button>
+      </div>
+    </div>`;
+    document.body.appendChild(ov);
+  } catch (e) {
+    showCcModal({ title: 'Lỗi', message: 'Không thể tải cấu hình Control Center.' });
+  }
+}
+async function saveCcSettings(){
+  const autostart = !!document.getElementById('cfg-cc-autostart')?.checked;
+  const start_minimized = !!document.getElementById('cfg-cc-start-min')?.checked;
+  const stEl = document.getElementById('cfg-cc-status');
+  const r = await api('/api/control/settings', 'POST', { autostart, start_minimized });
+  if (stEl) stEl.textContent = r.success ? '✓ Đã lưu cấu hình thành công!' : (r.message || 'Lỗi lưu cấu hình');
+}
 async function clearLogs(){ await api('/api/control/clear-logs','POST'); await refresh(); }
 async function quitAll(){
   showCcModal({
@@ -991,7 +1128,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     });
 
     svr.Get("/favicon.ico", [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Cache-Control", "no-store");
         if (g_master.available && !g_slave.available) {
+            fs::path fp = g_master.workDir / "web" / "favicon.ico";
+            if (fs::exists(fp)) {
+                std::ifstream ifs(fp, std::ios::binary);
+                std::string buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+                if (!buf.empty()) { res.set_content(buf, "image/x-icon"); return; }
+            }
             res.set_content(reinterpret_cast<const char*>(CyberNexus::Icons::MASTER_FAVICON_ICO),
                             CyberNexus::Icons::MASTER_FAVICON_ICO_len, "image/x-icon");
         } else {
@@ -1000,7 +1144,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         }
     });
     svr.Get("/favicon.png", [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Cache-Control", "no-store");
         if (g_master.available && !g_slave.available) {
+            fs::path fp = g_master.workDir / "web" / "favicon.png";
+            if (fs::exists(fp)) {
+                std::ifstream ifs(fp, std::ios::binary);
+                std::string buf((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+                if (!buf.empty()) { res.set_content(buf, "image/png"); return; }
+            }
             res.set_content(reinterpret_cast<const char*>(CyberNexus::Icons::MASTER_FAVICON_PNG),
                             CyberNexus::Icons::MASTER_FAVICON_PNG_len, "image/png");
         } else {
@@ -1120,6 +1271,83 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         res.set_content(json({{"success", true}}).dump(), "application/json; charset=utf-8");
     });
 
+    svr.Get("/api/control/vps-status", [](const httplib::Request& req, httplib::Response& res) {
+        if (!requireCcAuth(req, res)) return;
+        bool online = false;
+        int latencyMs = 0;
+        std::string vpsUrl;
+        try {
+            fs::path cfgP = g_master.workDir / "config.json";
+            if (fs::exists(cfgP)) {
+                std::ifstream ifs(cfgP);
+                json cj = json::parse(ifs, nullptr, false);
+                if (cj.is_object()) vpsUrl = cj.value("vps_master_url", "");
+            }
+            if (!vpsUrl.empty()) {
+                auto t0 = std::chrono::steady_clock::now();
+                httplib::Client cli(vpsUrl);
+                cli.set_connection_timeout(3, 0);
+                cli.set_read_timeout(4, 0);
+                if (auto r = cli.Get("/api/health")) {
+                    if (r->status == 200) {
+                        online = true;
+                        latencyMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+                    }
+                }
+            }
+        } catch (...) {}
+        res.set_content(json({{"success", true}, {"online", online}, {"latency_ms", latencyMs}, {"vps_url", vpsUrl}}).dump(), "application/json; charset=utf-8");
+    });
+
+    svr.Post("/api/control/lab-start", [](const httplib::Request& req, httplib::Response& res) {
+        if (!requireCcAuth(req, res)) return;
+        if (!g_master.available) {
+            res.set_content(json({{"success", false}, {"message", "Không tìm thấy cybernexus_master.exe"}}).dump(), "application/json; charset=utf-8");
+            return;
+        }
+        fs::path labCfg = g_master.workDir.parent_path() / "master_lab" / "config_lab.json";
+        if (!fs::exists(labCfg)) {
+            res.set_content(json({{"success", false}, {"message", "Chưa có master_lab/config_lab.json"}}).dump(), "application/json; charset=utf-8");
+            return;
+        }
+        auto pInfo = inspectTcpPort(8510);
+        if (!pInfo.inUse) {
+            std::string cmd = "\"" + g_master.exePath.string() + "\" --config \"" + labCfg.string() + "\"";
+            STARTUPINFOA si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+            PROCESS_INFORMATION pi{};
+            if (CreateProcessA(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, labCfg.parent_path().string().c_str(), &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+                pushLog("master", "Đã khởi chạy Sandbox LAB trên 127.0.0.1:8510 (2 DB mẫu: GP001 & SDL002)", "INFO");
+                Sleep(900);
+            }
+        }
+        res.set_content(json({{"success", true}, {"url", "http://127.0.0.1:8510/super_admin"}}).dump(), "application/json; charset=utf-8");
+    });
+
+    svr.Post("/api/control/lab-reset", [](const httplib::Request& req, httplib::Response& res) {
+        if (!requireCcAuth(req, res)) return;
+        auto pInfo = inspectTcpPort(8510);
+        if (pInfo.inUse && pInfo.pid > 0) {
+            HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pInfo.pid);
+            if (h) { TerminateProcess(h, 0); WaitForSingleObject(h, 2000); CloseHandle(h); }
+            Sleep(400);
+        }
+        fs::path labDbDir = g_master.workDir.parent_path() / "master_lab" / "database";
+        fs::path seedDb = labDbDir / "master_lab_seed.db";
+        fs::path liveDb = labDbDir / "master_lab.db";
+        std::error_code ec;
+        if (fs::exists(seedDb, ec)) {
+            fs::remove(liveDb.string() + "-wal", ec);
+            fs::remove(liveDb.string() + "-shm", ec);
+            fs::copy_file(seedDb, liveDb, fs::copy_options::overwrite_existing, ec);
+            pushLog("master", "Đã Reset Sandbox LAB DB về 2 quán mẫu (Góc Phố Demo & Si Đô La Test)!", "INFO");
+            res.set_content(json({{"success", !ec}, {"message", ec ? ec.message() : "Đã Reset LAB DB sạch sẽ!"}}).dump(), "application/json; charset=utf-8");
+        } else {
+            res.set_content(json({{"success", false}, {"message", "Không tìm thấy master_lab_seed.db"}}).dump(), "application/json; charset=utf-8");
+        }
+    });
+
     svr.Get("/api/control/ports", [](const httplib::Request& req, httplib::Response& res) {
         if (!requireCcAuth(req, res)) return;
         json arr = json::array();
@@ -1154,7 +1382,33 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (!requireCcAuth(req, res)) return;
         std::string summary = "Không tìm thấy manifest OTA cục bộ.";
         bool hasUpdate = false;
-        std::string curVer = "v2.3.0";
+        std::string curVer = "unknown";
+        auto readManifestVer = [](const fs::path& dir) -> std::string {
+            try {
+                fs::path mf = dir / "build_manifest.json";
+                if (fs::exists(mf)) {
+                    std::ifstream ifs(mf);
+                    json mj = json::parse(ifs, nullptr, false);
+                    if (mj.is_object() && !mj.value("app_version", "").empty()) {
+                        return "v" + mj.value("app_version", "");
+                    }
+                }
+                fs::path vp = dir / "version.txt";
+                if (fs::exists(vp)) {
+                    std::ifstream ifs(vp);
+                    std::string vl;
+                    if (std::getline(ifs, vl) && !vl.empty()) return vl;
+                }
+            } catch (...) {}
+            return "";
+        };
+        if (g_slave.available) {
+            std::string v = readManifestVer(g_slave.workDir);
+            if (!v.empty()) curVer = v;
+        } else if (g_master.available) {
+            std::string v = readManifestVer(g_master.workDir);
+            if (!v.empty()) curVer = v;
+        }
         std::string latestVer;
         int activeOrdersCount = 0;
         if (g_master.available) {
@@ -1330,12 +1584,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             std::ofstream ofs(tmpZip, std::ios::binary | std::ios::trunc);
             ofs.write(zr->body.data(), zr->body.size());
         }
-        // Giải nén vào thư mục tạm trước
-        std::wstring psCmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Expand-Archive -LiteralPath '"
-            + tmpZip.wstring() + L"' -DestinationPath '" + stageDir.wstring() + L"' -Force\"";
+        // Giải nén vào thư mục tạm trực tiếp qua tar.exe (CreateProcessW — 0% PowerShell, 0% CMD)
+        std::wstring tarCmd = L"tar.exe -xf \"" + tmpZip.wstring() + L"\" -C \"" + stageDir.wstring() + L"\"";
         STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
         PROCESS_INFORMATION pi{};
-        BOOL ok = CreateProcessW(nullptr, psCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+        BOOL ok = CreateProcessW(nullptr, tarCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
         DWORD ec = 1;
         if (ok) {
             WaitForSingleObject(pi.hProcess, 120000);
@@ -1468,11 +1721,29 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         json body = json::parse(req.body, nullptr, false);
         std::string url = body.value("url", "http://127.0.0.1:8501");
         std::wstring wurl(url.begin(), url.end());
+        bool isMasterUrl = (url.find(":8500") != std::string::npos || url.find(":8510") != std::string::npos ||
+                            url.find("super_admin") != std::string::npos || url.find("/partner") != std::string::npos);
         wchar_t tmpBuf[MAX_PATH] = {0};
         GetTempPathW(MAX_PATH, tmpBuf);
-        fs::path profileDir = fs::path(tmpBuf) / L"cnx_kiosk_profile";
+        fs::path profileDir = fs::path(tmpBuf) / (isMasterUrl ? L"cnx_kiosk_master_profile" : L"cnx_kiosk_profile");
         std::error_code ec;
         fs::create_directories(profileDir, ec);
+
+        // Chọn đúng file .ico theo bảng màu chuẩn của từng ứng dụng (Master Tím #5B21B6, Partner Chàm #3730A3, Slave Admin Đỏ, Bếp Cam, Order Xanh lá, POS Xanh dương)
+        fs::path iconPath;
+        if (isMasterUrl) {
+            iconPath = g_master.workDir / "web" / ((url.find("/partner") != std::string::npos) ? "favicon-partner.ico" : "favicon.ico");
+        } else if (url.find("/admin") != std::string::npos || url.find("/attendance") != std::string::npos) {
+            iconPath = g_slave.workDir / "web" / "favicon-admin.ico";
+        } else if (url.find("/kitchen") != std::string::npos) {
+            iconPath = g_slave.workDir / "web" / "favicon-kitchen.ico";
+        } else if (url.find("/order") != std::string::npos || url.find("/online") != std::string::npos) {
+            iconPath = g_slave.workDir / "web" / "favicon-order.ico";
+        } else if (url.find("/menu") != std::string::npos || url.find("/cfd") != std::string::npos) {
+            iconPath = g_slave.workDir / "web" / "favicon-customer.ico";
+        } else {
+            iconPath = g_slave.workDir / "web" / "favicon.ico";
+        }
 
         auto collectChromeWins = []() {
             std::vector<HWND> list;
@@ -1494,10 +1765,18 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             ShellExecuteW(nullptr, L"open", L"chrome.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
         }
 
-        // Gắn icon CyberNexus (resource 101) lên cửa sổ Edge --app để thay thế icon địa cầu mặc định trên Titlebar & Taskbar
-        std::thread([beforeWins, collectChromeWins]() {
-            HICON hBig = reinterpret_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED));
-            HICON hSmall = reinterpret_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+        // Gắn đúng icon màu theo URL lên cửa sổ Edge --app (KHÔNG ghi đè Master màu Tím bằng resource 101 màu Xanh của Control Center)
+        std::thread([beforeWins, collectChromeWins, iconPath]() {
+            HICON hBig = nullptr;
+            HICON hSmall = nullptr;
+            std::error_code icoEc;
+            if (!iconPath.empty() && fs::exists(iconPath, icoEc)) {
+                std::wstring wIcon = iconPath.wstring();
+                hBig = reinterpret_cast<HICON>(LoadImageW(nullptr, wIcon.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE));
+                hSmall = reinterpret_cast<HICON>(LoadImageW(nullptr, wIcon.c_str(), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+            }
+            if (!hBig) hBig = reinterpret_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED));
+            if (!hSmall) hSmall = reinterpret_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
             if (!hBig && !hSmall) return;
 
             HWND target = nullptr;
@@ -1549,6 +1828,36 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         }
     });
 
+    svr.Get("/api/control/settings", [](const httplib::Request& req, httplib::Response& res) {
+        if (!requireCcAuth(req, res)) return;
+        res.set_content(json({
+            {"success", true},
+            {"autostart", isCcAutostartEnabled()},
+            {"start_minimized", g_startMinimized}
+        }).dump(), "application/json");
+    });
+
+    svr.Post("/api/control/settings", [](const httplib::Request& req, httplib::Response& res) {
+        if (!requireCcAuth(req, res)) return;
+        json body = json::parse(req.body, nullptr, false);
+        if (!body.is_object()) {
+            res.status = 400;
+            res.set_content("{\"success\":false,\"message\":\"Invalid JSON\"}", "application/json");
+            return;
+        }
+        bool autostart = body.value("autostart", isCcAutostartEnabled());
+        bool startMin = body.value("start_minimized", g_startMinimized);
+        bool regOk = setCcAutostartEnabled(autostart);
+        g_startMinimized = startMin;
+        saveCcPrefs();
+        res.set_content(json({
+            {"success", regOk},
+            {"autostart", isCcAutostartEnabled()},
+            {"start_minimized", g_startMinimized},
+            {"message", regOk ? "Đã lưu cấu hình!" : "Không thể ghi Registry Startup"}
+        }).dump(), "application/json");
+    });
+
     svr.Post("/api/control/quit", [](const httplib::Request& req, httplib::Response& res) {
         if (!requireCcAuth(req, res)) return;
         res.set_content("{\"success\":true}", "application/json");
@@ -1565,12 +1874,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         svr.listen("127.0.0.1", CONTROL_PORT);
     });
 
+    loadCcPrefs();
+    g_wmTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+
     WNDCLASSW wc{};
     wc.lpfnWndProc = TrayWndProc;
     wc.hInstance = hInst;
     wc.lpszClassName = L"CyberNexusControlCenterTray";
     RegisterClassW(&wc);
-    g_hwnd = CreateWindowW(wc.lpszClassName, L"CyberNexus Control Center", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hInst, nullptr);
+    g_hwnd = CreateWindowW(wc.lpszClassName, L"CyberNexus Control Center", 0, 0, 0, 0, 0, nullptr, nullptr, hInst, nullptr);
 
     g_nid.cbSize = sizeof(g_nid);
     g_nid.hWnd = g_hwnd;
@@ -1580,9 +1892,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     HICON hAppIcon = LoadIconW(hInst, MAKEINTRESOURCEW(101));
     g_nid.hIcon = hAppIcon ? hAppIcon : LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
     wcscpy_s(g_nid.szTip, L"CyberNexus OS Control Center");
-    Shell_NotifyIconW(NIM_ADD, &g_nid);
+    addOrRestoreTrayIcon();
 
-    openControlCenterWindow();
+    const wchar_t* cmdLine = GetCommandLineW();
+    bool launchMinimized = g_startMinimized || (cmdLine && wcsstr(cmdLine, L"--minimized") != nullptr);
+    if (!launchMinimized) {
+        openControlCenterWindow();
+    }
 
     MSG msg{};
     while (g_running && GetMessageW(&msg, nullptr, 0, 0) > 0) {

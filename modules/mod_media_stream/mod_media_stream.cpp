@@ -9,6 +9,7 @@
 #include <regex>
 #include <iomanip>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include "sqlite3.h"
 #include "embedded_web_assets.hpp"
@@ -21,6 +22,9 @@ private:
     sqlite3* m_db{nullptr};
     std::string m_appVersion{"1.0.0"};
     std::string m_baseDir{"."};
+    std::atomic<bool> m_remotePlaying{false};
+    std::atomic<int> m_remoteVolume{-1};
+    std::atomic<int64_t> m_remoteCmdSeq{0};
 
     // Helper: Execute SQL command
     bool execSql(const std::string& sql) {
@@ -269,7 +273,7 @@ public:
         m.author = "SuperAdmin";
         m.category = "Media";
         m.description = "Phát nhạc/video chuẩn HTTP Range Requests, bộ 10-Band EQ chuyên nghiệp và Jukebox thông minh tương tác 2 chiều cho khách chọn bài tại bàn.";
-        m.monthly_price_vnd = 119000.0;
+        m.monthly_price_vnd = 0.0;
         m.is_core_required = false;
         m.dependencies = {};
         return m;
@@ -416,6 +420,9 @@ public:
                 {"occupied_tables", occupiedTables},
                 {"suggested_volume", suggestedVol},
                 {"auto_dj_mood", autoDjMood},
+                {"is_playing", m_remotePlaying.load()},
+                {"remote_volume", m_remoteVolume.load()},
+                {"remote_cmd_seq", m_remoteCmdSeq.load()},
                 {"server_time", std::time(nullptr)}
             };
             res.set_content(out.dump(), "application/json; charset=utf-8");
@@ -750,6 +757,46 @@ public:
                 res.set_content("{\"success\":true,\"message\":\"Đã xóa bài hát khỏi hàng đợi thành công!\"}", "application/json; charset=utf-8");
             } catch (...) {
                 res.set_content("{\"success\":false,\"message\":\"Lỗi xóa bài hát khỏi hàng đợi!\"}", "application/json; charset=utf-8");
+            }
+        });
+
+        // ==========================================
+        // 5c. POST /api/media/jukebox/playback - Điều khiển Play/Pause/Volume từ xa
+        // ==========================================
+        svr.Post("/api/media/jukebox/playback", [this](const httplib::Request& req, httplib::Response& res) {
+            try {
+                json body = req.body.empty() ? json::object() : json::parse(req.body);
+                std::string act = body.value("action", "toggle");
+                if (act == "play") {
+                    m_remotePlaying.store(true);
+                    m_remoteCmdSeq.fetch_add(1);
+                } else if (act == "pause") {
+                    m_remotePlaying.store(false);
+                    m_remoteCmdSeq.fetch_add(1);
+                } else if (act == "toggle") {
+                    m_remotePlaying.store(!m_remotePlaying.load());
+                    m_remoteCmdSeq.fetch_add(1);
+                } else if (act == "volume") {
+                    int vol = std::clamp(body.value("volume", 65), 0, 100);
+                    m_remoteVolume.store(vol);
+                    m_remoteCmdSeq.fetch_add(1);
+                } else if (act == "sync_state") {
+                    if (body.contains("is_playing") && body["is_playing"].is_boolean()) {
+                        m_remotePlaying.store(body["is_playing"].get<bool>());
+                    }
+                    if (body.contains("volume") && body["volume"].is_number_integer()) {
+                        m_remoteVolume.store(std::clamp(body["volume"].get<int>(), 0, 100));
+                    }
+                }
+                json out = {
+                    {"success", true},
+                    {"is_playing", m_remotePlaying.load()},
+                    {"remote_volume", m_remoteVolume.load()},
+                    {"remote_cmd_seq", m_remoteCmdSeq.load()}
+                };
+                res.set_content(out.dump(), "application/json; charset=utf-8");
+            } catch (...) {
+                res.set_content("{\"success\":false,\"message\":\"Lỗi điều khiển phát nhạc!\"}", "application/json; charset=utf-8");
             }
         });
 

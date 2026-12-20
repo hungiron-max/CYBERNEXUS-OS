@@ -20,6 +20,7 @@ const POS = {
     guestCount: 1,
     note: '',
     storeSettings: {},
+    kdsEnabled: true,
 
     // Initialize POS
     async init() {
@@ -30,6 +31,7 @@ const POS = {
         }
         this.bindEvents();
         await Promise.all([
+            this.loadLicenseFlags(),
             this.loadSettings(),
             this.loadTaxPolicy(),
             this.loadCategories(),
@@ -40,12 +42,35 @@ const POS = {
         this.selectDefaultTable();
         this.startClock();
         this.startNotificationPolling();
+        setTimeout(() => this.preloadPosVoiceTokens(), 1500);
+    },
+
+    // Load module license flags (POS-BASIC-KDS-01: Auto-Adaptive Basic Mode when kitchen_kds is OFF)
+    async loadLicenseFlags() {
+        try {
+            const res = await fetch('/api/license?action=status', { cache: 'no-store' });
+            const json = await res.json();
+            const d = (json && json.data) ? json.data : (json || {});
+            const mods = Array.isArray(d.modules) ? d.modules : [];
+            const blocked = Array.isArray(d.blocked_modules) ? d.blocked_modules : [];
+            if (mods.length > 0 || blocked.length > 0) {
+                this.kdsEnabled = mods.includes('kitchen_kds') && !blocked.includes('kitchen_kds');
+            }
+            window.POS_KDS_ENABLED = this.kdsEnabled;
+            if (!this.kdsEnabled) {
+                document.querySelectorAll('a[href*="kitchen.html"], a[href*="kitchen.php"]').forEach(el => {
+                    el.style.display = 'none';
+                });
+            }
+        } catch (e) {
+            window.POS_KDS_ENABLED = this.kdsEnabled;
+        }
     },
 
     // Load store VAT policy (PAY-06: none | exclusive | inclusive)
     async loadTaxPolicy() {
         try {
-            const res = await fetch('/api/finance.php?action=get_tax_settings', { cache: 'no-store' });
+            const res = await fetch('/api/finance?action=get_tax_settings', { cache: 'no-store' });
             const json = await res.json();
             if (json && json.success && json.data) {
                 const mode = String(json.data.pos_vat_mode || 'none');
@@ -104,7 +129,7 @@ const POS = {
     // Load store settings
     async loadSettings() {
         try {
-            const res = await fetch('api/settings.php');
+            const res = await fetch('api/settings');
             const data = await res.json();
             if (data.success) {
                 this.storeSettings = data.data;
@@ -117,7 +142,7 @@ const POS = {
     // Load categories
     async loadCategories() {
         try {
-            const res = await fetch('api/categories.php');
+            const res = await fetch('api/categories');
             const data = await res.json();
             if (data.success) {
                 this.categories = data.data;
@@ -163,7 +188,7 @@ const POS = {
     // Load products
     async loadProducts() {
         try {
-            const res = await fetch('api/products.php');
+            const res = await fetch('api/products');
             const data = await res.json();
             if (data.success) {
                 this.products = data.data;
@@ -262,8 +287,15 @@ const POS = {
     // Load tables
     async loadTables() {
         try {
-            const res = await fetch('api/tables.php');
+            const [res, olRes] = await Promise.all([
+                fetch('api/tables'),
+                fetch('api/orders?action=online_orders&status=active', { cache: 'no-store' }).catch(() => null)
+            ]);
             const data = await res.json();
+            if (olRes && olRes.ok) {
+                const olJson = await olRes.json().catch(() => null);
+                this.onlineOrders = (olJson && olJson.success && Array.isArray(olJson.data)) ? olJson.data : [];
+            }
             if (data.success) {
                 const oldTables = this.tables || [];
                 this.tables = data.data;
@@ -318,13 +350,14 @@ const POS = {
             const isPaid = (tbl.payment_status === 'paid' || Boolean(tbl.paid_at));
             const isActive = this.currentTable && this.currentTable.id === tbl.id ? 'active-table' : '';
             const statusClass = isOccupied ? (isPaid ? 'occupied-paid' : 'occupied') : 'free';
+            const kdsOn = this.kdsEnabled !== false;
             const kStatus = (tbl.kitchen_status || '').toLowerCase();
-            const isReady = kStatus === 'ready';
-            const isServed = kStatus === 'served' || Boolean(tbl.served_at);
-            const isInKitchen = isOccupied && !isReady && !isServed && !['awaiting_waiter', 'awaiting_payment', 'awaiting_kitchen_push', 'cancel_requested'].includes(kStatus);
+            const isReady = kdsOn && kStatus === 'ready';
+            const isServed = kdsOn && (kStatus === 'served' || Boolean(tbl.served_at));
+            const isInKitchen = kdsOn && isOccupied && !isReady && !isServed && !['awaiting_waiter', 'awaiting_payment', 'awaiting_kitchen_push', 'cancel_requested'].includes(kStatus);
             const elapsedMins = Number(tbl.kitchen_elapsed_minutes || 0);
             const kitchenSla = Number(tbl.kitchen_sla_minutes || 10);
-            const isOverdueKitchen = isInKitchen && elapsedMins >= kitchenSla;
+            const isOverdueKitchen = kdsOn && isInKitchen && elapsedMins >= kitchenSla;
             const rushCount = Number(tbl.rush_count || 0);
             const orderId = Number(tbl.active_order_id || tbl.order_id || 0);
 
@@ -361,7 +394,9 @@ const POS = {
                     } else if (isServed) {
                         subtitle = `${amountText} ${window.cnxT?window.cnxT('js.s_pos.f363b545','• Đã bưng'):'• Đã bưng'}`;
                     } else {
-                        subtitle = `${amountText} ${window.cnxT?window.cnxT('js.s_pos.a4788ce2','• Đang nấu'):'• Đang nấu'}`;
+                        subtitle = kdsOn
+                            ? `${amountText} ${window.cnxT?window.cnxT('js.s_pos.a4788ce2','• Đang nấu'):'• Đang nấu'}`
+                            : `${amountText} • Đang phục vụ`;
                     }
                 } else {
                     subtitle = `${amountText}${countText}`;
@@ -383,19 +418,24 @@ const POS = {
                 ? `<button type="button" onclick="event.stopPropagation(); POS.rushKitchenOrder(${orderId}, '${escapeJsAttr(tbl.code)}', this)" class="px-1.5 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-white font-black text-[10px] shadow shadow-rose-500/40 active:scale-90 flex items-center gap-1 shrink-0 animate-pulse" title="Quá ${elapsedMins} phút chưa xong món - Bấm để hối Bếp"><i class="fas fa-fire"></i> ${rushCount > 0 ? `${window.cnxT?window.cnxT('js.s_ord.77c8da63','Hối ('):'Hối ('}${rushCount})` : (window.cnxT?window.cnxT('js.s_ord.ad20afa8','Hối'):'Hối')}</button>`
                 : '';
 
+            const orderCodeHtml = (isOccupied && tbl.order_code)
+                ? `<div class="text-[9.5px] font-mono text-sky-300/90 truncate leading-tight">${escapeHtml(tbl.order_code)}</div>`
+                : '';
+
             const cardHtml = `
                 <div class="table-card ${statusClass} ${isActive}" onclick="POS.selectTable(${Number(tbl.id)})">
                     <div class="flex items-center justify-between gap-1">
                         <div class="flex items-center flex-wrap gap-0.5">
-                            <span class="font-extrabold text-xs md:text-sm tracking-wide text-white">${escapeHtml(tbl.code)}</span>
+                            <span class="font-extrabold text-xs tracking-wide text-white">${escapeHtml(tbl.code)}</span>
                             ${kitchenBadge}
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
+                        <div class="flex items-center gap-1 shrink-0">
                             ${rushBtnHtml}
                             ${statusDotHtml}
                         </div>
                     </div>
-                    <div class="text-[11px] truncate font-medium mt-1 ${isOccupied ? (isPaid ? 'text-teal-300 font-bold' : 'text-rose-200 font-bold') : 'text-slate-300'}">
+                    ${orderCodeHtml}
+                    <div class="text-[10.5px] truncate font-medium ${isOccupied ? (isPaid ? 'text-teal-300 font-bold' : 'text-rose-200 font-bold') : 'text-slate-300'}">
                         ${subtitle}
                     </div>
                 </div>
@@ -410,6 +450,40 @@ const POS = {
 
         if (mvContainer) mvContainer.innerHTML = mvHtml;
         if (tqContainer) tqContainer.innerHTML = tqHtml;
+
+        const olContainer = document.getElementById('tables-online');
+        if (olContainer) {
+            const olList = this.onlineOrders || [];
+            if (!olList.length) {
+                olContainer.innerHTML = '<span class="text-[10.5px] text-slate-500 px-2 py-1">Chưa có đơn Online (bấm ONLINE để tạo)</span>';
+            } else {
+                olContainer.innerHTML = olList.map((ord, idx) => {
+                    const isPaid = ord.payment_status === 'paid';
+                    const isVerifying = ord.payment_status === 'verifying';
+                    const isWaitPay = ord.kitchen_status === 'awaiting_payment';
+                    const amt = this.formatMoney(ord.total_amount || 0) + 'đ';
+                    const subTxt = isVerifying ? '🔎 Chờ đối soát CK' : (isWaitPay ? '⏳ Chờ TT QR' : amt);
+                    const codeTag = String(ord.order_code || ('OL' + (idx + 1)));
+                    const rawName = String(ord.customer_name || 'Online');
+                    let platTag = 'ONLINE';
+                    let platCls = 'text-sky-300';
+                    if (codeTag.startsWith('GR') || rawName.includes('[GrabFood]')) { platTag = 'GRAB'; platCls = 'text-emerald-300'; }
+                    else if (codeTag.startsWith('SP') || rawName.includes('[ShopeeFood]')) { platTag = 'SHOPEE'; platCls = 'text-orange-300'; }
+                    else if (codeTag.startsWith('BE') || rawName.includes('[BeFood]')) { platTag = 'BE'; platCls = 'text-amber-300'; }
+                    const isSelectedOl = (Number(this.activeOrderId || 0) === Number(ord.id)) ? 'active-table' : '';
+                    return `
+                        <div class="table-card ${isPaid ? 'occupied-paid' : 'occupied'} ${isSelectedOl}" onclick="POS.selectOnlineOrder(${Number(ord.id)})" title="${escapeHtml(rawName)}">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-extrabold text-[10px] tracking-wide ${platCls} truncate">OL${idx + 1} · ${platTag}</span>
+                                <span class="w-2 h-2 rounded-full shrink-0 ${isPaid ? 'bg-teal-400' : (isVerifying ? 'bg-emerald-400 animate-ping' : 'bg-amber-400')}"></span>
+                            </div>
+                            <div class="text-[9px] font-mono text-sky-300/90 truncate leading-tight">${escapeHtml(codeTag)}</div>
+                            <div class="text-[9.5px] truncate font-bold ${isPaid ? 'text-teal-300' : (isVerifying ? 'text-emerald-300' : 'text-amber-200')}">${subTxt}</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
 
         // Compute counts for mobile badges & overview
         const occupiedList = (this.tables || []).filter(t => t.status === 'occupied' || Boolean(t.active_order_id || t.order_id));
@@ -525,13 +599,14 @@ const POS = {
         list.forEach(tbl => {
             const isOccupied = tbl.status === 'occupied' || Boolean(tbl.active_order_id || tbl.order_id);
             const isPaid = (tbl.payment_status === 'paid' || Boolean(tbl.paid_at));
+            const kdsOn = this.kdsEnabled !== false;
             const kStatus = (tbl.kitchen_status || '').toLowerCase();
-            const isReady = kStatus === 'ready';
-            const isServed = kStatus === 'served' || Boolean(tbl.served_at);
-            const isInKitchen = isOccupied && !isReady && !isServed && !['awaiting_waiter', 'awaiting_payment', 'awaiting_kitchen_push', 'cancel_requested'].includes(kStatus);
+            const isReady = kdsOn && kStatus === 'ready';
+            const isServed = kdsOn && (kStatus === 'served' || Boolean(tbl.served_at));
+            const isInKitchen = kdsOn && isOccupied && !isReady && !isServed && !['awaiting_waiter', 'awaiting_payment', 'awaiting_kitchen_push', 'cancel_requested'].includes(kStatus);
             const elapsedMins = Number(tbl.kitchen_elapsed_minutes || 0);
             const kitchenSla = Number(tbl.kitchen_sla_minutes || 10);
-            const isOverdueKitchen = isInKitchen && elapsedMins >= kitchenSla;
+            const isOverdueKitchen = kdsOn && isInKitchen && elapsedMins >= kitchenSla;
             const rushCount = Number(tbl.rush_count || 0);
             const orderId = Number(tbl.active_order_id || tbl.order_id || 0);
             const isCurrent = this.currentTable && this.currentTable.id === tbl.id;
@@ -561,7 +636,7 @@ const POS = {
                                 ` : `
                                     <span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold border border-rose-500/40 animate-pulse whitespace-nowrap shrink-0">${window.cnxT?window.cnxT('js.s_pos.0a7dea40','🔥 Chờ TT'):'🔥 Chờ TT'}</span>
                                 `}
-                                ${isReady ? `
+                                ${kdsOn ? (isReady ? `
                                     <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black animate-pulse shadow-sm whitespace-nowrap shrink-0">${window.cnxT?window.cnxT('js.s_pos.3d9462f2','⚡ Bếp Xong'):'⚡ Bếp Xong'}</span>
                                 ` : (isServed ? `
                                     <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 whitespace-nowrap shrink-0">${window.cnxT?window.cnxT('ui.admin_html.th_ca449b27','Đã bưng'):'Đã bưng'}</span>
@@ -570,7 +645,9 @@ const POS = {
                                         <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-85"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-400"></span></span>
                                         Đang làm${elapsedMins > 0 ? ` (${elapsedMins}p)` : ''}
                                     </span>
-                                `)}
+                                `)) : `
+                                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-semibold border border-sky-500/30 whitespace-nowrap shrink-0">Đang phục vụ</span>
+                                `}
                                 ${isOverdueKitchen && orderId > 0 ? `
                                     <button type="button" onclick="event.stopPropagation(); POS.rushKitchenOrder(${orderId}, '${escapeJsAttr(tbl.code)}', this)" class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500 hover:bg-rose-400 text-white font-black shadow shadow-rose-500/40 animate-pulse whitespace-nowrap shrink-0 flex items-center gap-1 active:scale-90">
                                         <i class="fas fa-fire"></i> ${rushCount > 0 ? `${window.cnxT?window.cnxT('js.s_ord.77c8da63','Hối ('):'Hối ('}${rushCount})` : (window.cnxT?window.cnxT('js.s_ord.ad20afa8','Hối'):'Hối')}
@@ -643,7 +720,7 @@ const POS = {
             btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
         }
         try {
-            const res = await fetch('api/orders.php?action=rush_kitchen', {
+            const res = await fetch('api/orders?action=rush_kitchen', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId })
@@ -709,9 +786,27 @@ const POS = {
         }
     },
 
+    async selectOnlineOrder(orderId) {
+        const ord = (this.onlineOrders || []).find(o => Number(o.id) === Number(orderId));
+        if (!ord) return;
+        this.currentTable = {
+            id: 0,
+            code: 'ONLINE',
+            name: ord.customer_name || ord.order_code || 'Đơn Online',
+            area_type: 'ONLINE',
+            order_channel: (ord.order_code || '').startsWith('GR') ? 'grab' : ((ord.order_code || '').startsWith('SP') ? 'shopee' : ((ord.order_code || '').startsWith('BE') ? 'be' : 'online')),
+            active_order_id: ord.id,
+            order_id: ord.id
+        };
+        const tblLabel = document.getElementById('current-table-label');
+        if (tblLabel) tblLabel.innerText = `${ord.order_code || 'ONLINE'} (${ord.customer_name || 'Online'})`;
+        await this.loadOrder(ord.id);
+        this.renderTables();
+    },
+
     async loadOrder(orderId) {
         try {
-            const res = await fetch(`api/orders.php?order_id=${orderId}`);
+            const res = await fetch(`api/orders?order_id=${orderId}`);
             const data = await res.json();
             if (data.success) {
                 if (!data.order || data.order.status === 'cancelled') {
@@ -739,18 +834,31 @@ const POS = {
                 this.vatPercent = parseFloat(data.order.vat_percent || 0);
                 this.note = data.order.note || '';
 
-                this.cart = (data.items || []).map(it => ({
-                    id: it.product_id,
-                    order_item_id: it.id,
-                    code: it.product_code,
-                    name: it.product_name,
-                    unit: it.unit,
-                    price: parseFloat(it.price),
-                    quantity: parseInt(it.quantity),
-                    note: it.note || '',
-                    item_status: it.item_status || (data.order && data.order.kitchen_status) || 'pending',
-                    toppings: it.toppings || []
-                }));
+                this.cart = (data.items || []).map(it => {
+                    const loadedToppings = Array.isArray(it.toppings) ? it.toppings : [];
+                    const loadedTopExtra = loadedToppings.reduce((acc, t) => acc + (parseFloat(t.price) || 0), 0);
+                    const rawPrice = parseFloat(it.price) || 0;
+                    const catalogProd = Array.isArray(this.products)
+                        ? this.products.find(p => Number(p.id) === Number(it.product_id))
+                        : null;
+                    // Backend stores order_items.price = basePrice + topExtra; strip topExtra so renderCart() never double-counts or leaves stale topping price after removal
+                    let basePrice = loadedTopExtra > 0 ? Math.max(0, rawPrice - loadedTopExtra) : rawPrice;
+                    if (loadedTopExtra === 0 && catalogProd && parseFloat(catalogProd.sale_price) > 0 && rawPrice > parseFloat(catalogProd.sale_price)) {
+                        basePrice = parseFloat(catalogProd.sale_price);
+                    }
+                    return {
+                        id: it.product_id,
+                        order_item_id: it.id,
+                        code: it.product_code,
+                        name: it.product_name,
+                        unit: it.unit,
+                        price: basePrice,
+                        quantity: parseInt(it.quantity),
+                        note: it.note || '',
+                        item_status: it.item_status || (data.order && data.order.kitchen_status) || 'pending',
+                        toppings: loadedToppings
+                    };
+                });
 
                 // Update UI inputs
                 const custInput = document.getElementById('cart-customer-name');
@@ -966,6 +1074,12 @@ const POS = {
             }
         });
 
+        const catalogProd = Array.isArray(this.products)
+            ? this.products.find(p => Number(p.id) === Number(item.id))
+            : null;
+        if (catalogProd && parseFloat(catalogProd.sale_price) >= 0) {
+            item.price = parseFloat(catalogProd.sale_price);
+        }
         item.toppings = selectedToppings;
         document.getElementById('topping-modal').classList.remove('open');
         this.renderCart();
@@ -992,7 +1106,9 @@ const POS = {
         if (!cartItemsContainer) return;
 
         const isCashier = this.isCashierRole();
-        const isPaid = this.activeOrderPaymentStatus === 'paid' || (this.currentTable && this.currentTable.payment_status === 'paid');
+        const curSettle = (this.currentTable && this.currentTable.settlement_status) || 'settled';
+        const isPaid = (this.activeOrderPaymentStatus === 'paid' || (this.currentTable && this.currentTable.payment_status === 'paid'))
+            && curSettle !== 'extra_due';
         const btnPrintTemp = document.getElementById('btn-print-temp');
 
         if (this.cart.length === 0) {
@@ -1036,15 +1152,16 @@ const POS = {
             const totAmt = Number(tbl.total_amount || 0);
 
             if (ks === 'awaiting_payment' || ks === 'awaiting_waiter' || ks === 'awaiting_kitchen_push') {
+                const kdsOn = this.kdsEnabled !== false;
                 const canPush = (oType === 'dine_in' || ps === 'paid' || ps === 'cod_approved');
                 html += `
                     <div class="mb-2 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 space-y-2 text-xs">
                         <div class="font-bold text-amber-300 flex items-center justify-between">
-                            <span><i class="fas fa-shield-halved mr-1"></i> ${ks === 'awaiting_waiter' ? 'Đơn QR Tại Bàn chờ duyệt' : (ps === 'verifying' ? 'Khách báo đã CK - Chờ đối soát' : (ps === 'paid' ? 'Đã TT QR - Sẵn sàng Chuyển Bếp' : (window.cnxT?window.cnxT('js.s_pos.eb06b9fe','Đơn QR chờ xác nhận thanh toán'):'Đơn QR chờ xác nhận thanh toán')))}</span>
+                            <span><i class="fas fa-shield-halved mr-1"></i> ${ks === 'awaiting_waiter' ? 'Đơn QR Tại Bàn chờ duyệt' : (ps === 'verifying' ? 'Khách báo đã CK - Chờ đối soát' : (ps === 'paid' ? (kdsOn ? 'Đã TT QR - Sẵn sàng Chuyển Bếp' : 'Đã TT QR - Sẵn sàng Hoàn Tất') : (window.cnxT?window.cnxT('js.s_pos.eb06b9fe','Đơn QR chờ xác nhận thanh toán'):'Đơn QR chờ xác nhận thanh toán')))}</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            ${ps !== 'paid' ? `<button type="button" onclick="POS.confirmOrderPayment(${tbl.order_id}, 'paid')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px]"><i class="fas fa-check mr-1"></i>${window.cnxT?window.cnxT('js.s_pos.3423e79a','Xác nhận Đã Nhận Tiền'):'Xác nhận Đã Nhận Tiền'}</button>` : ''}
-                            <button type="button" onclick="POS.sendOrderToKitchen(${tbl.order_id})" ${canPush ? '' : 'disabled'} class="px-2.5 py-1.5 rounded-lg ${canPush ? 'bg-sky-600 hover:bg-sky-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-bold text-[11px]"><i class="fas fa-fire-burner mr-1"></i>${window.cnxT?window.cnxT('js.s_cust.9a34bc5b','Chuyển Bếp'):'Chuyển Bếp'}</button>
+                            ${ps !== 'paid' ? `<button type="button" onclick="POS.confirmOrderPayment(${tbl.order_id}, 'paid')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px]"><i class="fas fa-check mr-1"></i>${kdsOn ? (window.cnxT?window.cnxT('js.s_pos.3423e79a','Xác nhận Đã Nhận Tiền'):'Xác nhận Đã Nhận Tiền') : 'Xác nhận TT & Hoàn Tất'}</button>` : ''}
+                            ${kdsOn ? `<button type="button" onclick="POS.sendOrderToKitchen(${tbl.order_id})" ${canPush ? '' : 'disabled'} class="px-2.5 py-1.5 rounded-lg ${canPush ? 'bg-sky-600 hover:bg-sky-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-bold text-[11px]"><i class="fas fa-fire-burner mr-1"></i>${window.cnxT?window.cnxT('js.s_cust.9a34bc5b','Chuyển Bếp'):'Chuyển Bếp'}</button>` : ''}
                         </div>
                     </div>
                 `;
@@ -1089,7 +1206,7 @@ const POS = {
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <h5 class="text-sm font-bold text-slate-100 truncate">${escapeHtml(item.name)}</h5>
-                                ${item.order_item_id ? (() => {
+                                ${(item.order_item_id && this.kdsEnabled !== false) ? (() => {
                                     const ist = item.item_status || this.activeOrderKitchenStatus || 'pending';
                                     if (ist === 'served') return '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold shrink-0">✓ Đã bưng</span>';
                                     if (ist === 'ready') return '<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9px] font-bold shrink-0">Xong</span>';
@@ -1169,7 +1286,9 @@ const POS = {
         // Paid status banner & checkout button handling
         if (isPaid) {
             const kStatus = this.activeOrderKitchenStatus || (this.currentTable ? this.currentTable.kitchen_status : 'pending');
-            const kText = kStatus === 'ready' ? 'Bếp đã xong • Chờ bưng' : (kStatus === 'served' ? 'Đã bưng ra bàn' : (window.cnxT?window.cnxT('js.s_pos.72477981','Bếp đang chế biến'):'Bếp đang chế biến'));
+            const kText = (this.kdsEnabled === false)
+                ? 'Đã hoàn tất'
+                : (kStatus === 'ready' ? 'Bếp đã xong • Chờ bưng' : (kStatus === 'served' ? 'Đã bưng ra bàn' : (window.cnxT?window.cnxT('js.s_pos.72477981','Bếp đang chế biến'):'Bếp đang chế biến')));
             cartItemsContainer.innerHTML = `
                 <div class="p-2.5 rounded-xl bg-teal-950/70 border border-teal-500/40 text-teal-300 flex items-center justify-between text-xs font-bold mb-2 shadow-md">
                     <div class="flex items-center gap-1.5">
@@ -1256,8 +1375,11 @@ const POS = {
         if (!this.currentTable || this.cart.length === 0) return;
 
         const payload = {
+            order_id: this.activeOrderId || 0,
             table_id: this.currentTable.id,
             table_code: this.currentTable.code,
+            order_mode: this.currentTable.area_type === 'ONLINE' ? 'delivery' : '',
+            order_channel: this.currentTable.order_channel || '',
             customer_name: this.customerName,
             guest_count: this.guestCount,
             items: this.cart,
@@ -1271,7 +1393,7 @@ const POS = {
         };
 
         try {
-            const res = await fetch('api/orders.php?action=save_order', {
+            const res = await fetch('api/orders?action=save_order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1279,6 +1401,13 @@ const POS = {
             const data = await res.json();
             if (data.success) {
                 this.activeOrderId = data.order_id;
+                if (data.order_code) {
+                    const codeDisplay = document.getElementById('order-code-display');
+                    if (codeDisplay) codeDisplay.innerText = data.order_code;
+                }
+                if (data.payment_status && !this.activeOrderPaymentStatus) {
+                    this.activeOrderPaymentStatus = data.payment_status;
+                }
                 this.loadTables();
             }
         } catch (e) {
@@ -1367,7 +1496,7 @@ const POS = {
 
         try {
             if (this.activeOrderId) {
-                const res = await fetch('api/orders.php?action=cancel_order', {
+                const res = await fetch('api/orders?action=cancel_order', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1464,7 +1593,7 @@ const POS = {
         if (!box) return;
         const subtotal = this.cart.reduce((s, it) => s + (it.price + (it.toppings || []).reduce((a, t) => a + (parseFloat(t.price) || 0), 0)) * it.quantity, 0);
         try {
-            const res = await fetch(`api/promotions.php?action=active&subtotal=${subtotal}`).then(r => r.json());
+            const res = await fetch(`api/promotions?action=active&subtotal=${subtotal}`).then(r => r.json());
             if (!res || !res.success || !Array.isArray(res.data) || res.data.length === 0) {
                 box.innerHTML = (window.cnxT?window.cnxT('js.s_pos.d4867400','<span class="text-slate-500 italic">Chưa có chương trình KM nào đang bật.</span>'):'<span class="text-slate-500 italic">Chưa có chương trình KM nào đang bật.</span>');
                 return;
@@ -1483,6 +1612,27 @@ const POS = {
                 }
             }
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('pos.js', e) : console.debug('pos.js', e)); }
+    },
+
+    async confirmOnlineTransfer(orderId, orderCode) {
+        if (!orderId) return;
+        if (!(await window.cnxConfirm(`Xác nhận đã nhận đủ tiền chuyển khoản cho đơn ${orderCode || ('#' + orderId)} và đẩy xuống Bếp ngay?`))) return;
+        try {
+            const res = await fetch('api/orders?action=confirm_payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId, mode: 'paid', payment_method: 'banking', push_to_kitchen: true })
+            }).then(r => r.json());
+            if (!res || !res.success) {
+                alert((res && res.message) || 'Không thể xác nhận thanh toán!');
+                return;
+            }
+            if (typeof this.showToast === 'function') this.showToast(res.message || 'Đã xác nhận tiền vào & Chuyển Bếp!', 'success');
+            await Promise.all([this.loadTables(), this.loadPosAlerts()]);
+            if (Number(this.activeOrderId || 0) === Number(orderId)) await this.loadOrder(orderId);
+        } catch (e) {
+            alert('Lỗi kết nối: ' + (e.message || ''));
+        }
     },
 
     setDiscountType(type) {
@@ -1574,7 +1724,7 @@ const POS = {
 
     async doSwitchTable(targetTableId) {
         try {
-            const res = await fetch('api/tables.php?action=switch_table', {
+            const res = await fetch('api/tables?action=switch_table', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1646,7 +1796,7 @@ const POS = {
         if (!code) return;
         const subtotal = this.cart.reduce((s, it) => s + (it.price + (it.toppings || []).reduce((a, t) => a + (parseFloat(t.price) || 0), 0)) * it.quantity, 0);
         try {
-            const res = await fetch('api/promotions.php?action=validate', {
+            const res = await fetch('api/promotions?action=validate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ promo_code: code, subtotal })
@@ -1672,7 +1822,7 @@ const POS = {
         }
 
         try {
-            const res = await fetch('api/tables.php?action=merge_table', {
+            const res = await fetch('api/tables?action=merge_table', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1714,7 +1864,11 @@ const POS = {
 
         const afterDiscount = Math.max(0, subtotal - discountAmount);
         const vatAmount = (afterDiscount * Math.max(0, this.vatPercent)) / 100;
-        const total = Math.round(afterDiscount + vatAmount);
+        const fullTotal = Math.round(afterDiscount + vatAmount);
+        const paidAlready = (this.currentTable && this.currentTable.settlement_status === 'extra_due')
+            ? Math.round(Number(this.currentTable.paid_amount || 0))
+            : 0;
+        const total = paidAlready > 0 ? Math.max(0, fullTotal - paidAlready) : fullTotal;
 
         if (total <= 0) {
             alert((window.cnxT?window.cnxT('js.s_pos.55a621a9','Tổng tiền hóa đơn bằng 0, không cần quét mã QR!'):'Tổng tiền hóa đơn bằng 0, không cần quét mã QR!'));
@@ -1722,33 +1876,75 @@ const POS = {
         }
 
         try {
-            let url = `api/orders.php?action=vietqr&amount=${total}`;
-            if (this.currentTable) {
-                url += `&table_id=${this.currentTable.id}&order_code=${this.currentTable.code}`;
-            }
-            if (this.activeOrderId) {
-                url += `&order_id=${this.activeOrderId}`;
-            }
+            this.stopPayosPolling(false);
+            const curOrderCode = (document.getElementById('order-code-display')?.innerText || '').trim()
+                || (this.currentTable ? this.currentTable.code : 'POS');
 
-            const res = await fetch(url);
-            const data = await res.json();
-            if (data.success) {
+            // PAY-PAYOS-01: Try PayOS first (auto falls back to Offline VietQR ISO/IEC 18004 if disabled or offline)
+            const payosRes = await fetch('/api/payos/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    order_id: this.activeOrderId || 0,
+                    order_code: curOrderCode,
+                    table_id: this.currentTable ? this.currentTable.id : 0,
+                    table_code: this.currentTable ? this.currentTable.code : '',
+                    amount: total,
+                    description: 'TT ' + curOrderCode
+                })
+            });
+            const data = await payosRes.json();
+            if (data && data.success) {
                 const img = document.getElementById('pos-vietqr-image');
                 const amt = document.getElementById('pos-vietqr-amount');
                 const tbl = document.getElementById('pos-vietqr-table');
                 const code = document.getElementById('pos-vietqr-code');
                 const note = document.getElementById('pos-vietqr-note');
+                const bank = document.getElementById('pos-vietqr-bank');
+                const acc = document.getElementById('pos-vietqr-account');
+                const accName = document.getElementById('pos-vietqr-account-name');
+                const statusBar = document.getElementById('pos-vietqr-status-bar');
+                const recheckBtn = document.getElementById('btn-pos-payos-recheck');
 
-                if (img) img.src = data.vietqr_url;
+                if (img) img.src = data.qr_url || data.vietqr_url || '';
                 if (amt) amt.innerText = this.formatMoney(data.amount);
                 if (tbl) tbl.innerText = this.currentTable ? `${this.currentTable.code} (${this.currentTable.name})` : (window.cnxT?window.cnxT('ui.customer_html.button_78e6716b','Mang Về'):'Mang Về');
-                if (code) code.innerText = data.order_code;
-                if (note) note.innerText = data.note;
+                if (code) code.innerText = data.order_code || (data.note ? String(data.note).replace(/^TT\s+/i, '') : 'POS');
+                if (note) note.innerText = data.note || '';
+                if (bank) bank.innerText = data.bank_id || (this.storeSettings && this.storeSettings.bank_id) || '';
+                if (acc) acc.innerText = data.account_no || (this.storeSettings && this.storeSettings.bank_account_no) || '';
+                if (accName) accName.innerText = data.account_name || (this.storeSettings && this.storeSettings.bank_account_name) || '';
 
                 const modal = document.getElementById('pos-vietqr-modal');
                 if (modal) modal.classList.add('open');
+
+                if (data.mode === 'payos' && data.payos_order_code) {
+                    this._activePayosCode = data.payos_order_code;
+                    this._activePayosAmount = Number(data.amount || total);
+                    this._activePayosAutoPrint = !!data.auto_print;
+                    this._activePayosRemaining = Number(data.expire_seconds || 300);
+                    if (recheckBtn) recheckBtn.classList.remove('hidden');
+                    this._updatePayosStatusUI('pending');
+                    this._payosCountdownTimer = setInterval(() => {
+                        this._activePayosRemaining = Math.max(0, (this._activePayosRemaining || 0) - 1);
+                        if (this._activePayosRemaining <= 0) {
+                            this.stopPayosPolling(false);
+                            this._updatePayosStatusUI('expired');
+                        } else {
+                            this._updatePayosStatusUI('pending');
+                        }
+                    }, 1000);
+                    this._payosPollTimer = setInterval(() => this.checkPayosNow(), 2500);
+                } else {
+                    if (recheckBtn) recheckBtn.classList.add('hidden');
+                    if (statusBar) {
+                        statusBar.className = 'w-full mb-2.5 px-3 py-1.5 rounded-xl text-xs font-bold text-center border bg-slate-800/80 border-slate-600/50 text-slate-300';
+                        statusBar.innerHTML = `<i class="fas fa-wifi-slash mr-1 text-amber-400"></i> ${data.fallback_reason || 'VietQR Offline — Thu ngân xác nhận thủ công'}`;
+                    }
+                    if (window.PosCFDBridge) window.PosCFDBridge.syncNow(true);
+                }
             } else {
-                alert(data.message || (window.cnxT?window.cnxT('js.s_ord.524a0080','Không thể tạo mã VietQR'):'Không thể tạo mã VietQR'));
+                alert((data && data.message) || (window.cnxT?window.cnxT('js.s_ord.524a0080','Không thể tạo mã VietQR'):'Không thể tạo mã VietQR'));
             }
         } catch (e) {
             console.error('Error fetching VietQR:', e);
@@ -1756,9 +1952,226 @@ const POS = {
         }
     },
 
+    _fmtCountdown(sec) {
+        const s = Math.max(0, Number(sec) || 0);
+        const m = String(Math.floor(s / 60)).padStart(2, '0');
+        const r = String(s % 60).padStart(2, '0');
+        return `${m}:${r}`;
+    },
+
+    _updatePayosStatusUI(st, bankRef = '') {
+        const bar = document.getElementById('pos-vietqr-status-bar');
+        const cd = this._fmtCountdown(this._activePayosRemaining || 0);
+        if (bar) {
+            if (st === 'pending') {
+                bar.className = 'w-full mb-2.5 px-3 py-2 rounded-xl text-xs font-bold text-center border bg-sky-500/15 border-sky-400/50 text-sky-200 animate-pulse';
+                bar.innerHTML = `<i class="fas fa-bolt text-amber-300 mr-1"></i> PayOS đang chờ chuyển khoản tự động... <span class="font-mono text-white ml-1">(${cd})</span>`;
+            } else if (st === 'paid') {
+                bar.className = 'w-full mb-2.5 px-3 py-2 rounded-xl text-xs font-black text-center border bg-emerald-500/25 border-emerald-400 text-emerald-200';
+                bar.innerHTML = `<i class="fas fa-check-circle text-emerald-400 mr-1"></i> ĐÃ NHẬN TIỀN TỰ ĐỘNG QUA PAYOS!${bankRef ? ' • Mã GD: ' + bankRef : ''}`;
+            } else if (st === 'expired') {
+                bar.className = 'w-full mb-2.5 px-3 py-2 rounded-xl text-xs font-bold text-center border bg-rose-500/20 border-rose-400/50 text-rose-200';
+                bar.innerHTML = `<i class="fas fa-clock mr-1"></i> Giao dịch PayOS đã hết hạn — Hãy đóng và tạo lại mã mới.`;
+            }
+        }
+        this._payosUiStatus = st;
+        this._payosUiCountdown = cd;
+        if (window.PosCFDBridge && st !== 'paid') window.PosCFDBridge.syncNow(true);
+    },
+
+    _amountToViTokens(n) {
+        const num = Math.round(Number(n) || 0);
+        if (num <= 0) return ['thanh_cong'];
+        const readThree = (val, full) => {
+            const h = Math.floor(val / 100);
+            const t = Math.floor((val % 100) / 10);
+            const u = val % 10;
+            const out = [];
+            if (h > 0 || full) {
+                out.push(String(h), 'tram');
+                if (t === 0 && u > 0) out.push('linh');
+            }
+            if (t > 1) {
+                out.push(String(t), 'muoi');
+                if (u === 1) out.push('mot_1');
+                else if (u === 4) out.push('tu');
+                else if (u === 5) out.push('lam');
+                else if (u > 0) out.push(String(u));
+            } else if (t === 1) {
+                out.push('muoi_10');
+                if (u === 5) out.push('lam');
+                else if (u > 0) out.push(String(u));
+            } else if (u > 0) {
+                out.push(String(u));
+            }
+            return out;
+        };
+        const units = ['', 'nghin', 'trieu', 'ty'];
+        const groups = [];
+        let rem = num;
+        while (rem > 0) {
+            groups.push(rem % 1000);
+            rem = Math.floor(rem / 1000);
+        }
+        const tokens = ['da_nhan'];
+        let hasBody = false;
+        for (let i = groups.length - 1; i >= 0; i--) {
+            const g = groups[i];
+            if (g === 0) continue;
+            tokens.push(...readThree(g, hasBody));
+            if (units[i]) tokens.push(units[i]);
+            hasBody = true;
+        }
+        tokens.push('dong');
+        return tokens;
+    },
+
+    async _loadPosVoiceBuffer(ctx, tok) {
+        this._posVoiceBuffers = this._posVoiceBuffers || {};
+        if (this._posVoiceBuffers[tok]) return this._posVoiceBuffers[tok];
+        try {
+            const url = `/api/media/play?path=${encodeURIComponent(`assets/audio/vi/${tok}.mp3`)}`;
+            const res = await fetch(url, { headers: { 'X-CNX-Player': '1' }, credentials: 'same-origin' });
+            if (!res.ok) return null;
+            const arr = await res.arrayBuffer();
+            const buf = await ctx.decodeAudioData(arr);
+            this._posVoiceBuffers[tok] = buf;
+            return buf;
+        } catch (_) {
+            return null;
+        }
+    },
+
+    preloadPosVoiceTokens() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx || this._posVoicePreloaded) return;
+            this._posVoicePreloaded = true;
+            if (!this._posAudioCtx) this._posAudioCtx = new Ctx();
+            const core = ['da_nhan', 'dong', 'nghin', 'trieu', 'ty', 'tram', 'muoi', 'muoi_lam', 'lam', 'linh', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+            core.forEach(tok => { this._loadPosVoiceBuffer(this._posAudioCtx, tok); });
+        } catch (_) {}
+    },
+
+    async playPayosSuccessChime(amount) {
+        try {
+            const amt = Math.round(Number(amount || this._activePayosAmount || 0));
+            const tokens = this._amountToViTokens(amt);
+            const seq = (this._posVoiceSeq = (this._posVoiceSeq || 0) + 1);
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+                if (!this._posAudioCtx) this._posAudioCtx = new Ctx();
+                const ctx = this._posAudioCtx;
+                if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+                const bufs = await Promise.all(tokens.map(tok => this._loadPosVoiceBuffer(ctx, tok)));
+                if (seq !== this._posVoiceSeq) return;
+                let t = ctx.currentTime + 0.02;
+                for (const buf of bufs) {
+                    if (!buf) continue;
+                    const src = ctx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(ctx.destination);
+                    src.start(t);
+                    t += buf.duration + 0.015;
+                }
+                return;
+            }
+            if (!this._posVoiceEl) {
+                this._posVoiceEl = new Audio();
+                this._posVoiceEl.preload = 'auto';
+            }
+            let idx = 0;
+            const playNext = async () => {
+                if (seq !== this._posVoiceSeq || idx >= tokens.length) return;
+                const tok = tokens[idx++];
+                const el = this._posVoiceEl;
+                el.onended = playNext;
+                el.onerror = playNext;
+                try {
+                    const url = `/api/media/play?path=${encodeURIComponent(`assets/audio/vi/${tok}.mp3`)}`;
+                    const res = await fetch(url, { headers: { 'X-CNX-Player': '1' }, credentials: 'same-origin' });
+                    if (!res.ok) { playNext(); return; }
+                    const arr = await res.arrayBuffer();
+                    if (seq !== this._posVoiceSeq) return;
+                    if (this._posVoiceBlobUrl) {
+                        try { URL.revokeObjectURL(this._posVoiceBlobUrl); } catch (_) {}
+                    }
+                    this._posVoiceBlobUrl = URL.createObjectURL(new Blob([arr], { type: 'audio/mpeg' }));
+                    el.src = this._posVoiceBlobUrl;
+                    el.play().catch(() => {});
+                } catch (_) {
+                    playNext();
+                }
+            };
+            playNext();
+        } catch (_) {}
+    },
+
+    async checkPayosNow() {
+        if (!this._activePayosCode || this._payosChecking) return;
+        this._payosChecking = true;
+        try {
+            const r = await fetch(`/api/payos/status?code=${this._activePayosCode}`, { credentials: 'same-origin' });
+            if (!r.ok) return;
+            const d = await r.json();
+            if (!d || !d.success) return;
+            if (d.status === 'PAID') {
+                const amt = Number(d.amount || this._activePayosAmount || 0);
+                const bankRef = d.bank_ref || '';
+                const shouldAutoPrint = !!d.auto_print || !!this._activePayosAutoPrint;
+                this.activeOrderPaymentStatus = 'paid';
+                if (this.currentTable) {
+                    this.currentTable.payment_status = 'paid';
+                    this.currentTable.paid_amount = amt;
+                }
+                this.stopPayosPolling(false);
+                this._updatePayosStatusUI('paid', bankRef);
+                this.playPayosSuccessChime(amt);
+                if (window.PosCFDBridge) window.PosCFDBridge.notifyPaid(amt, bankRef);
+                if (typeof this.loadTables === 'function') await this.loadTables();
+                if (this.currentTable && typeof this.selectTable === 'function') {
+                    const fresh = (this.tables || []).find(t => Number(t.id) === Number(this.currentTable.id));
+                    if (fresh) await this.selectTable(fresh);
+                }
+                if (shouldAutoPrint && typeof this.printReceipt === 'function') {
+                    try { this.printReceipt(); } catch (_) {}
+                }
+                setTimeout(() => {
+                    const modal = document.getElementById('pos-vietqr-modal');
+                    if (modal) modal.classList.remove('open');
+                }, 2600);
+            } else if (d.status === 'EXPIRED' || d.status === 'CANCELLED') {
+                this.stopPayosPolling(false);
+                this._updatePayosStatusUI('expired');
+            }
+        } catch (_) {
+        } finally {
+            this._payosChecking = false;
+        }
+    },
+
+    stopPayosPolling(cancelRemote = false) {
+        if (this._payosPollTimer) { clearInterval(this._payosPollTimer); this._payosPollTimer = null; }
+        if (this._payosCountdownTimer) { clearInterval(this._payosCountdownTimer); this._payosCountdownTimer = null; }
+        const code = this._activePayosCode;
+        this._activePayosCode = null;
+        this._payosUiStatus = '';
+        this._payosUiCountdown = '';
+        if (cancelRemote && code) {
+            fetch('/api/payos/cancel', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code })
+            }).catch(() => {});
+        }
+    },
+
     closeVietQrModal() {
+        const shouldCancel = !!this._activePayosCode && this._payosUiStatus === 'pending';
+        this.stopPayosPolling(shouldCancel);
         const modal = document.getElementById('pos-vietqr-modal');
         if (modal) modal.classList.remove('open');
+        if (window.PosCFDBridge) window.PosCFDBridge.syncNow(true);
     },
 
     updateCheckoutButton(isPaid) {
@@ -1789,10 +2202,10 @@ const POS = {
             return;
         }
         try {
-            const res = await fetch(`api/orders.php?order_id=${oid}`);
+            const res = await fetch(`api/orders?order_id=${oid}`);
             const data = await res.json();
             if (data.success && data.order) {
-                fetch('api/orders.php?action=log_audit', {
+                fetch('api/orders?action=log_audit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1822,10 +2235,17 @@ const POS = {
         const bar = document.getElementById('pos-pending-alerts-bar');
         if (!bar) return;
         try {
-            const res = await fetch('api/orders.php?action=alerts&target_role=cashier').then(r => r.json());
+            const res = await fetch('api/orders?action=alerts&target_role=cashier').then(r => r.json());
             if (!res || !res.success) return;
             const alerts = Array.isArray(res.alerts) ? res.alerts : [];
-            const qrAlerts = alerts.filter(a => a.alert_type === 'qr_table_pending' || a.alert_type === 'qr_payment_pending');
+            const rawQrAlerts = alerts.filter(a => a.alert_type === 'qr_table_pending' || a.alert_type === 'qr_payment_pending' || a.alert_type === 'payment_verifying');
+            const qrByOrder = new Map();
+            rawQrAlerts.forEach(a => {
+                const oid = Number(a.order_id || 0);
+                const prev = qrByOrder.get(oid);
+                if (!prev || a.alert_type === 'payment_verifying') qrByOrder.set(oid, a);
+            });
+            const qrAlerts = Array.from(qrByOrder.values());
 
             // Phát chuông + thông báo nổi khi có đơn QR mới
             if (!this._knownQrAlertIds) {
@@ -1853,13 +2273,24 @@ const POS = {
             const chips = [];
             qrAlerts.forEach(a => {
                 const isTableQr = a.alert_type === 'qr_table_pending';
+                const isVerifying = a.alert_type === 'payment_verifying';
+                const oid = Number(a.order_id || 0);
                 const nt = window.cnxNotifText ? cnxNotifText(a) : { title: a.title, message: a.message };
-                chips.push(`<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${isTableQr ? 'bg-rose-500/20 border border-rose-400/50 text-rose-200' : 'bg-amber-500/20 border border-amber-400/50 text-amber-200'} text-xs animate-pulse">
-                    <b>📱 ${escapeHtml(nt.title || a.title || (window.cnxT?window.cnxT('js.s_pos.03c0e990','Đơn QR mới'):'Đơn QR mới'))}</b>
+                const chipCls = isTableQr
+                    ? 'bg-rose-500/20 border border-rose-400/50 text-rose-200'
+                    : (isVerifying ? 'bg-emerald-500/20 border border-emerald-400/60 text-emerald-200' : 'bg-amber-500/20 border border-amber-400/50 text-amber-200');
+                const openBtn = Number(a.table_id || 0) > 0
+                    ? `<button type="button" onclick="POS.selectTable(${Number(a.table_id)})" class="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10px] cursor-pointer">${window.cnxT?window.cnxT('js.s_ord.59bf3eff','Mở bàn'):'Mở bàn'}</button>`
+                    : (oid > 0 ? `<button type="button" onclick="POS.selectOnlineOrder(${oid})" class="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10px] cursor-pointer">Mở đơn</button>` : '');
+                const actionBtn = isTableQr && oid > 0
+                    ? `<button type="button" onclick="POS.sendOrderToKitchen(${oid})" class="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] cursor-pointer">${window.cnxT?window.cnxT('js.s_cust.9a34bc5b','Chuyển Bếp'):'Chuyển Bếp'}</button>`
+                    : (!isTableQr && oid > 0 ? `<button type="button" onclick="POS.confirmOnlineTransfer(${oid}, '${escapeJsAttr(a.order_code || '')}')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] cursor-pointer">✅ Đã nhận tiền → Đẩy Bếp</button>` : '');
+                chips.push(`<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${chipCls} text-xs animate-pulse">
+                    <b>${isVerifying ? '🔎' : '📱'} ${escapeHtml(nt.title || a.title || (window.cnxT?window.cnxT('js.s_pos.03c0e990','Đơn QR mới'):'Đơn QR mới'))}</b>
                     <span class="opacity-85 hidden md:inline">${escapeHtml(nt.message || a.message || '')}</span>
-                    ${Number(a.table_id || 0) > 0 ? `<button type="button" onclick="POS.selectTable(${Number(a.table_id)})" class="px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10px]">${window.cnxT?window.cnxT('js.s_ord.59bf3eff','Mở bàn'):'Mở bàn'}</button>` : ''}
-                    ${isTableQr && Number(a.order_id || 0) > 0 ? `<button type="button" onclick="POS.sendOrderToKitchen(${Number(a.order_id)})" class="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px]">${window.cnxT?window.cnxT('js.s_cust.9a34bc5b','Chuyển Bếp'):'Chuyển Bếp'}</button>` : ''}
-                    <button type="button" onclick="POS.ackPosAlert(${Number(a.id)})" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-[10px]" title="Đã xem">✕</button>
+                    ${openBtn}
+                    ${actionBtn}
+                    <button type="button" onclick="POS.ackPosAlert(${Number(a.id)})" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold text-[10px] cursor-pointer" title="Đã xem">✕</button>
                 </span>`);
             });
             urgentDeltas.forEach(d => {
@@ -1872,15 +2303,37 @@ const POS = {
                 }
             });
             if (orphanPending.length > 0) {
-                chips.push(`<a href="online_orders.html" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-sky-500/25 border border-sky-400/40 text-sky-200 font-bold hover:bg-sky-500/40"><i class="fas fa-motorcycle"></i> ${orphanPending.length} đơn Online / chưa gắn bàn đang chờ → Mở xử lý</a>`);
+                const firstOlId = Number(orphanPending[0].id || 0);
+                chips.push(`<button type="button" onclick="POS.selectOnlineOrder(${firstOlId})" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-sky-500/25 border border-sky-400/40 text-sky-200 font-bold hover:bg-sky-500/40 cursor-pointer"><i class="fas fa-motorcycle"></i> ${orphanPending.length} đơn Online đang chờ → Mở trên POS</button>`);
             }
             bar.innerHTML = chips.join('');
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('pos.js', e) : console.debug('pos.js', e)); }
     },
 
+    async confirmOnlineTransfer(orderId, orderCode) {
+        if (!orderId) return;
+        if (!(await window.cnxConfirm(`Xác nhận đã nhận đủ tiền chuyển khoản cho đơn ${orderCode || ('#' + orderId)} và đẩy xuống Bếp ngay?`))) return;
+        try {
+            const res = await fetch('api/orders?action=confirm_payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId, mode: 'paid', payment_method: 'banking', push_to_kitchen: true })
+            }).then(r => r.json());
+            if (!res || !res.success) {
+                alert((res && res.message) || 'Không thể xác nhận thanh toán!');
+                return;
+            }
+            if (typeof this.showToast === 'function') this.showToast(res.message || 'Đã xác nhận tiền vào & Chuyển Bếp!', 'success');
+            await Promise.all([this.loadTables(), this.loadPosAlerts()]);
+            if (Number(this.activeOrderId || 0) === Number(orderId)) await this.loadOrder(orderId);
+        } catch (e) {
+            alert('Lỗi kết nối: ' + (e.message || ''));
+        }
+    },
+
     async ackPosAlert(alertId) {
         try {
-            await fetch('api/orders.php?action=ack_alert', {
+            await fetch('api/orders?action=ack_alert', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id: alertId })
@@ -1889,10 +2342,31 @@ const POS = {
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('pos.js', e) : console.debug('pos.js', e)); }
     },
 
+    async confirmOnlineTransfer(orderId, orderCode) {
+        if (!orderId) return;
+        if (!(await window.cnxConfirm(`Xác nhận đã nhận đủ tiền chuyển khoản cho đơn ${orderCode || ('#' + orderId)} và đẩy xuống Bếp ngay?`))) return;
+        try {
+            const res = await fetch('api/orders?action=confirm_payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId, mode: 'paid', payment_method: 'banking', push_to_kitchen: true })
+            }).then(r => r.json());
+            if (!res || !res.success) {
+                alert((res && res.message) || 'Không thể xác nhận thanh toán!');
+                return;
+            }
+            if (typeof this.showToast === 'function') this.showToast(res.message || 'Đã xác nhận tiền vào & Chuyển Bếp!', 'success');
+            await Promise.all([this.loadTables(), this.loadPosAlerts()]);
+            if (Number(this.activeOrderId || 0) === Number(orderId)) await this.loadOrder(orderId);
+        } catch (e) {
+            alert('Lỗi kết nối: ' + (e.message || ''));
+        }
+    },
+
     async quickCancelPendingOrder(orderId, orderCode, presetReason) {
         if (!(await window.cnxConfirm(`${window.cnxT?window.cnxT('js.s_pos.06e72a7c','Xác nhận CHỐT HỦY đơn'):'Xác nhận CHỐT HỦY đơn'} ${orderCode} ${window.cnxT?window.cnxT('js.s_pos.1332f4fd','theo yêu cầu từ Bếp?\\nLý do:'):'theo yêu cầu từ Bếp?\\nLý do:'} ${presetReason}`))) return;
         try {
-            const res = await fetch('api/orders.php?action=cancel_order', {
+            const res = await fetch('api/orders?action=cancel_order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId, reason: presetReason })
@@ -1907,12 +2381,17 @@ const POS = {
 
     async confirmOrderPayment(orderId, mode = 'paid') {
         try {
-            const res = await fetch('api/orders.php?action=confirm_payment', {
+            const res = await fetch('api/orders?action=confirm_payment', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId, mode, payment_method: 'banking' })
             }).then(r => r.json());
             if (res.success) {
+                if (mode === 'paid') {
+                    const paidAmt = Number((res.order && (res.order.final_amount || res.order.total_amount)) || (this.currentTable && this.currentTable.total_amount) || 0);
+                    this.playPayosSuccessChime(paidAmt);
+                    if (window.PosCFDBridge) window.PosCFDBridge.notifyPaid(paidAmt, '');
+                }
                 await this.loadTables();
                 if (this.currentTable) await this.selectTable(this.currentTable.id);
             } else {
@@ -1925,7 +2404,7 @@ const POS = {
 
     async sendOrderToKitchen(orderId) {
         try {
-            const res = await fetch('api/orders.php?action=send_to_kitchen', {
+            const res = await fetch('api/orders?action=send_to_kitchen', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId })
@@ -1943,12 +2422,17 @@ const POS = {
 
     async settleOrderDelta(orderId, method = 'cash') {
         try {
-            const res = await fetch('api/orders.php?action=settle_delta', {
+            const res = await fetch('api/orders?action=settle_delta', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order_id: orderId, payment_method: method })
             }).then(r => r.json());
             if (res.success) {
+                const deltaAmt = Number(res.delta_amount || (this.currentTable && Math.max(0, Number(this.currentTable.total_amount || 0) - Number(this.currentTable.paid_amount || 0))) || 0);
+                if (deltaAmt > 0) {
+                    this.playPayosSuccessChime(deltaAmt);
+                    if (window.PosCFDBridge) window.PosCFDBridge.notifyPaid(deltaAmt, '');
+                }
                 await this.loadTables();
                 if (this.currentTable) await this.selectTable(this.currentTable.id);
             } else {
@@ -2130,7 +2614,7 @@ const POS = {
 
     async checkVietQrLicense(total) {
         try {
-            const res = await fetch('/api/license.php?action=status');
+            const res = await fetch('/api/license?action=status');
             const json = await res.json();
             const d = json && json.data ? json.data : {};
             const mods = Array.isArray(d.modules) ? d.modules : [];
@@ -2155,6 +2639,27 @@ const POS = {
                 }
             }
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('pos.js', e) : console.debug('pos.js', e)); }
+    },
+
+    async confirmOnlineTransfer(orderId, orderCode) {
+        if (!orderId) return;
+        if (!(await window.cnxConfirm(`Xác nhận đã nhận đủ tiền chuyển khoản cho đơn ${orderCode || ('#' + orderId)} và đẩy xuống Bếp ngay?`))) return;
+        try {
+            const res = await fetch('api/orders?action=confirm_payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId, mode: 'paid', payment_method: 'banking', push_to_kitchen: true })
+            }).then(r => r.json());
+            if (!res || !res.success) {
+                alert((res && res.message) || 'Không thể xác nhận thanh toán!');
+                return;
+            }
+            if (typeof this.showToast === 'function') this.showToast(res.message || 'Đã xác nhận tiền vào & Chuyển Bếp!', 'success');
+            await Promise.all([this.loadTables(), this.loadPosAlerts()]);
+            if (Number(this.activeOrderId || 0) === Number(orderId)) await this.loadOrder(orderId);
+        } catch (e) {
+            alert('Lỗi kết nối: ' + (e.message || ''));
+        }
     },
 
     cardModuleStatus: null,
@@ -2493,7 +2998,7 @@ const POS = {
             };
 
             const token = localStorage.getItem('pos_token') || '';
-            const res = await fetch('api/orders.php?action=checkout', {
+            const res = await fetch('api/orders?action=checkout', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -2505,6 +3010,10 @@ const POS = {
             const data = await res.json();
 
             if (data.success) {
+                const paidTotal = Number((data.order && (data.order.final_amount || data.order.total_amount)) || total || 0);
+                this.playPayosSuccessChime(paidTotal);
+                if (window.PosCFDBridge) window.PosCFDBridge.notifyPaid(paidTotal, cardTxRef || '');
+
                 this._recoveredCardTxRef = '';
                 this._checkoutIdempKey = '';
                 document.getElementById('payment-modal').classList.remove('open');
@@ -2512,7 +3021,13 @@ const POS = {
 
                 this.cart = [];
                 this.activeOrderId = null;
+                this.activeOrder = null;
+                this.activeOrderPaymentStatus = '';
+                this.activeOrderKitchenStatus = '';
+                this.activeOrderStatus = '';
                 this.discount = { type: 'amount', value: 0, reason: '' };
+                const codeDisplay = document.getElementById('order-code-display');
+                if (codeDisplay) codeDisplay.innerText = (window.cnxT?window.cnxT('ui.pos_html.b_ff1b681e','Đang tạo...'):'Đang tạo...');
                 this.renderCart();
                 await this.loadTables();
             } else if (cardTxRef) {
@@ -2582,6 +3097,27 @@ const POS = {
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('pos.js', e) : console.debug('pos.js', e)); }
     },
 
+    async confirmOnlineTransfer(orderId, orderCode) {
+        if (!orderId) return;
+        if (!(await window.cnxConfirm(`Xác nhận đã nhận đủ tiền chuyển khoản cho đơn ${orderCode || ('#' + orderId)} và đẩy xuống Bếp ngay?`))) return;
+        try {
+            const res = await fetch('api/orders?action=confirm_payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId, mode: 'paid', payment_method: 'banking', push_to_kitchen: true })
+            }).then(r => r.json());
+            if (!res || !res.success) {
+                alert((res && res.message) || 'Không thể xác nhận thanh toán!');
+                return;
+            }
+            if (typeof this.showToast === 'function') this.showToast(res.message || 'Đã xác nhận tiền vào & Chuyển Bếp!', 'success');
+            await Promise.all([this.loadTables(), this.loadPosAlerts()]);
+            if (Number(this.activeOrderId || 0) === Number(orderId)) await this.loadOrder(orderId);
+        } catch (e) {
+            alert('Lỗi kết nối: ' + (e.message || ''));
+        }
+    },
+
     // Check cancellation & kitchen notifications periodically
     startNotificationPolling() {
         let _notifInFlight = false;
@@ -2591,7 +3127,7 @@ const POS = {
                 await this.loadTables();
                 await this.syncActiveOrderItemStatuses();
 
-                const res = await fetch('api/orders.php?action=check_notifications&role=cashier');
+                const res = await fetch('api/orders?action=check_notifications&role=cashier');
                 const data = await res.json();
                 if (data.success && data.cancellations && data.cancellations.length > 0) {
                     const latest = data.cancellations[0];
@@ -2642,7 +3178,7 @@ const POS = {
     async syncActiveOrderItemStatuses() {
         if (!this.activeOrderId || !Array.isArray(this.cart) || this.cart.length === 0) return;
         try {
-            const res = await fetch(`api/orders.php?action=detail&order_id=${this.activeOrderId}`);
+            const res = await fetch(`api/orders?action=detail&order_id=${this.activeOrderId}`);
             const data = await res.json();
             if (!data || !data.success || !Array.isArray(data.items)) return;
             const serverKStatus = (data.order && data.order.kitchen_status) || this.activeOrderKitchenStatus || 'pending';
@@ -2668,7 +3204,7 @@ const POS = {
         window.currentPosCancelNotifId = null;
         if (notifId) {
             try {
-                await fetch('api/orders.php?action=ack_notification', {
+                await fetch('api/orders?action=ack_notification', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -2706,9 +3242,52 @@ const POS = {
                 this.saveOrderDebounced();
             });
         }
+    },
+
+    _onlinePlatform: 'GrabFood',
+    openOnlineDraftModal() {
+        this._onlinePlatform = 'GrabFood';
+        this.selectOnlinePlatform('GrabFood');
+        const ext = document.getElementById('pos-ol-ext-code');
+        const cust = document.getElementById('pos-ol-customer');
+        if (ext) ext.value = '';
+        if (cust) cust.value = '';
+        document.getElementById('pos-online-modal')?.classList.add('open');
+    },
+    selectOnlinePlatform(platform) {
+        this._onlinePlatform = platform || 'GrabFood';
+        document.querySelectorAll('#pos-ol-platforms button').forEach(btn => {
+            const on = btn.getAttribute('data-plat') === this._onlinePlatform;
+            btn.className = on
+                ? 'py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold cursor-pointer'
+                : 'py-2 px-3 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 font-bold cursor-pointer';
+        });
+    },
+    confirmOnlineDraft() {
+        const plat = this._onlinePlatform || 'GrabFood';
+        const chMap = { 'GrabFood': 'grab', 'ShopeeFood': 'shopee', 'BeFood': 'be', 'Ship Ngoài': 'online' };
+        const ext = document.getElementById('pos-ol-ext-code')?.value.trim() || '';
+        const cust = document.getElementById('pos-ol-customer')?.value.trim() || '';
+        const label = `[${plat}]${ext ? ' #' + ext : ''}${cust ? ' · ' + cust : ''}`;
+        this.currentTable = { id: 0, code: 'ONLINE', name: label, area_type: 'ONLINE', order_channel: chMap[plat] || 'online' };
+        this.activeOrderId = null;
+        this.activeOrderPaymentStatus = null;
+        this.cart = [];
+        this.customerName = label;
+        this.guestCount = 1;
+        this.note = ext ? `Sàn ${plat} - Mã: ${ext}` : `Đơn sàn ${plat}`;
+        const codeDisplay = document.getElementById('order-code-display');
+        if (codeDisplay) codeDisplay.innerText = (window.cnxT?window.cnxT('ui.pos_html.b_ff1b681e','Đang tạo...'):'Đang tạo...');
+        const custInput = document.getElementById('cart-customer-name');
+        if (custInput) custInput.value = label;
+        const tblBadge = document.getElementById('current-table-badge');
+        if (tblBadge) tblBadge.innerText = label;
+        if (typeof this.renderCart === 'function') this.renderCart();
+        document.getElementById('pos-online-modal')?.classList.remove('open');
     }
 };
 
+window.POS = POS;
 document.addEventListener('DOMContentLoaded', () => {
     POS.init();
 });

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Màn Hình Khách">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>CyberNexus POS — Màn Hình Phụ Khách Hàng</title>
+    <link rel="stylesheet" href="assets/css/all.min.css">
+    <style>
+        :root {
+            --bg-0: #070b14;
+            --bg-1: #0f172a;
+            --card: rgba(15, 23, 42, 0.86);
+            --border: rgba(148, 163, 184, 0.18);
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --emerald: #34d399;
+            --amber: #fbbf24;
+            --rose: #fb7185;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            width: 100%; height: 100%; overflow: hidden;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at 18% 12%, #1e1b4b 0%, #090d1a 55%, #050811 100%);
+            color: var(--text);
+            user-select: none;
+        }
+        .cfd-shell { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+        /* Top Status Bar */
+        .cfd-topbar {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 22px; background: rgba(7, 11, 20, 0.78);
+            border-bottom: 1px solid var(--border); backdrop-filter: blur(14px);
+            flex-shrink: 0; z-index: 20;
+        }
+        .cfd-brand { display: flex; align-items: center; gap: 12px; }
+        .cfd-logo {
+            width: 42px; height: 42px; border-radius: 12px; object-fit: cover;
+            background: linear-gradient(135deg, #38bdf8, #818cf8);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .cfd-store-name { font-size: 19px; font-weight: 800; letter-spacing: 0.3px; color: #fff; }
+        .cfd-store-sub { font-size: 12px; color: var(--muted); }
+        .cfd-top-right { display: flex; align-items: center; gap: 10px; }
+        .cfd-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+            background: rgba(30, 41, 59, 0.8); border: 1px solid var(--border); color: #e2e8f0;
+        }
+        .cfd-pill.live { border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; background: rgba(6, 78, 59, 0.4); }
+        .cfd-pill.fs-btn { cursor: pointer; }
+        .cfd-pill.fs-btn:hover { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.5); }
+
+        /* Main Area */
+        .cfd-main { flex: 1; min-height: 0; display: flex; position: relative; }
+
+        /* Left / Full Promo Slide Pane */
+        .cfd-promo {
+            flex: 1; min-width: 0; position: relative; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+            transition: flex 0.35s ease;
+        }
+        .cfd-main.has-order .cfd-promo { flex: 0 0 43%; border-right: 1px solid var(--border); }
+        .cfd-slide-img, .cfd-slide-video {
+            position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+            opacity: 0; transition: opacity 0.9s ease;
+        }
+        .cfd-slide-img.active, .cfd-slide-video.active { opacity: 1; }
+        .cfd-slide-overlay {
+            position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+            background: linear-gradient(180deg, rgba(7,11,20,0.22) 0%, rgba(7,11,20,0.45) 60%, rgba(7,11,20,0.88) 100%);
+            z-index: 2;
+        }
+        .cfd-welcome-box {
+            position: relative; z-index: 3; text-align: center; padding: 28px 34px;
+            max-width: 640px; border-radius: 26px;
+            background: rgba(15, 23, 42, 0.62); border: 1px solid rgba(255,255,255,0.14);
+            backdrop-filter: blur(14px); box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+        }
+        .cfd-main.has-order .cfd-welcome-box {
+            position: absolute; bottom: 20px; left: 20px; right: 20px;
+            padding: 16px 20px; text-align: left; max-width: none;
+        }
+        .cfd-welcome-title { font-size: 34px; font-weight: 900; line-height: 1.2; margin-bottom: 10px; background: linear-gradient(90deg, #fff, #7dd3fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .cfd-main.has-order .cfd-welcome-title { font-size: 20px; margin-bottom: 4px; }
+        .cfd-welcome-sub { font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+        .cfd-main.has-order .cfd-welcome-sub { font-size: 12.5px; }
+        .cfd-wifi-chip {
+            display: inline-flex; align-items: center; gap: 8px; margin-top: 14px;
+            padding: 8px 16px; border-radius: 14px; font-size: 13px; font-weight: 700;
+            background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #bae6fd;
+        }
+        .cfd-main.has-order .cfd-wifi-chip { margin-top: 8px; padding: 5px 12px; font-size: 12px; }
+
+        /* Right Order / Payment / Paid Pane */
+        .cfd-order-pane {
+            display: none; flex: 1; min-width: 0; flex-direction: column;
+            background: rgba(10, 15, 28, 0.92); padding: 20px 26px; gap: 14px;
+        }
+        .cfd-main.has-order .cfd-order-pane { display: flex; }
+
+        .cfd-order-head {
+            display: flex; align-items: center; justify-content: space-between;
+            padding-bottom: 12px; border-bottom: 1px solid var(--border);
+        }
+        .cfd-table-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 7px 14px; border-radius: 12px; font-size: 16px; font-weight: 800;
+            background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc;
+        }
+        .cfd-item-count { font-size: 14px; color: var(--muted); font-weight: 700; }
+
+        .cfd-items-list {
+            flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; padding-right: 4px;
+        }
+        .cfd-item-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 16px; border-radius: 14px; margin-bottom: 8px;
+            background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.12);
+        }
+        .cfd-item-left { display: flex; align-items: center; min-width: 0; }
+        .cfd-qty {
+            min-width: 34px; height: 34px; border-radius: 10px; margin-right: 12px;
+            background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(56, 189, 248, 0.45);
+            color: #7dd3fc; font-weight: 900; font-size: 15px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .cfd-item-name { font-size: 16px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cfd-item-note { font-size: 12.5px; color: #fbbf24; margin-top: 2px; }
+        .cfd-item-price { font-size: 16px; font-weight: 800; color: #e2e8f0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+        .cfd-totals {
+            padding: 16px 20px; border-radius: 18px;
+            background: linear-gradient(135deg, rgba(30, 27, 75, 0.72), rgba(15, 23, 42, 0.9));
+            border: 1px solid rgba(129, 140, 248, 0.35);
+            display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+        }
+        .cfd-tot-row { display: flex; justify-content: space-between; font-size: 15px; color: #cbd5e1; }
+        .cfd-tot-row.disc { color: #34d399; font-weight: 700; }
+        .cfd-tot-grand {
+            display: flex; justify-content: space-between; align-items: baseline;
+            padding-top: 10px; margin-top: 4px; border-top: 1px dashed rgba(148,163,184,0.3);
+        }
+        .cfd-tot-grand .lbl { font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #e2e8f0; }
+        .cfd-tot-grand .val { font-size: 34px; font-weight: 900; color: #34d399; font-variant-numeric: tabular-nums; }
+
+        /* Payment QR View */
+        .cfd-qr-view {
+            display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; gap: 14px;
+        }
+        .cfd-qr-card {
+            background: #ffffff; color: #0f172a; border-radius: 24px; padding: 20px 26px;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.5); max-width: 380px; width: 100%;
+        }
+        .cfd-qr-img { width: 250px; height: 250px; object-fit: contain; display: block; margin: 0 auto 10px; border-radius: 12px; }
+        .cfd-qr-amount { font-size: 30px; font-weight: 900; color: #e11d48; font-variant-numeric: tabular-nums; }
+        .cfd-qr-bank { font-size: 13.5px; color: #334155; font-weight: 700; margin-top: 6px; }
+        .cfd-qr-note { font-size: 12px; color: #64748b; margin-top: 4px; }
+
+        /* Paid Thank You View */
+        .cfd-paid-view {
+            display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; gap: 16px;
+        }
+        .cfd-paid-icon {
+            width: 96px; height: 96px; border-radius: 999px;
+            background: rgba(16, 185, 129, 0.2); border: 3px solid #34d399;
+            color: #34d399; font-size: 46px; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 40px rgba(52, 211, 153, 0.35);
+        }
+        .cfd-paid-title { font-size: 34px; font-weight: 900; color: #6ee7b7; }
+        .cfd-paid-sub { font-size: 16px; color: #cbd5e1; max-width: 420px; }
+
+        /* Bottom Jukebox Bar */
+        .cfd-footer {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 22px; background: rgba(7, 11, 20, 0.86);
+            border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted);
+            flex-shrink: 0;
+        }
+        .cfd-juke { display: flex; align-items: center; gap: 8px; color: #f0abfc; font-weight: 700; }
+
+        @media (max-width: 820px) {
+            .cfd-main.has-order .cfd-promo { display: none; }
+        }
+    </style>
+  <link rel="icon" type="image/png" href="favicon-customer.png?v=20261206" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon-customer.ico?v=20261206" />
+  <link rel="apple-touch-icon" href="favicon-customer.png?v=20261206" />
+</head>
+<body>
+    <div class="cfd-shell">
+        <header class="cfd-topbar">
+            <div class="cfd-brand">
+                <img id="cfd-logo" class="cfd-logo" src="assets/img/logo.png" alt="Logo" onerror="this.style.display='none'">
+                <div>
+                    <div id="cfd-store-name" class="cfd-store-name">CYBERNEXUS POS</div>
+                    <div id="cfd-store-sub" class="cfd-store-sub">Hân hạnh được phục vụ quý khách</div>
+                </div>
+            </div>
+            <div class="cfd-top-right">
+                <span id="cfd-conn-pill" class="cfd-pill live"><i class="fas fa-bolt"></i> Đang kết nối...</span>
+                <span id="cfd-clock" class="cfd-pill">--:--</span>
+                <button type="button" id="cfd-sound-btn" class="cfd-pill fs-btn" onclick="PosCFD.unlockAudio(true)" title="Chạm 1 lần để bật & thử loa đọc số tiền thanh toán trên iPad"><i class="fas fa-volume-up"></i> Bật loa báo</button>
+            <button type="button" id="cfd-fs-btn" class="cfd-pill fs-btn" onclick="PosCFD.toggleFullscreen()" title="Toàn màn hình (Chạm đúp hoặc F11)" style="margin-left:8px;">&#x26F6; Toàn màn hình</button>
+            </div>
+        </header>
+
+        <main id="cfd-main" class="cfd-main">
+            <!-- Promo / Idle Slideshow -->
+            <section class="cfd-promo">
+                <div id="cfd-slides-layer"></div>
+                <div class="cfd-slide-overlay"></div>
+                <div class="cfd-welcome-box">
+                    <div id="cfd-welcome-title" class="cfd-welcome-title">Chào Mừng Quý Khách!</div>
+                    <div id="cfd-welcome-sub" class="cfd-welcome-sub">Đơn hàng và mã thanh toán VietQR của quý khách sẽ hiển thị trực tiếp tại đây.</div>
+                    <div id="cfd-wifi-chip" class="cfd-wifi-chip" style="display:none"><i class="fas fa-wifi"></i> <span id="cfd-wifi-text"></span></div>
+                </div>
+            </section>
+
+            <!-- Live Order / Payment / Paid Pane -->
+            <section class="cfd-order-pane">
+                <!-- STATE 2: Ordering -->
+                <div id="cfd-view-ordering" style="display:flex;flex-direction:column;flex:1;min-height:0;gap:14px;">
+                    <div class="cfd-order-head">
+                        <div class="cfd-table-badge"><i class="fas fa-receipt"></i> <span id="cfd-table-name">Đơn Tại Quầy</span></div>
+                        <div id="cfd-item-count" class="cfd-item-count">0 món</div>
+                    </div>
+                    <div id="cfd-items-list" class="cfd-items-list"></div>
+                    <div class="cfd-totals">
+                        <div class="cfd-tot-row"><span>Tạm tính</span><span id="cfd-subtotal">0đ</span></div>
+                        <div id="cfd-discount-row" class="cfd-tot-row disc" style="display:none"><span>Giảm giá / Khuyến mãi</span><span id="cfd-discount">-0đ</span></div>
+                        <div class="cfd-tot-grand">
+                            <span class="lbl">Tổng thanh toán</span>
+                            <span id="cfd-grand-total" class="val">0đ</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STATE 3: VietQR Payment -->
+                <div id="cfd-view-payment" class="cfd-qr-view">
+                    <div style="font-size:20px;font-weight:800;color:#7dd3fc;"><i class="fas fa-qrcode"></i> QUÉT MÃ VIETQR ĐỂ THANH TOÁN</div>
+                    <div id="cfd-qr-status" style="display:none;padding:6px 16px;border-radius:999px;font-size:13px;font-weight:800;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.45);color:#bae6fd;"></div>
+                    <div class="cfd-qr-card">
+                        <img id="cfd-qr-img" class="cfd-qr-img" src="" alt="VietQR">
+                        <div id="cfd-qr-amount" class="cfd-qr-amount">0đ</div>
+                        <div id="cfd-qr-bank" class="cfd-qr-bank"></div>
+                        <div id="cfd-qr-note" class="cfd-qr-note"></div>
+                    </div>
+                </div>
+
+                <!-- STATE 4: Paid Thank You -->
+                <div id="cfd-view-paid" class="cfd-paid-view">
+                    <div class="cfd-paid-icon"><i class="fas fa-check"></i></div>
+                    <div class="cfd-paid-title">Cảm Ơn Quý Khách!</div>
+                    <div id="cfd-paid-sub" class="cfd-paid-sub">Thanh toán hoàn tất. Chúc quý khách ngon miệng và hẹn gặp lại!</div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="cfd-footer">
+            <div class="cfd-juke"><i class="fas fa-music"></i> <span id="cfd-juke-track">CyberNexus Jukebox Hi-Res Audio</span></div>
+            <div>CyberNexus OS • Customer Facing Display</div>
+        </footer>
+    </div>
+
+    <div id="cfd-ios-fs-tip" onclick="this.style.display='none'" style="display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(2,6,23,0.82);z-index:9999;align-items:center;justify-content:center;padding:24px;">
+        <div onclick="event.stopPropagation()" style="max-width:440px;width:100%;background:#0f172a;border:1px solid rgba(56,189,248,0.45);border-radius:20px;padding:22px 24px;color:#f8fafc;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.6);">
+            <div style="font-size:18px;font-weight:800;color:#7dd3fc;margin-bottom:10px;">Toàn Màn Hình Trên iPad / iPhone</div>
+            <div style="font-size:14px;color:#cbd5e1;line-height:1.6;margin-bottom:16px;">
+                Safari trên iOS không cho phép ẩn thanh địa chỉ trực tiếp.<br>
+                Để chạy <b>Toàn màn hình 100%</b> như App:<br>
+                1. Bấm biểu tượng <b>Chia sẻ (&#x2B06;)</b> trên thanh Safari.<br>
+                2. Chọn <b>Thêm vào MH chính (Add to Home Screen)</b>.<br>
+                3. Mở lại từ biểu tượng <b>Màn Hình Khách</b> ngoài màn hình chính!
+            </div>
+            <button type="button" onclick="document.getElementById('cfd-ios-fs-tip').style.display='none'" style="background:#0284c7;color:#fff;border:none;border-radius:10px;padding:9px 22px;font-size:13px;font-weight:800;cursor:pointer;">Đã hiểu</button>
+        </div>
+    </div>
+
+    <script src="assets/js/pos_cfd.js?v=20261219z"></script>
+</body>
+</html>

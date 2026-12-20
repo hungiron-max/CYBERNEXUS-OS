@@ -1,12 +1,12 @@
 window.MASTER_MANUAL = {
  "meta": {
   "title": "Sổ tay Vận hành & Thuyết minh Hệ thống MASTER (Super Admin SaaS)",
-  "version": "v2.5.0",
-  "ota": "2026.11.22.04",
-  "generated": "22/11/2026 17:27",
+  "version": "v2.9.10",
+  "ota": "2026.12.11.04",
+  "generated": "11/12/2026 12:40",
   "counts": {
    "funcs": 32,
-   "flows": 8,
+   "flows": 10,
    "cases": 12,
    "tables": 38,
    "endpoints": 42
@@ -413,7 +413,8 @@ window.MASTER_MANUAL = {
     "GET /api/super_admin?action=get_tenant_detail"
    ],
    "notes": [
-    "Mã quán (tenant_code) là duy nhất và dùng làm tên thư mục gói cài đặt trong master/packages/<CODE>."
+    "Mã quán (tenant_code) là duy nhất và dùng làm tên thư mục gói cài đặt trong master/packages/<CODE>.",
+    "Quy tắc đặt mã chuẩn: CyberNexus trực tiếp tạo quán lẻ: CN-xx (01–99) hoặc quán chuỗi (nhập 2 chữ cái AA): AA-xx; Đại lý tạo quán lẻ: DLxx-yy (hoặc theo chuỗi: DL<AA>-yy)."
    ],
    "cases": [
     "Trùng mã quán → đổi mã khác (VD: GP002) hoặc kiểm tra trong Thùng rác xem mã cũ còn tồn tại không."
@@ -723,7 +724,7 @@ window.MASTER_MANUAL = {
    "steps": [
     "Mở tab Đại Lý Phân Phối.",
     "Bấm + Thêm Đại Lý Mới (hoặc Sửa trên dòng đại lý).",
-    "Nhập Mã đại lý (VD: DL-001), Tên công ty, Người liên hệ, SĐT, Email và chọn Hạng đối tác (tự động điền % chiết khấu tương ứng).",
+    "Nhập Mã đại lý chuẩn DLxx (2 chữ số 01–99, VD: DL01; có thể sửa mã đại lý cũ sang chuẩn DLxx hoặc để trống để hệ thống tự sinh), Tên công ty, Người liên hệ, SĐT, Email và chọn Hạng đối tác (tự động điền % chiết khấu tương ứng).",
     "Bấm Lưu đại lý."
    ],
    "data": [
@@ -1710,6 +1711,100 @@ window.MASTER_MANUAL = {
    ],
    "notes": [
     "Không chia sẻ tài khoản SuperAdmin chung; mỗi nhân sự dùng 1 tài khoản RBAC riêng để vết kiểm toán có giá trị pháp lý."
+   ]
+  },
+  {
+   "id": "MFLOW-09",
+   "title": "Cấu hình Google Drive API (OAuth2 / OA) & Tự động đẩy bộ cài cho Đại lý (/partner)",
+   "actors": [
+    "Ban Giám Đốc (SuperAdmin)",
+    "Kỹ Thuật (Tech)"
+   ],
+   "goal": "Cấu hình OAuth2 Google Drive trên Master Local để khi đóng gói bộ cài quán tự động upload lên Drive và chỉ đồng bộ link tải về cổng Đại lý /partner (0 byte file trên VPS).",
+   "steps": [
+    {
+     "actor": "SuperAdmin",
+     "screen": "Google Cloud Console",
+     "action": "Bật Google Drive API -> Google Auth Platform -> chọn External -> Publish App (hoặc thêm Test User là Gmail chứa Drive)",
+     "data": "Project Google Cloud",
+     "api": "Google Auth Platform"
+    },
+    {
+     "actor": "SuperAdmin",
+     "screen": "Google Auth Platform -> Clients",
+     "action": "Bấm + Create client -> chọn Web application (KHÔNG chọn Service Account nếu dùng Gmail cá nhân) -> thêm Redirect URI: https://developers.google.com/oauthplayground -> lấy Client ID & Client Secret",
+     "data": "gdrive_client_id, gdrive_client_secret",
+     "api": "OAuth2 Client"
+    },
+    {
+     "actor": "SuperAdmin",
+     "screen": "OAuth 2.0 Playground",
+     "action": "Vào https://developers.google.com/oauthplayground -> icon bánh răng -> tick Use your own OAuth credentials -> dán Client ID & Secret -> chọn scope https://www.googleapis.com/auth/drive.file -> Authorize APIs -> Exchange authorization code for tokens -> copy Refresh Token",
+     "data": "gdrive_refresh_token",
+     "api": "POST oauth2.googleapis.com/token"
+    },
+    {
+     "actor": "SuperAdmin",
+     "screen": "Master Local -> Cài Đặt SaaS",
+     "action": "Nhập Client ID, Folder ID (sau /folders/ trên URL Drive), Client Secret, Refresh Token vào mục Google Drive API (OAuth2) rồi bấm Lưu Cài Đặt",
+     "data": "saas_settings",
+     "api": "POST save_saas_settings"
+    },
+    {
+     "actor": "Tech",
+     "screen": "Master Local -> Quản Lý Cửa Hàng -> Gói",
+     "action": "Bấm Đóng gói bộ cài 1-Click -> Master Local tự nén .zip, tính SHA-256, upload lên Google Drive, set quyền đọc theo link và đẩy chỉ URL + SHA-256 sang VPS",
+     "data": "package_download_url, package_sha256",
+     "api": "POST generate_tenant_release"
+    }
+   ],
+   "notes": [
+    "Lưu ý: Gmail cá nhân (@gmail.com) không hỗ trợ Service Account upload file (lỗi 403 storage quota), bắt buộc dùng OAuth2 Web application.",
+    "Cổng Đại lý đăng nhập riêng tại /partner (cookie cn_partner_token), tách biệt hoàn toàn với /super_admin."
+   ]
+  },
+  {
+   "id": "MFLOW-10",
+   "title": "Kiến trúc 3 Subdomain HTTPS (ops / partner / api) & Bảo mật 2FA TOTP (Microsoft Authenticator)",
+   "actors": [
+    "Ban Giám Đốc (SuperAdmin)",
+    "Nhân sự Nội bộ",
+    "Đại Lý (Partner)"
+   ],
+   "goal": "Truy cập an toàn qua HTTPS :443 theo đúng vai trò (không lộ cổng :8500) và bật xác thực 2 lớp 2FA miễn phí bằng app Microsoft Authenticator.",
+   "steps": [
+    {
+     "actor": "SuperAdmin",
+     "screen": "Trình duyệt -> https://ops.cybernexus.cloud",
+     "action": "Đăng nhập cổng quản trị Master qua HTTPS chuẩn (SSL Let's Encrypt tự động gia hạn). Đại lý truy cập https://partner.cybernexus.cloud, máy quán gọi https://api.cybernexus.cloud",
+     "data": "multisite_server (:443) -> 127.0.0.1:8500",
+     "api": "Reverse Proxy SNI"
+    },
+    {
+     "actor": "SuperAdmin",
+     "screen": "Thanh trên cùng -> Nút 2FA",
+     "action": "Bấm nút '2FA' -> bấm 'Tạo Mã QR Kích Hoạt 2FA' -> mở app Microsoft Authenticator trên điện thoại -> chọn '+' -> 'Tài khoản khác' -> quét mã QR",
+     "data": "totp_secret (Base32)",
+     "api": "POST setup_2fa"
+    },
+    {
+     "actor": "SuperAdmin",
+     "screen": "Modal Bảo Mật 2FA",
+     "action": "Nhập 6 chữ số đang hiển thị trên Microsoft Authenticator -> bấm 'Xác Nhận & Bật 2FA' -> lưu lại 6 mã dự phòng dùng 1 lần (REC-...) ở nơi an toàn",
+     "data": "totp_enabled=1, totp_recovery_codes",
+     "api": "POST confirm_2fa"
+    },
+    {
+     "actor": "SuperAdmin / Partner",
+     "screen": "Form Đăng Nhập",
+     "action": "Nhập Username + Password -> hệ thống hiện ô 'Mã Xác Thực 2FA' -> nhập 6 số trên Microsoft Authenticator (hoặc 1 mã dự phòng nếu mất máy) để hoàn tất đăng nhập",
+     "data": "TOTP RFC 6238 (chu kỳ 30s)",
+     "api": "POST login (totp_code)"
+    }
+   ],
+   "notes": [
+    "Chi phí 2FA là 0 đồng, xử lý thuần C++ chuẩn RFC 6238 (không phụ thuộc SMS hay dịch vụ bên thứ 3).",
+    "Nếu nhập sai mã 2FA quá 5 lần sẽ tạm khóa chống dò mã trong 300 giây."
    ]
   }
  ],

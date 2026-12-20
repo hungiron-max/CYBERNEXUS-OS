@@ -1,8 +1,11 @@
 {
-  "servers": {
+  "mcpServers": {
     "onedash": {
       "type": "http",
-      "url": "https://onedash.inet.vn/mcp"
+      "url": "https://onedash.inet.vn/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ONEDASH_API_TOKEN}"
+      }
     }
   }
 }

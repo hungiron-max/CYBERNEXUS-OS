@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>CyberNexus Master Mobile — Apple iOS 18 Mockup</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --surface: #151d28;
+    --surface-2: #1c2635;
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #f4f7fb;
+    --muted: #94a3b8;
+    --accent: #2dd4bf;
+    --accent-solid: #0d9488;
+    --green: #34d399;
+    --green-soft: rgba(16, 185, 129, 0.16);
+    --amber: #fbbf24;
+    --amber-soft: rgba(245, 158, 11, 0.16);
+    --red: #fb7185;
+    --red-soft: rgba(244, 63, 94, 0.16);
+    --sky: #38bdf8;
+    --sky-soft: rgba(56, 189, 248, 0.15);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.16);
+  }
+  html[data-theme="light"] {
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --surface-2: #eef1f5;
+    --border: rgba(15, 23, 42, 0.1);
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0f766e;
+    --accent-solid: #0f766e;
+    --green: #047857;
+    --green-soft: #d1fae5;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --red: #be123c;
+    --red-soft: #ffe4e6;
+    --sky: #0369a1;
+    --sky-soft: #e0f2fe;
+    --purple: #5b21b6;
+    --purple-soft: #ede9fe;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #05080f;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 12px;
+    gap: 14px;
+  }
+  html[data-theme="light"] body { background: #e2e8f0; }
+
+  .demo-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 12.5px;
+    color: #cbd5e1;
+  }
+  html[data-theme="light"] .demo-bar { color: #1e293b; }
+  .demo-pill {
+    border: 1px solid rgba(148,163,184,0.3);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* iPhone 390x844 Frame */
+  .phone {
+    width: 390px;
+    max-width: 100%;
+    height: 820px;
+    background: var(--bg);
+    border-radius: 44px;
+    border: 8px solid #1e293b;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  html[data-theme="light"] .phone {
+    border-color: #cbd5e1;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+  }
+
+  /* Clean Header (44px tap targets, single-line brand) */
+  .hdr {
+    height: 58px;
+    padding: 0 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: #5b21b6; color: #fff;
+    font-weight: 900; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .brand-name {
+    font-size: 15px; font-weight: 750; white-space: nowrap;
+    letter-spacing: -0.2px; color: var(--text);
+  }
+  .ver-badge {
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: var(--sky-soft); color: var(--sky);
+  }
+  .hdr-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .hdr-btn {
+    width: 40px; height: 40px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text);
+    font-size: 15px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .hdr-btn.danger { background: var(--red-soft); color: var(--red); border-color: transparent; }
+
+  /* Main Scrollable Area */
+  .main {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 14px 86px;
+    scrollbar-width: none;
+  }
+  .main::-webkit-scrollbar { display: none; }
+  .view { display: none; flex-direction: column; gap: 12px; }
+  .view.active { display: flex; }
+
+  .sec-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--muted); padding: 4px 4px 0;
+  }
+
+  /* KPI Grid (No number/icon collision) */
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 12px 13px; min-width: 0;
+  }
+  .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .kpi-lbl { font-size: 11px; font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-ico {
+    width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+  }
+  .kpi-val {
+    font-size: 20px; font-weight: 800; margin-top: 6px;
+    letter-spacing: -0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; font-weight: 600; }
+
+  /* 3 Quick Actions */
+  .quick-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .quick-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    border-radius: 14px; padding: 11px 6px; font-size: 11.5px; font-weight: 650;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer;
+  }
+  .quick-ico {
+    width: 32px; height: 32px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+
+  /* Search & Horizontal Scrollable Filter Pills (Zero Overflow) */
+  .search-in {
+    width: 100%; height: 42px; padding: 0 14px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    font-size: 13.5px; outline: none;
+  }
+  .pill-scroll {
+    display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .pill-scroll::-webkit-scrollbar { display: none; }
+  .flt-pill {
+    flex-shrink: 0; height: 34px; padding: 0 13px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    font-size: 12px; font-weight: 650; cursor: pointer;
+  }
+  .flt-pill.active { background: var(--accent-solid); color: #fff; border-color: transparent; }
+
+  /* Apple iOS 18 Inset Grouped List */
+  .ios-list {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .ios-row {
+    width: 100%; text-align: left; border: 0; background: transparent; color: var(--text);
+    padding: 13px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    cursor: pointer; border-bottom: 1px solid var(--border);
+  }
+  .ios-row:last-child { border-bottom: 0; }
+  .ios-row:active { background: var(--surface-2); }
+  .ios-row-main { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ios-row-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+    white-space: nowrap;
+  }
+  .b-green { background: var(--green-soft); color: var(--green); }
+  .b-amber { background: var(--amber-soft); color: var(--amber); }
+  .b-red { background: var(--red-soft); color: var(--red); }
+  .b-sky { background: var(--sky-soft); color: var(--sky); }
+
+  /* Lead Cards (CSKH — Zero Clipping) */
+  .lead-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 13px 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .lead-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .lead-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-act {
+    height: 38px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 12px; font-weight: 700;
+    cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .btn-act.primary { background: var(--accent-solid); color: #fff; border-color: transparent; }
+
+  /* Bottom Tab Bar */
+  .tabbar {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    height: 68px;
+    padding: 6px 6px 10px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    z-index: 20;
+  }
+  .tbtn {
+    border: 0; background: transparent; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10.5px; font-weight: 650; cursor: pointer; position: relative;
+  }
+  .tbtn.active { color: var(--accent); }
+  .tbtn .ico { font-size: 17px; line-height: 1; }
+  .tbadge {
+    position: absolute; top: 2px; right: 16px;
+    min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+    background: #ef4444; color: #fff; font-size: 10px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Bottom Action Sheet */
+  .sheet-bg {
+    position: absolute; inset: 0; background: rgba(2, 6, 23, 0.65);
+    backdrop-filter: blur(6px); display: none; align-items: flex-end; z-index: 40;
+  }
+  .sheet-bg.open { display: flex; }
+  .sheet {
+    width: 100%; max-height: 82%; overflow-y: auto;
+    background: var(--surface); border-top: 1px solid var(--border);
+    border-radius: 24px 24px 0 0; padding: 10px 16px 24px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .grabber { width: 38px; height: 4px; border-radius: 999px; background: var(--muted); opacity: 0.45; margin: 0 auto 4px; }
+  .sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sheet-btn {
+    height: 44px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .sheet-btn.primary { background: var(--accent-solid); color: #fff; border-color: transparent; grid-column: span 2; }
+  .sheet-btn.danger { background: var(--red-soft); color: var(--red); border-color: transparent; grid-column: span 2; }
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <span>📱 <b>Mockup Mobile SuperAdmin (390×844 — Apple iOS 18)</b></span>
+  <button class="demo-pill" onclick="toggleTheme()">🌗 Đổi Dark / Light Mode</button>
+</div>
+
+<div class="phone">
+  <header class="hdr">
+    <div class="hdr-left">
+      <div class="logo">CN</div>
+      <span class="brand-name">CyberNexus</span>
+      <span class="ver-badge">v2.6</span>
+    </div>
+    <div class="hdr-actions">
+      <button class="hdr-btn" onclick="toggleTheme()" title="Sáng / Tối" id="ico-theme">☀️</button>
+      <button class="hdr-btn danger" onclick="alert('Đăng xuất an toàn')" title="Đăng xuất">⎋</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- TAB 1: TỔNG QUAN -->
+    <section class="view active" id="v-home">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-lbl">Tổng Cửa Hàng</span><span class="kpi-ico" style="background:var(--sky-soft);color:var(--sky)">🏪</span></div>
+          <div class="kpi-val" style="color:var(--sky)">7</div>
+          <div class="kpi-sub">6 đang hoạt động</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-lbl">Sắp Hết Hạn</span><span class="kpi-ico" style="background:var(--amber-soft);color:var(--amber)">⏱️</span></div>
+          <div class="kpi-val" style="color:var(--amber)">1</div>
+          <div class="kpi-sub">Cần gia hạn ≤ 7 ngày</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-lbl">Doanh Thu Tháng</span><span class="kpi-ico" style="background:var(--purple-soft);color:var(--purple)">💰</span></div>
+          <div class="kpi-val" style="color:var(--purple)">6.990.000đ</div>
+          <div class="kpi-sub" style="color:var(--purple)">Năm: 45.200.000đ</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-lbl">Lead CSKH Mới</span><span class="kpi-ico" style="background:var(--green-soft);color:var(--green)">🎧</span></div>
+          <div class="kpi-val" style="color:var(--green)">2</div>
+          <div class="kpi-sub">Chờ phân tuyến</div>
+        </div>
+      </div>
+
+      <div class="quick-row">
+        <button class="quick-btn" onclick="go('stores')"><span class="quick-ico" style="background:var(--sky-soft);color:var(--sky)">＋</span><span>Tạo quán</span></button>
+        <button class="quick-btn" onclick="openSheet('Báo giá HaaS', ['Tạo báo giá mới','Xem lịch sử báo giá'])"><span class="quick-ico" style="background:var(--green-soft);color:var(--green)">🧮</span><span>Báo giá</span></button>
+        <button class="quick-btn" onclick="openSheet('Đồng bộ Cụm', ['Đồng bộ từ VPS về Local','Kiểm tra sức khỏe VPS'])"><span class="quick-ico" style="background:var(--purple-soft);color:var(--purple)">⇄</span><span>Đồng bộ</span></button>
+      </div>
+
+      <div class="sec-title">Cần gia hạn ≤ 7 ngày</div>
+      <div class="ios-list">
+        <button class="ios-row" onclick="openStoreSheet('GP014 · Cafe Cao Nguyên', 'Sắp hết hạn · Còn 4 ngày · Gói Pro')">
+          <div style="min-width:0;flex:1">
+            <div class="ios-row-main">GP014 · Cafe Cao Nguyên</div>
+            <div class="ios-row-sub">Chị Lan · Gói Pro · Còn 4 ngày</div>
+          </div>
+          <span class="badge b-amber">Gia hạn ›</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: CỬA HÀNG (0 KÉO NGANG) -->
+    <section class="view" id="v-stores">
+      <input class="search-in" placeholder="Tìm mã quán, tên quán, SĐT..." oninput="filterStores(this.value)" />
+      <div class="pill-scroll">
+        <button class="flt-pill active" onclick="setPill(this)">Tất cả (7)</button>
+        <button class="flt-pill" onclick="setPill(this)">Hoạt động (6)</button>
+        <button class="flt-pill" onclick="setPill(this)">Trial (2)</button>
+        <button class="flt-pill" onclick="setPill(this)">Sắp hết hạn (1)</button>
+        <button class="flt-pill" onclick="setPill(this)">Thùng rác</button>
+      </div>
+      <div class="ios-list" id="store-list">
+        <button class="ios-row" onclick="openStoreSheet('CN-01 · CyberNexus Flagship', 'Online · Gói Ultra 18/18 · 31/12/2026')">
+          <div style="min-width:0;flex:1">
+            <div class="ios-row-main">CN-01 · CyberNexus Flagship</div>
+            <div class="ios-row-sub">Trực tiếp · Gói Ultra (18/18) · HSD 31/12/2026</div>
+          </div>
+          <span class="badge b-green">Online ›</span>
+        </button>
+        <button class="ios-row" onclick="openStoreSheet('DL01-01 · Cafe Cao Nguyên', 'Online · Gói Pro 11/18 · Còn 4 ngày')">
+          <div style="min-width:0;flex:1">
+            <div class="ios-row-main">DL01-01 · Cafe Cao Nguyên</div>
+            <div class="ios-row-sub">ĐL Miền Nam · Gói Pro · Còn 4 ngày</div>
+          </div>
+          <span class="badge b-amber">Sắp hết ›</span>
+        </button>
+        <button class="ios-row" onclick="openStoreSheet('DL02-03 · Trà Sữa Mây', 'Trial 14 ngày · Gói STA 6/18')">
+          <div style="min-width:0;flex:1">
+            <div class="ios-row-main">DL02-03 · Trà Sữa Mây</div>
+            <div class="ios-row-sub">ĐL Hà Nội · Gói STA · Trial 14 ngày</div>
+          </div>
+          <span class="badge b-sky">Trial ›</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 3: ĐẠI LÝ (SỬA ĐÈ SỐ KPI + THẺ GỌN) -->
+    <section class="view" id="v-res">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-lbl">Tổng Số Dư Ví</span><span class="kpi-ico" style="background:var(--green-soft);color:var(--green)">💳</span></div>
+          <div class="kpi-val" style="color:var(--green);font-size:17px">38.481.150đ</div>
+          <div class="kpi-sub">3 đại lý hoạt động</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-lbl">Doanh Thu ĐL</span><span class="kpi-ico" style="background:var(--purple-soft);color:var(--purple)">📈</span></div>
+          <div class="kpi-val" style="color:var(--purple);font-size:17px">6.518.850đ</div>
+          <div class="kpi-sub">Tổng đã chi qua ví</div>
+        </div>
+      </div>
+
+      <div class="sec-title">Danh sách Đại lý</div>
+      <div class="ios-list">
+        <button class="ios-row" onclick="openResellerSheet('DL01 · Công ty Giải Pháp Miền Nam', 'Ví: 25.000.000đ · CK 15% (≥ 5 triệu) · 4 quán')">
+          <div style="min-width:0;flex:1">
+            <div class="ios-row-main">DL01 · Giải Pháp Miền Nam</div>
+            <div class="ios-row-sub">Ví: 25.000.000đ · CK 15% · 4 quán</div>
+          </div>
+          <span class="badge b-green">Hoạt động ›</span>
+        </button>
+        <button class="ios-row" onclick="openResellerSheet('DL02 · CyberTech Hà Nội', 'Ví: 13.481.150đ · CK 10% · 2 quán')">
+          <div style="min-width:0;flex:1">
+            <div class="ios-row-main">DL02 · CyberTech Hà Nội</div>
+            <div class="ios-row-sub">Ví: 13.481.150đ · CK 10% · 2 quán</div>
+          </div>
+          <span class="badge b-green">Hoạt động ›</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 4: CSKH (THẺ DỌC KHÔNG CẮT CỘT) -->
+    <section class="view" id="v-leads">
+      <input class="search-in" placeholder="Tìm tên khách, SĐT, tên quán..." />
+      <div class="lead-card">
+        <div class="lead-top">
+          <div style="min-width:0">
+            <div class="ios-row-main">Anh Minh · Cafe Sân Vườn</div>
+            <div class="ios-row-sub">0909.123.456 · Cần gói Pro + KDS 2 trạm</div>
+          </div>
+          <span class="badge b-red">Mới</span>
+        </div>
+        <div class="lead-actions">
+          <a class="btn-act" href="tel:0909123456">📞 Gọi ngay</a>
+          <button class="btn-act primary" onclick="openSheet('Phân tuyến Lead', ['Giao Đại lý DL01 (Miền Nam)','Giao Nhân viên CS nội bộ'])">↗ Phân tuyến</button>
+        </div>
+      </div>
+
+      <div class="lead-card">
+        <div class="lead-top">
+          <div style="min-width:0">
+            <div class="ios-row-main">Chị Hương · Chuỗi Trà Sữa</div>
+            <div class="ios-row-sub">0918.608.073 · Đã giao: DL01 Miền Nam</div>
+          </div>
+          <span class="badge b-amber">Đã chuyển</span>
+        </div>
+        <div class="lead-actions">
+          <a class="btn-act" href="tel:0918608073">📞 Gọi ngay</a>
+          <button class="btn-act" onclick="openSheet('Cập nhật trạng thái', ['Đang tư vấn','Hẹn Demo','Đã chốt'])">✎ Cập nhật</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: THÊM -->
+    <section class="view" id="v-more">
+      <div class="sec-title">Kinh doanh &amp; Thương hiệu</div>
+      <div class="ios-list">
+        <button class="ios-row" onclick="alert('Mở Tạo báo giá HaaS')"><span class="ios-row-main">🧮 Tạo báo giá HaaS</span><span class="ios-row-sub">›</span></button>
+        <button class="ios-row" onclick="alert('Mở Theme Studio (nhúng trong app)')"><span class="ios-row-main">🎨 Theme Studio</span><span class="ios-row-sub">›</span></button>
+        <button class="ios-row" onclick="alert('Mở Ngôn ngữ i18n Studio (nhúng trong app)')"><span class="ios-row-main">🌐 Ngôn ngữ (i18n)</span><span class="ios-row-sub">›</span></button>
+        <button class="ios-row" onclick="alert('Mở Poster & Hướng dẫn CMS')"><span class="ios-row-main">🖼️ Poster &amp; Hướng dẫn</span><span class="ios-row-sub">›</span></button>
+      </div>
+      <div class="sec-title">Hệ thống &amp; Bảo mật</div>
+      <div class="ios-list">
+        <button class="ios-row" onclick="alert('Mở Cụm Local ↔ VPS')"><span class="ios-row-main">⇄ Cụm (Local ↔ VPS)</span><span class="ios-row-sub">›</span></button>
+        <button class="ios-row" onclick="alert('Mở QR Cài HTTPS / CA iPhone (:8442)')"><span class="ios-row-main">🔒 Cài HTTPS / CA (iPhone)</span><span class="badge b-green">QR ›</span></button>
+        <button class="ios-row" onclick="alert('Đổi ngôn ngữ VI / EN')"><span class="ios-row-main">🌍 Ngôn ngữ hiển thị</span><span class="ios-row-sub">VI ›</span></button>
+        <button class="ios-row" onclick="alert('Mở Bảo mật 2FA')"><span class="ios-row-main">🛡️ Bảo mật 2FA</span><span class="ios-row-sub">›</span></button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button class="tbtn active" data-t="home" onclick="go('home')"><span class="ico">◉</span><span>Tổng quan</span></button>
+    <button class="tbtn" data-t="stores" onclick="go('stores')"><span class="ico">⌂</span><span>Cửa hàng</span></button>
+    <button class="tbtn" data-t="res" onclick="go('res')"><span class="ico">◈</span><span>Đại lý</span></button>
+    <button class="tbtn" data-t="leads" onclick="go('leads')"><span class="ico">◎</span><span>CSKH</span><span class="tbadge">2</span></button>
+    <button class="tbtn" data-t="more" onclick="go('more')"><span class="ico">⋯</span><span>Thêm</span></button>
+  </nav>
+
+  <!-- ACTION SHEET -->
+  <div class="sheet-bg" id="sheet-bg" onclick="if(event.target===this)closeSheet()">
+    <div class="sheet">
+      <div class="grabber"></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div>
+          <div id="sh-title" style="font-size:15px;font-weight:800"></div>
+          <div id="sh-sub" style="font-size:12px;color:var(--muted);margin-top:2px"></div>
+        </div>
+        <button onclick="closeSheet()" style="border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer">✕</button>
+      </div>
+      <div class="sheet-grid" id="sh-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function toggleTheme() {
+  const h = document.documentElement;
+  const next = h.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  h.setAttribute('data-theme', next);
+  document.getElementById('ico-theme').textContent = next === 'light' ? '🌙' : '☀️';
+}
+function go(tab) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('v-' + tab).classList.add('active');
+  document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('active', b.dataset.t === tab));
+  document.querySelector('.main').scrollTop = 0;
+}
+function setPill(el) {
+  el.parentElement.querySelectorAll('.flt-pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+}
+function filterStores(q) {
+  q = (q || '').toLowerCase();
+  document.querySelectorAll('#store-list .ios-row').forEach(r => {
+    r.style.display = r.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+  });
+}
+function openStoreSheet(title, sub) {
+  document.getElementById('sh-title').textContent = title;
+  document.getElementById('sh-sub').textContent = sub;
+  document.getElementById('sh-body').innerHTML = `
+    <button class="sheet-btn primary" onclick="closeSheet()">⚡ Gia hạn 1-Click (+1 tháng / +1 năm)</button>
+    <button class="sheet-btn" onclick="closeSheet()">🧩 Mở / Tắt Module</button>
+    <button class="sheet-btn" onclick="closeSheet()">🔑 Xem License Key</button>
+    <button class="sheet-btn" onclick="closeSheet()">📦 Tải Bộ Cài (.zip)</button>
+    <button class="sheet-btn" onclick="closeSheet()">🔢 Reset PIN 6 số</button>
+    <button class="sheet-btn danger" onclick="closeSheet()">🔒 Khóa / Mở khóa quán</button>`;
+  document.getElementById('sheet-bg').classList.add('open');
+}
+function openResellerSheet(title, sub) {
+  document.getElementById('sh-title').textContent = title;
+  document.getElementById('sh-sub').textContent = sub;
+  document.getElementById('sh-body').innerHTML = `
+    <button class="sheet-btn primary" onclick="closeSheet()">💳 Nạp tiền Ví Ký Quỹ</button>
+    <button class="sheet-btn" onclick="closeSheet()">🔑 Cấp Key Quán Mới</button>
+    <button class="sheet-btn" onclick="closeSheet()">🧮 Bật / Tắt Báo giá HaaS</button>
+    <button class="sheet-btn" onclick="closeSheet()">🎨 Bật / Tắt Theme Studio</button>
+    <button class="sheet-btn" onclick="closeSheet()">📜 Sao kê Ví</button>
+    <button class="sheet-btn danger" onclick="closeSheet()">🛡️ Reset 2FA Đại lý</button>`;
+  document.getElementById('sheet-bg').classList.add('open');
+}
+function openSheet(title, items) {
+  document.getElementById('sh-title').textContent = title;
+  document.getElementById('sh-sub').textContent = 'Chọn thao tác';
+  document.getElementById('sh-body').innerHTML = items.map(t => `<button class="sheet-btn" style="grid-column:span 2" onclick="closeSheet()">${t}</button>`).join('');
+  document.getElementById('sheet-bg').classList.add('open');
+}
+function closeSheet() {
+  document.getElementById('sheet-bg').classList.remove('open');
+}
+</script>
+</body>
+</html>

@@ -113,7 +113,7 @@
             const loginBox = document.getElementById('att-login-box');
             const profBox = document.getElementById('att-profile-box');
             try {
-                const res = await fetch('/api/operations.php?action=my_attendance_status', { headers: this.authHeaders(), credentials: 'same-origin' });
+                const res = await fetch('/api/operations?action=my_attendance_status', { headers: this.authHeaders(), credentials: 'same-origin' });
                 const data = await res.json();
                 if (!res.ok || !data.success) {
                     loginBox?.classList.remove('hidden');
@@ -226,7 +226,11 @@
             const badges = {
                 working: ['Đang trực ca', 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'],
                 lost_connect: ['Mất kết nối', 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'],
-                delivering: ['Đi giao hàng', 'bg-sky-500/20 text-sky-300 border-sky-500/40'],
+                disconnected_15m: ['⚠️ Mất kết nối (>15p)', 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'],
+                overdue_review: ['⚠️ Ca qua ngày', 'bg-rose-500/20 text-rose-300 border-rose-500/40'],
+                delivering: ['🛵 Giao hàng', 'bg-sky-500/20 text-sky-300 border-sky-500/40'],
+                errand: ['🛒 Đi mua đồ', 'bg-purple-500/20 text-purple-300 border-purple-500/40'],
+                break: ['☕ Nghỉ giải lao', 'bg-slate-600/40 text-slate-200 border-slate-500/40'],
                 break_temp: ['Nghỉ giữa buổi', 'bg-purple-500/20 text-purple-300 border-purple-500/40'],
                 early_leave: ['Chốt ca sớm', 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'],
                 overtime: ['Tăng ca OT', 'bg-orange-500/20 text-orange-300 border-orange-500/40'],
@@ -234,28 +238,153 @@
                 pending_manager_review: ['Chờ duyệt chốt ca', 'bg-rose-500/20 text-rose-300 border-rose-500/40'],
                 absent_or_late: ['Chưa vào ca', 'bg-rose-500/15 text-rose-300 border-rose-500/30']
             };
+            // Tải thêm thông tin mẫu FaceID để gom toàn bộ quản lý FaceID + Ca trực vào 1 bảng duy nhất
+            if (d.is_admin && (!this._faceProfilesFetchedAt || Date.now() - this._faceProfilesFetchedAt > 15000)) {
+                this._faceProfilesFetchedAt = Date.now();
+                fetch('/api/mobile_faceid/profiles', { headers: this.authHeaders(), credentials: 'same-origin', cache: 'no-store' })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(j => {
+                        if (j && Array.isArray(j.data)) {
+                            const map = {};
+                            j.data.forEach(p => { map[Number(p.id)] = p; });
+                            this._faceProfilesMap = map;
+                        }
+                    }).catch(() => {});
+            }
+            const faceMap = this._faceProfilesMap || {};
             const tbody = document.getElementById('hr-live-tbody');
             if (tbody) {
                 const esc = (v) => (global.escapeHtml ? global.escapeHtml(String(v || '')) : String(v || ''));
+                // Đảm bảo helper Xem mẫu / Xóa mẫu / PIN tạm / Lý do hoạt động ổn định trên cả /admin và /attendance
+                global.closeStaffFaceModal = function () {
+                    const m = document.getElementById('mhttps-face-modal');
+                    if (!m) return;
+                    m.classList.add('hidden');
+                    m.style.display = 'none';
+                };
+                if (!global._cnFaceModalEscBound) {
+                    global._cnFaceModalEscBound = true;
+                    document.addEventListener('keydown', (e) => {
+                        if (e.key === 'Escape' && global.closeStaffFaceModal) global.closeStaffFaceModal();
+                    });
+                }
+                global.viewStaffFaceSample = function (name, photoPath, updatedAt, uid) {
+                    let m = document.getElementById('mhttps-face-modal');
+                    if (!m) {
+                        m = document.createElement('div');
+                        m.id = 'mhttps-face-modal';
+                        m.style.cssText = 'display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.78);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;';
+                        m.onclick = function (ev) { if (ev.target === m) global.closeStaffFaceModal(); };
+                        m.innerHTML = '<div style="background:#0f172a;border:1px solid rgba(20,184,166,0.45);border-radius:18px;padding:20px;width:100%;max-width:360px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.6);">'
+                            + '<div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:10px;margin-bottom:14px;">'
+                            + '<h4 id="mhttps-face-modal-title" style="margin:0;font-size:14px;font-weight:800;color:#5eead4;">Mẫu FaceID</h4>'
+                            + '<button type="button" onclick="window.closeStaffFaceModal && window.closeStaffFaceModal()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button></div>'
+                            + '<img id="mhttps-face-modal-img" src="" alt="FaceID" style="width:210px;height:210px;margin:0 auto 12px;border-radius:50%;object-fit:cover;border:4px solid rgba(20,184,166,0.55);background:#020617;display:block;" />'
+                            + '<div id="mhttps-face-modal-meta" style="font-size:11px;font-family:monospace;color:#94a3b8;margin-bottom:14px;"></div>'
+                            + '<div style="display:flex;gap:10px;">'
+                            + '<button type="button" id="mhttps-face-modal-del" style="flex:1;padding:9px 12px;border-radius:10px;background:rgba(244,63,94,0.22);color:#fda4af;border:1px solid rgba(244,63,94,0.45);font-size:12px;font-weight:800;cursor:pointer;">🗑️ Xóa mẫu</button>'
+                            + '<button type="button" onclick="window.closeStaffFaceModal && window.closeStaffFaceModal()" style="flex:1;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,0.08);color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);font-size:12px;font-weight:700;cursor:pointer;">Đóng</button>'
+                            + '</div></div>';
+                        document.body.appendChild(m);
+                    }
+                    document.getElementById('mhttps-face-modal-title').textContent = 'Mẫu FaceID — ' + name;
+                    document.getElementById('mhttps-face-modal-img').src = photoPath + (photoPath.indexOf('?') === -1 ? ('?t=' + Date.now()) : '');
+                    document.getElementById('mhttps-face-modal-meta').textContent = 'Cập nhật: ' + (updatedAt || '—');
+                    const delBtn = document.getElementById('mhttps-face-modal-del');
+                    if (delBtn) delBtn.onclick = () => { if (uid && global.resetStaffFaceProfile) global.resetStaffFaceProfile(uid); };
+                    m.classList.remove('hidden');
+                    m.style.display = 'flex';
+                };
+                global.toggleStaffPinPolicy = async (uid, allowPin) => {
+                    const r = await fetch('/api/mobile_faceid/pin_policy', {
+                        method: 'POST', credentials: 'same-origin', headers: this.authHeaders(),
+                        body: JSON.stringify({ user_id: uid, allow_pin_fallback: allowPin })
+                    });
+                    const j = await r.json();
+                    alert((j && j.message) || 'Đã cập nhật.');
+                    this._faceProfilesFetchedAt = 0;
+                    await this.loadLiveBoard(true);
+                    if (global.Admin && typeof global.Admin.loadUsers === 'function') global.Admin.loadUsers();
+                };
+                global.resetStaffFaceProfile = async (uid) => {
+                    if (!confirm('Xóa mẫu khuôn mặt FaceID của nhân viên này?')) return;
+                    const r = await fetch('/api/mobile_faceid/profiles?user_id=' + encodeURIComponent(uid), {
+                        method: 'DELETE', credentials: 'same-origin', headers: this.authHeaders()
+                    });
+                    const j = await r.json();
+                    alert((j && j.message) || 'Đã xóa mẫu.');
+                    const m = document.getElementById('mhttps-face-modal');
+                    if (m) m.style.display = 'none';
+                    this._faceProfilesFetchedAt = 0;
+                    await this.loadLiveBoard(true);
+                    if (global.Admin && typeof global.Admin.loadUsers === 'function') global.Admin.loadUsers();
+                };
+                global.setShiftDisconnectReason = async (attId, code) => {
+                    const note = prompt('Ghi chú thêm (có thể bỏ trống):', '') || '';
+                    const r = await fetch('/api/mobile_faceid/shift_reason', {
+                        method: 'POST', credentials: 'same-origin', headers: this.authHeaders(),
+                        body: JSON.stringify({ attendance_id: attId, reason_code: code, note })
+                    });
+                    const j = await r.json();
+                    alert((j && j.message) || 'Đã cập nhật lý do.');
+                    await this.loadLiveBoard(true);
+                };
                 tbody.innerHTML = rows.length ? rows.map(s => {
-                    const [lbl, cls] = badges[s.live_status] || [s.live_status, 'bg-slate-800 text-slate-300 border-white/10'];
+                    let stKey = s.live_status;
+                    // Nếu vừa có heartbeat mới trong vòng 15 phút thì không hiện lỗi mất kết nối cũ
+                    if (stKey === 'disconnected_15m' && s.last_heartbeat_at) {
+                        const hbMs = Date.parse(String(s.last_heartbeat_at).replace(' ', 'T'));
+                        if (!isNaN(hbMs) && (Date.now() - hbMs) < 15 * 60 * 1000) stKey = 'working';
+                    }
+                    const [lbl, cls] = badges[stKey] || [stKey, 'bg-slate-800 text-slate-300 border-white/10'];
                     const detail = [
                         s.delivery_order_code ? `Đơn: #${esc(s.delivery_order_code)}` : '',
                         s.break_minutes ? `Nghỉ: ${s.break_minutes}p` : '',
-                        s.early_leave_reason ? `Lý do: ${esc(s.early_leave_reason)}` : ''
+                        s.early_leave_reason ? `Lý do: ${esc(s.early_leave_reason)}` : '',
+                        s.note && (stKey === 'delivering' || stKey === 'errand' || stKey === 'break') ? esc(s.note) : ''
                     ].filter(Boolean).join(' • ') || '—';
+                    const sourceLabels = {
+                        auto_login: 'Đăng nhập POS',
+                        manager_manual: 'Quản lý điểm danh',
+                        mobile_faceid: 'FaceID điện thoại',
+                        hikvision_device: 'Máy chấm công',
+                        kiosk_pin: 'Kiosk PIN',
+                        web_personal: 'Chấm công Web'
+                    };
+                    const fp = faceMap[Number(s.user_id)] || null;
+                    let faceCell = sourceLabels[s.source] || '—';
+                    if (d.is_admin) {
+                        if (fp && fp.enrolled) {
+                            const safeName = String(s.fullname || '').replace(/'/g, "\\'");
+                            const safePhoto = String(fp.photo_path || '').replace(/'/g, "\\'");
+                            const safeUpd = String(fp.updated_at || '').replace(/'/g, "\\'");
+                            const pinAllowed = Number(fp.allow_pin_fallback || 0) === 1;
+                            faceCell = `<div class="flex flex-wrap items-center gap-1">`
+                                + `<button type="button" onclick="window.viewStaffFaceSample('${safeName}','${safePhoto}','${safeUpd}',${Number(s.user_id)})" class="px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30 text-[10px] font-bold cursor-pointer" title="Xem hoặc xóa mẫu FaceID">👁️ Mẫu FaceID</button>`
+                                + `<button type="button" onclick="window.resetStaffFaceProfile(${Number(s.user_id)})" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold cursor-pointer" title="Xóa mẫu FaceID">🗑️ Xóa</button>`
+                                + `<button type="button" onclick="window.toggleStaffPinPolicy(${Number(s.user_id)},${pinAllowed ? 0 : 1})" class="px-1.5 py-0.5 rounded ${pinAllowed ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-700/60 text-slate-300 border-white/10'} border text-[10px] font-bold cursor-pointer" title="Bật/tắt quyền dùng PIN tạm">${pinAllowed ? '🔓 PIN tạm' : '🔒 FaceID'}</button>`
+                                + `</div>`;
+                        } else {
+                            faceCell = `<span class="text-[10px] text-slate-500">Chưa có mẫu FaceID</span>`;
+                        }
+                    }
                     let actions = '';
                     if (d.is_admin) {
                         if (s.live_status === 'absent_or_late') {
                             actions = `<button type="button" onclick="AttendanceKiosk.adminForceStatus(${Number(s.user_id)}, 'force_checkin')" class="btn-glass text-[10px] py-1 px-2 text-emerald-300">Điểm danh</button>`;
                         } else if (s.live_status !== 'checked_out' && s.live_status !== 'early_leave') {
-                            actions = `<button type="button" onclick="AttendanceKiosk.adminForceStatus(${Number(s.user_id)}, 'force_checkout')" class="btn-glass text-[10px] py-1 px-2 text-rose-300">Chốt ca hộ</button>`;
+                            const attId = Number(s.attendance_id || s.id || 0);
+                            const reasonBtns = attId > 0
+                                ? `<button type="button" onclick="window.setShiftDisconnectReason && window.setShiftDisconnectReason(${attId},'delivering')" class="btn-glass text-[10px] py-1 px-1.5 text-sky-300 mr-1">Giao hàng</button>`
+                                  + `<button type="button" onclick="window.setShiftDisconnectReason && window.setShiftDisconnectReason(${attId},'errand')" class="btn-glass text-[10px] py-1 px-1.5 text-purple-300 mr-1">Mua đồ</button>`
+                                : '';
+                            actions = `<div class="inline-flex items-center flex-wrap justify-end gap-1">${reasonBtns}<button type="button" onclick="AttendanceKiosk.adminForceStatus(${Number(s.user_id)}, 'force_checkout')" class="btn-glass text-[10px] py-1 px-2 text-rose-300">Chốt ca hộ</button></div>`;
                         }
                     }
                     return `<tr>
                         <td class="py-2"><div class="font-bold text-white">${esc(s.fullname)}</div><div class="text-[10px] text-slate-400">${esc(s.role)} ${s.user_code ? '• ' + esc(s.user_code) : ''}</div></td>
-                        <td><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${cls}">${lbl}</span></td>
-                        <td class="text-[11px] text-slate-300">${esc(s.source || '—')}</td>
+                        <td><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${cls}">${lbl}</span></td>
+                        <td class="text-[11px] text-slate-300">${faceCell}</td>
                         <td class="font-mono text-[11px]"><div>${esc((s.check_in_time || '').slice(11, 16) || '—')}</div><div class="text-[10px] text-slate-500">${esc((s.last_heartbeat_at || '').slice(11, 19))}</div></td>
                         <td class="text-[11px] text-slate-300">${detail}</td>
                         <td class="text-right">${actions}</td>
@@ -322,25 +451,7 @@
         },
 
         async personalLogin() {
-            const username = (document.getElementById('att-login-user')?.value || '').trim();
-            const password = document.getElementById('att-login-pass')?.value || '';
-            try {
-                const res = await fetch('/api/auth.php?action=login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
-                });
-                const data = await res.json();
-                if (!data.success || !data.token) {
-                    this.showBanner(data.message || (window.cnxT?window.cnxT('js.s_att.f4db9236','Đăng nhập thất bại!'):'Đăng nhập thất bại!'), 'error');
-                    return;
-                }
-                localStorage.setItem('pos_token', data.token);
-                this.showBanner((window.cnxT?window.cnxT('js.s_att.fc803d86','Đăng nhập thành công!'):'Đăng nhập thành công!'), 'success');
-                await this.loadPersonalStatus();
-            } catch (e) {
-                this.showBanner((window.cnxT?window.cnxT('js.s_att.30177c31','Lỗi kết nối khi đăng nhập'):'Lỗi kết nối khi đăng nhập'), 'error');
-            }
+            window.location.href = '/login?redirect=/attendance';
         },
 
         async personalLogout() {
@@ -350,13 +461,13 @@
             if (typeof window.cnxConfirm === 'function') {
                 if (!(await window.cnxConfirm(msg))) return;
             }
-            try { await fetch('api/auth.php?action=logout', { credentials: 'same-origin' }); } catch (_) {}
+            try { await fetch('/api/auth?action=logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
             localStorage.removeItem('pos_token');
             localStorage.removeItem('pos_user');
             sessionStorage.clear();
             document.cookie = 'pos_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
             document.cookie = 'PHPSESSID=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-            window.location.replace('login.html?logout=1');
+            window.location.replace('/login?logout=1&redirect=/attendance');
         },
 
         captureSelfieBase64() {
@@ -403,7 +514,7 @@
         async submitWebPunch(actionName) {
             const note = (document.getElementById('att-personal-note')?.value || '').trim();
             try {
-                const res = await fetch(`/api/operations.php?action=${actionName}`, {
+                const res = await fetch(`/api/operations?action=${actionName}`, {
                     method: 'POST',
                     headers: this.authHeaders(),
                     body: JSON.stringify({ note })
@@ -435,7 +546,7 @@
                 return;
             }
             try {
-                const res = await fetch('/api/operations.php?action=kiosk_punch', {
+                const res = await fetch('/api/operations?action=kiosk_punch', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ pin_code: pin, mode, photo_base64: photo })
@@ -450,5 +561,7 @@
     };
 
     global.AttendanceKiosk = AttendanceKiosk;
-    document.addEventListener('DOMContentLoaded', () => AttendanceKiosk.init());
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.getElementById('att-panel-live')) AttendanceKiosk.init();
+    });
 })(window);

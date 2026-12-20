@@ -17,6 +17,10 @@
 #include <windows.h>
 #include <winhttp.h>
 #pragma comment(lib, "winhttp.lib")
+#else
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
 #endif
 
 namespace SaleApp::AI {
@@ -192,8 +196,65 @@ inline bool winHttpRequestEx(const std::string& host, int port, bool useHttps,
     WinHttpCloseHandle(hSession);
     return true;
 #else
-    errOut = "WinHTTP only supported on Windows";
-    return false;
+    // [MASTER-LINUX-HTTP-01] Linux (Master VPS): dùng curl hệ thống thay WinHTTP để tìm ảnh / gọi Gemini / OCR hoạt động đủ trên VPS
+    statusOut = 0;
+    respOut.clear();
+    auto shq = [](const std::string& s) {
+        std::string o = "'";
+        for (char c : s) {
+            if (c == '\'') o += "'\\''";
+            else o += c;
+        }
+        o += "'";
+        return o;
+    };
+    char bodyTpl[] = "/tmp/cnx_http_body_XXXXXX";
+    char outTpl[] = "/tmp/cnx_http_out_XXXXXX";
+    int bodyFd = -1;
+    int outFd = mkstemp(outTpl);
+    if (outFd < 0) { errOut = "Không tạo được file tạm HTTP trên Linux"; return false; }
+    close(outFd);
+    bool hasBody = !bodyUtf8.empty();
+    if (hasBody) {
+        bodyFd = mkstemp(bodyTpl);
+        if (bodyFd < 0) { unlink(outTpl); errOut = "Không tạo được file body tạm trên Linux"; return false; }
+        size_t off = 0;
+        while (off < bodyUtf8.size()) {
+            ssize_t w = write(bodyFd, bodyUtf8.data() + off, bodyUtf8.size() - off);
+            if (w <= 0) break;
+            off += static_cast<size_t>(w);
+        }
+        close(bodyFd);
+    }
+    std::string url = std::string(useHttps ? "https://" : "http://") + host + ":" + std::to_string(port) + path;
+    std::string cmd = "curl -sS -L --connect-timeout 10 --max-time 90 -A 'CyberNexus-AI/2.0' -X " + shq(method) +
+                      " -H 'Content-Type: application/json; charset=utf-8'";
+    if (!bearerToken.empty()) cmd += " -H " + shq("Authorization: Bearer " + bearerToken);
+    if (hasBody) cmd += std::string(" --data-binary @") + bodyTpl;
+    cmd += " -o " + std::string(outTpl) + " -w '%{http_code}' " + shq(url) + " 2>/dev/null";
+    FILE* pipe = popen(cmd.c_str(), "r");
+    std::string codeStr;
+    int rc = -1;
+    if (pipe) {
+        char tmp[32];
+        while (fgets(tmp, sizeof(tmp), pipe)) codeStr += tmp;
+        rc = pclose(pipe);
+    }
+    if (hasBody) unlink(bodyTpl);
+    FILE* rf = fopen(outTpl, "rb");
+    if (rf) {
+        char chunk[8192];
+        size_t n;
+        while ((n = fread(chunk, 1, sizeof(chunk), rf)) > 0) respOut.append(chunk, n);
+        fclose(rf);
+    }
+    unlink(outTpl);
+    try { statusOut = std::stoi(codeStr); } catch (...) { statusOut = 0; }
+    if (statusOut == 0) {
+        errOut = "Không thể kết nối HTTP/HTTPS từ máy chủ Linux (curl exit " + std::to_string(rc) + ")";
+        return false;
+    }
+    return true;
 #endif
 }
 

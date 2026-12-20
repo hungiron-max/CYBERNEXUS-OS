@@ -219,7 +219,7 @@ const CustomerOrdering = {
     cart: {},
     activeCategory: 0,
     currentOrder: null,
-    orderMode: 'takeaway',
+    orderMode: 'delivery',
     appliedPromoCode: '',
     _toastTimer: null,
     _payPollTimer: null,
@@ -298,8 +298,8 @@ const CustomerOrdering = {
     async loadCatalogI18n() {
         try {
             const [pRes, cRes] = await Promise.all([
-                fetch('api/products.php', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
-                fetch('api/categories.php', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
+                fetch('api/products', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+                fetch('api/categories', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
             ]);
             this._catalogProductsMap = {};
             this._catalogProductsList = [];
@@ -388,13 +388,35 @@ const CustomerOrdering = {
                             <span class="text-xs text-slate-400">/ ${esc(trUnit)}</span>
                             <span class="text-sm sm:text-base font-black font-mono text-emerald-400">${this.formatMoney(price)} đ</span>
                         </div>
-                        <button type="button" ${isOos ? 'disabled' : `onclick="CustomerOrdering.addItem(${pid})"`} class="w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${isOos ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-md shadow-sky-500/20 active:scale-95'}">
-                            <i class="fas ${isOos ? 'fa-ban' : 'fa-plus'}"></i> <span>${isOos ? 'Tạm hết' : 'Thêm vào giỏ'}</span>
-                        </button>
+                        <div class="cn-card-cta" data-pid="${pid}">
+                            ${isOos ? `<button type="button" disabled class="w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-slate-800 text-slate-500 cursor-not-allowed"><i class="fas fa-ban"></i> <span>Tạm hết</span></button>` : this._renderCardCtaHtml(pid)}
+                        </div>
                     </div>
                 </div>
             `;
         }).join('');
+    },
+
+    _renderCardCtaHtml(pid) {
+        const qty = Number((this.cart && this.cart[pid]) || 0);
+        if (qty > 0) {
+            return `<div class="cn-prod-stepper">
+                <button type="button" onclick="CustomerOrdering.updateQty(${pid}, -1)" class="cn-prod-step-btn" aria-label="Giảm">−</button>
+                <span class="cn-prod-step-qty">${qty}</span>
+                <button type="button" onclick="CustomerOrdering.updateQty(${pid}, 1)" class="cn-prod-step-btn plus" aria-label="Tăng">+</button>
+            </div>`;
+        }
+        return `<button type="button" onclick="CustomerOrdering.addItem(${pid})" class="w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all bg-sky-500 hover:bg-sky-400 text-white shadow-md shadow-sky-500/20 active:scale-95 cursor-pointer"><i class="fas fa-plus"></i> <span>Thêm</span></button>`;
+    },
+
+    syncCardSteppers() {
+        document.querySelectorAll('.cn-card-cta[data-pid]').forEach(wrap => {
+            const pid = Number(wrap.getAttribute('data-pid') || 0);
+            if (!pid) return;
+            const card = wrap.closest('.product-item');
+            if (card && card.querySelector('.fa-ban')) return;
+            wrap.innerHTML = this._renderCardCtaHtml(pid);
+        });
     },
 
     applyCatalogI18nDom() {
@@ -405,25 +427,25 @@ const CustomerOrdering = {
 
     setOrderMode(mode) {
         if (mode === 'table') mode = 'dine_in';
+        if (mode === 'takeaway') mode = 'delivery';
         this.orderMode = mode;
-        const takeBtn = document.getElementById('cart-mode-takeaway');
+        const modeWrap = document.getElementById('cart-mode-wrap');
         const tblBtn = document.getElementById('cart-mode-table');
         const delBtn = document.getElementById('cart-mode-delivery');
-        const takeHint = document.getElementById('customer-takeaway-hint');
         const tblWrap = document.getElementById('customer-table-picker-wrap');
         const addrInput = document.getElementById('customer-order-address');
+        const qrTableCode = (window.CustomerTableLive && window.CustomerTableLive.tableCode) ? window.CustomerTableLive.tableCode : '';
 
+        if (modeWrap) modeWrap.classList.toggle('hidden', Boolean(qrTableCode));
         const activeCls = 'py-1.5 px-1 rounded-md text-[11px] font-bold transition-all bg-sky-600 text-white shadow-sm flex items-center justify-center gap-1';
         const idleCls = 'py-1.5 px-1 rounded-md text-[11px] font-bold transition-all text-slate-400 hover:text-white flex items-center justify-center gap-1';
-        if (takeBtn) takeBtn.className = (mode === 'takeaway') ? activeCls : idleCls;
         if (tblBtn) tblBtn.className = (mode === 'dine_in') ? activeCls : idleCls;
         if (delBtn) delBtn.className = (mode === 'delivery') ? activeCls : idleCls;
 
-        if (takeHint) takeHint.classList.toggle('hidden', mode !== 'takeaway');
-        if (tblWrap) tblWrap.classList.toggle('hidden', mode !== 'dine_in');
+        if (tblWrap) tblWrap.classList.toggle('hidden', mode !== 'dine_in' || Boolean(qrTableCode));
         if (addrInput) addrInput.classList.toggle('hidden', mode !== 'delivery');
 
-        if (mode === 'dine_in') {
+        if (mode === 'dine_in' && !qrTableCode) {
             this.loadPublicTables();
         }
     },
@@ -552,6 +574,7 @@ const CustomerOrdering = {
     },
 
     renderCart() {
+        if (typeof this.syncCardSteppers === 'function') this.syncCardSteppers();
         const count = Object.values(this.cart).reduce((sum, q) => sum + (Number(q) || 0), 0);
         const badge = document.getElementById('customer-cart-count');
         if (badge) {
@@ -742,34 +765,35 @@ const CustomerOrdering = {
             return;
         }
 
-        const name = document.getElementById('customer-order-name')?.value.trim();
-        const phone = document.getElementById('customer-order-phone')?.value.trim();
+        const qrCode = (window.CustomerTableLive && window.CustomerTableLive.tableCode) ? window.CustomerTableLive.tableCode : '';
+        const qrTid = (window.CustomerTableLive && Number(window.CustomerTableLive.tableId || 0)) || 0;
+        let name = document.getElementById('customer-order-name')?.value.trim();
+        let phone = document.getElementById('customer-order-phone')?.value.trim();
         const address = document.getElementById('customer-order-address')?.value.trim();
         const tableSelect = document.getElementById('customer-table-select');
-        const selectedTableId = Number(tableSelect?.value || 0);
-        const selectedTableCode = tableSelect?.options[tableSelect.selectedIndex]?.dataset?.code || '';
+        const selectedTableId = qrTid > 0 ? qrTid : Number(tableSelect?.value || 0);
+        const selectedTableCode = qrCode || (tableSelect?.options[tableSelect.selectedIndex]?.dataset?.code || '');
         const note = document.getElementById('customer-order-note')?.value.trim();
         const submitBtn = document.getElementById('btn-sheet-submit');
         const errorBox = document.getElementById('customer-order-error');
+        const showInlineErr = (msg, focusEl) => {
+            if (errorBox) { errorBox.textContent = msg; errorBox.classList.remove('hidden'); }
+            else { alert(msg); }
+            if (focusEl) focusEl.focus();
+        };
 
-        if (!name) {
-            alert((window.cnxT?window.cnxT('js.s_cust.0590f0c6','Vui lòng nhập tên của bạn để quán phục vụ chính xác!'):'Vui lòng nhập tên của bạn để quán phục vụ chính xác!'));
-            document.getElementById('customer-order-name')?.focus();
-            return;
-        }
-        if (!phone) {
-            alert((window.cnxT?window.cnxT('js.s_cust.c8380a8b','Vui lòng nhập số điện thoại để quán liên hệ giao hàng / phục vụ!'):'Vui lòng nhập số điện thoại để quán liên hệ giao hàng / phục vụ!'));
-            document.getElementById('customer-order-phone')?.focus();
-            return;
+        if (this.orderMode === 'dine_in' && qrCode) {
+            if (!name) name = 'Khách bàn ' + qrCode;
+        } else {
+            if (!name) { showInlineErr('Vui lòng nhập tên của bạn để quán phục vụ chính xác!', document.getElementById('customer-order-name')); return; }
+            if (!phone) { showInlineErr('Vui lòng nhập số điện thoại để quán liên hệ giao hàng / phục vụ!', document.getElementById('customer-order-phone')); return; }
         }
         if (this.orderMode === 'dine_in' && selectedTableId <= 0) {
-            alert((window.cnxT?window.cnxT('js.s_cust.4fabb7cd','Vui lòng chọn đúng số bàn trống bạn đang ngồi!'):'Vui lòng chọn đúng số bàn trống bạn đang ngồi!'));
-            tableSelect?.focus();
+            showInlineErr('Vui lòng chọn đúng số bàn trống bạn đang ngồi!', tableSelect);
             return;
         }
         if (this.orderMode === 'delivery' && !address) {
-            alert((window.cnxT?window.cnxT('js.s_cust.5734b82a','Vui lòng nhập địa chỉ giao hàng chi tiết!'):'Vui lòng nhập địa chỉ giao hàng chi tiết!'));
-            document.getElementById('customer-order-address')?.focus();
+            showInlineErr('Vui lòng nhập địa chỉ giao hàng chi tiết!', document.getElementById('customer-order-address'));
             return;
         }
 
@@ -1330,18 +1354,13 @@ function closeQuickVietQr() {
 }
 
 async function handleLogout() {
-    if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_cust.86c13e7b','Đăng xuất khỏi tài khoản?'):'Đăng xuất khỏi tài khoản?')))) return;
-    try {
-        await fetch('api/auth.php?action=logout');
-    } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('customer_app.js', e) : console.debug('customer_app.js', e)); }
-    localStorage.removeItem('pos_user');
-    localStorage.removeItem('pos_token');
-    sessionStorage.clear();
-    document.cookie = "pos_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    document.cookie = "PHPSESSID=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    document.cookie = "pos_remember=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-    // Đăng xuất từ trang Khách hàng -> quay về trang Khách hàng (chưa đăng nhập), chỉ hiển thị IP:Port
-    window.location.replace('/');
+    return window.CyberCommonUI.handleLogout({
+        confirmMessage: (window.cnxT ? window.cnxT('js.s_cust.86c13e7b', 'Đăng xuất khỏi tài khoản?') : 'Đăng xuất khỏi tài khoản?'),
+        clearSession: true,
+        clearAllCookies: true,
+        redirectUrl: '/',
+        logTag: 'customer_app.js'
+    });
 }
 
 async function getCustomerMenuShareUrl() {
@@ -1352,7 +1371,7 @@ async function getCustomerMenuShareUrl() {
     var host = window.location.hostname;
     if (!host || host === 'localhost' || host === '127.0.0.1' || host === '::1') {
         try {
-            var res = await fetch('api/settings.php');
+            var res = await fetch('api/settings');
             var json = await res.json();
             var d = (json && json.data) ? json.data : {};
             var lanIp = d.server_ip || d.primary_lan_ip || '';
@@ -1362,7 +1381,7 @@ async function getCustomerMenuShareUrl() {
             }
         } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('customer_app.js', e) : console.debug('customer_app.js', e)); }
     }
-    return origin + '/customer.html' + (window.location.search || '');
+    return origin + '/menu' + (window.location.search || '');
 }
 
 async function initHeroCustomerQr() {
@@ -1419,8 +1438,43 @@ const CustomerJukebox = {
     timer: null,
 
     async init() {
-        // UPG-MED-01: Chỉ hiện Jukebox cho khách đã vào WiFi VIP (hoặc nhân viên đang đăng nhập)
+        // UPG-MED-01: Chỉ hiện Jukebox cho khách đã thanh toán & kích hoạt VIP (hoặc nhân viên đang đăng nhập)
         let isVipOrStaff = Boolean(window.currentUser && window.currentUser.id);
+        let autoOpenedFromQr = false;
+        const urlParams = new URLSearchParams(window.location.search);
+        const jukeToken = (urlParams.get('juke') || '').trim();
+        const vipOrderCode = (urlParams.get('vip_order') || '').trim();
+
+        if (!isVipOrStaff && (jukeToken || vipOrderCode)) {
+            let devId = localStorage.getItem('cbnx_device_id');
+            if (!devId) {
+                devId = 'DEV-' + Math.random().toString(36).slice(2, 10);
+                localStorage.setItem('cbnx_device_id', devId);
+            }
+            try {
+                const uRes = await fetch('/api/wifi/unlock', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: 'vip', qr_token: jukeToken, order_code: vipOrderCode, device_id: devId })
+                });
+                const uJson = await uRes.json();
+                if (uJson && uJson.success) {
+                    isVipOrStaff = true;
+                    autoOpenedFromQr = true;
+                    this.showNotification(`🎵 ${uJson.message || 'Đã mở khóa Jukebox & WiFi VIP!'}`, 'success');
+                } else if (uJson && uJson.message) {
+                    this.showNotification(`⚠️ ${uJson.message}`, 'warning');
+                }
+            } catch (_) {}
+            try {
+                urlParams.delete('juke');
+                urlParams.delete('vip_order');
+                const qs = urlParams.toString();
+                const cleanUrl = window.location.pathname + (qs ? '?' + qs : '');
+                window.history.replaceState({}, document.title, cleanUrl);
+            } catch (_) {}
+        }
+
         if (!isVipOrStaff) {
             try {
                 const vRes = await fetch('/api/wifi/vip_status', { cache: 'no-store' });
@@ -1435,6 +1489,9 @@ const CustomerJukebox = {
         }
         if (barEl) barEl.classList.remove('hidden');
         await this.unlockAndShow();
+        if (autoOpenedFromQr) {
+            this.open();
+        }
     },
 
     async unlockAndShow() {
@@ -1817,6 +1874,12 @@ const CustomerTableLive = {
             this.lastData = d;
             this.renderBadge(d);
             this.renderSheet(d);
+            if (!this._initialAutoShown) {
+                this._initialAutoShown = true;
+                if (this.hasActiveOrder && window.CustomerOrdering && Object.keys(CustomerOrdering.cart || {}).length === 0) {
+                    this.openSheet();
+                }
+            }
         } catch (_) {}
     },
 
@@ -1900,9 +1963,9 @@ const CustomerTableLive = {
                         <div class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all" style="width:${pct}%"></div>
                     </div>
                 </div>
-                ${(ord.kitchen_status !== 'awaiting_waiter' && totalQty > 0) ? `
+                ${(ord.payment_status === 'paid' && totalQty > 0) ? `
                     <button type="button" onclick="window.CustomerTableLive && CustomerTableLive.activateTableWifiVip('${ord.order_code}')" class="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
-                        <i class="fas fa-wifi"></i> <span>Kích hoạt WiFi VIP Bàn (${totalQty} món = ${totalQty} máy)</span>
+                        <i class="fas fa-wifi"></i> <span>Kích hoạt WiFi VIP &amp; Jukebox (${totalQty} món = ${totalQty} máy)</span>
                     </button>
                 ` : ''}
             </div>
@@ -1972,6 +2035,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tableCode) {
             CustomerTableLive.init(tableCode, tableSig);
         } else {
+            if (window.CustomerOrdering) {
+                window.CustomerOrdering.setOrderMode('delivery');
+            }
             try {
                 const raw = JSON.parse(localStorage.getItem('cbnx_last_customer_order') || 'null');
                 if (raw && raw.order_code && (Date.now() - Number(raw.ts || 0)) <= 4 * 3600 * 1000) {

@@ -278,7 +278,7 @@ private:
             {"is_enabled", isEnabled},
             {"is_blocked", isBlocked},
             {"master_fee_percent", masterFeePercent},
-            {"monthly_price_vnd", 149000.0}
+            {"monthly_price_vnd", 0.0}
         };
     }
 
@@ -632,7 +632,7 @@ public:
         m.author = "SuperAdmin";
         m.category = "Payment";
         m.description = "Tích hợp tự động máy cà thẻ đời mới (PAX, Sunmi, Verifone, Ingenico, VNPAY SmartPOS) qua LAN TCP/IP & REST API; tự đẩy số tiền sang máy POS, đối soát lô (Batch Settlement) và báo cáo phí thẻ.";
-        m.monthly_price_vnd = 149000.0;
+        m.monthly_price_vnd = 0.0;
         m.is_core_required = false;
         m.dependencies = {"pos_core"};
         return m;

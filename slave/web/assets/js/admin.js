@@ -120,7 +120,10 @@ const DishCropper = {
             if (zoomInput) zoomInput.value = 1;
             if (zoomVal) zoomVal.textContent = '100%';
 
-            if (this.modal) this.modal.classList.add('open');
+            if (this.modal) {
+                this.modal.style.zIndex = '10050';
+                this.modal.classList.add('open');
+            }
             this.autoCenterFit();
         };
         img.onerror = () => {
@@ -393,8 +396,12 @@ const Admin = {
         let savedTab = '';
         try { savedTab = sessionStorage.getItem('cn_admin_active_tab') || ''; } catch (e) {}
         const initHash = rawHash || savedTab;
-        if (initHash === 'payroll' || initHash === 'kpi') {
+        this.mountUnifiedHrAppleLayout();
+        if (initHash === 'live_shift' || initHash === 'payroll') {
             this.openHrSubtab(initHash);
+        } else if (initHash === 'kpi') {
+            this.switchTab('analytics');
+            this.switchAnalyticsSegment('kpi');
         } else if (initHash === 'inventory') {
             this.switchTab('operations');
         } else if (['dashboard', 'tables', 'orders', 'finance', 'products', 'categories', 'users', 'analytics', 'media', 'settings'].includes(initHash)) {
@@ -424,7 +431,7 @@ const Admin = {
 
         // Warm up and cache server LAN base URL from backend settings
         try {
-            fetch('api/settings.php')
+            fetch('api/settings')
                 .then(r => r.json())
                 .then(json => {
                     if (json.success && json.data) {
@@ -451,7 +458,7 @@ const Admin = {
             if (_hbInFlight) return;
             _hbInFlight = true;
             try {
-                await fetch('api/auth.php?action=heartbeat');
+                await fetch('api/auth?action=heartbeat');
             } catch (errIgnored) {
                 (window.CyberSecurity ? CyberSecurity.logSilentError('admin.js', errIgnored) : console.debug('admin.js', errIgnored));
             } finally {
@@ -594,6 +601,8 @@ const Admin = {
         // 3. Switch to specified tab or first visible/licensed subtab of this group
         if (defaultTab) {
             this.switchTab(defaultTab);
+        } else if (group === 'hr') {
+            this.openHrSubtab('live_shift');
         } else {
             const firstTabMap = {
                 ops: 'dashboard',
@@ -609,7 +618,127 @@ const Admin = {
         }
     },
 
+    mountUnifiedHrAppleLayout() {
+        // 1. Chuyển form Máy chấm công Hikvision từ Bảng lương sang Cài Đặt -> Thiết Bị
+        const hikCard = document.getElementById('hikvision-hardware-card');
+        const hikSlot = document.getElementById('settings-hikvision-slot');
+        if (hikCard && hikSlot && hikCard.parentNode !== hikSlot) {
+            hikCard.querySelectorAll('a[href="attendance.html"]').forEach(a => a.classList.add('hidden'));
+            hikSlot.appendChild(hikCard);
+        }
+        // 2. Chuyển Nhật ký chấm công chi tiết vào Segment 2 của Tab Trực Ca & Chấm Công
+        const attCard = document.getElementById('attendance-detail-logs-card');
+        const attSlot = document.getElementById('live-shift-panel-logs');
+        if (attCard && attSlot && attCard.parentNode !== attSlot) {
+            attSlot.appendChild(attCard);
+        }
+        // 3. Hợp nhất KPI & Thưởng vào Segment 2 và Cấu hình SLA & Luật KPI vào Segment 3 của Tab Hiệu Suất Bếp, Phục Vụ & KPI
+        const kpiCard = document.getElementById('ops-subview-kpi');
+        const kpiSlot = document.getElementById('analytics-kpi-view');
+        if (kpiCard && kpiSlot && kpiCard.parentNode !== kpiSlot) {
+            kpiCard.classList.remove('hidden');
+            kpiSlot.appendChild(kpiCard);
+        }
+        const slaPanel = document.getElementById('kpi-config-panel');
+        const slaSlot = document.getElementById('analytics-sla-view');
+        if (slaPanel && slaSlot && slaPanel.parentNode !== slaSlot) {
+            slaPanel.classList.remove('hidden');
+            slaPanel.style.display = '';
+            slaSlot.appendChild(slaPanel);
+        }
+    },
+
+    stopEmbeddedLiveShiftTimer() {
+        if (this._embeddedLiveTimer) {
+            clearInterval(this._embeddedLiveTimer);
+            this._embeddedLiveTimer = null;
+        }
+    },
+
+    switchLiveShiftSegment(seg) {
+        this._liveShiftSeg = seg || 'board';
+        const isBoard = this._liveShiftSeg === 'board';
+        const pBoard = document.getElementById('live-shift-panel-board');
+        const pLogs = document.getElementById('live-shift-panel-logs');
+        const bBoard = document.getElementById('live-seg-btn-board');
+        const bLogs = document.getElementById('live-seg-btn-logs');
+        if (pBoard) pBoard.classList.toggle('hidden', !isBoard);
+        if (pLogs) pLogs.classList.toggle('hidden', isBoard);
+        if (bBoard) bBoard.className = isBoard
+            ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-500/25 text-teal-200 border border-teal-400/40 transition'
+            : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition';
+        if (bLogs) bLogs.className = !isBoard
+            ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/25 text-sky-200 border border-sky-400/40 transition'
+            : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent transition';
+
+        this.stopEmbeddedLiveShiftTimer();
+        if (isBoard) {
+            if (window.AttendanceKiosk && typeof AttendanceKiosk.loadLiveBoard === 'function') {
+                AttendanceKiosk.loadLiveBoard(false);
+                this._embeddedLiveTimer = setInterval(() => {
+                    if (this.currentTab === 'operations' && this.currentOpsSubtab === 'live_shift' && this._liveShiftSeg === 'board') {
+                        AttendanceKiosk.loadLiveBoard(true);
+                    } else {
+                        this.stopEmbeddedLiveShiftTimer();
+                    }
+                }, 5000);
+            }
+        } else {
+            if (typeof this.loadPayroll === 'function') this.loadPayroll();
+        }
+    },
+
+    switchAnalyticsSegment(seg) {
+        const targetSeg = (seg === 'kpi' || seg === 'sla') ? seg : 'perf';
+        const perfAllowed = !Array.isArray(this._licensedModules) || typeof this.isModuleAllowed !== 'function' || this.isModuleAllowed('advanced_reports');
+        const kpiAllowed = !Array.isArray(this._licensedModules) || typeof this.isModuleAllowed !== 'function' || this.isModuleAllowed('staff_kpi');
+        if ((targetSeg === 'kpi' || targetSeg === 'sla') && !kpiAllowed) {
+            if (typeof this.toast === 'function') this.toast('Module KPI & Thưởng Nhân Viên chưa được cấp phép trên gói hiện tại.', 'warning');
+            return;
+        }
+        if (targetSeg === 'perf' && !perfAllowed && kpiAllowed) {
+            return this.switchAnalyticsSegment('kpi');
+        }
+        this._analyticsSeg = targetSeg;
+        const vPerf = document.getElementById('analytics-perf-view');
+        const vKpi = document.getElementById('analytics-kpi-view');
+        const vSla = document.getElementById('analytics-sla-view');
+        const bPerf = document.getElementById('ana-seg-perf');
+        const bKpi = document.getElementById('ana-seg-kpi');
+        const bSla = document.getElementById('ana-seg-sla');
+        if (vPerf) { vPerf.classList.toggle('hidden', targetSeg !== 'perf'); vPerf.style.display = (targetSeg === 'perf') ? '' : 'none'; }
+        if (vKpi) { vKpi.classList.toggle('hidden', targetSeg !== 'kpi'); vKpi.style.display = (targetSeg === 'kpi') ? '' : 'none'; }
+        if (vSla) { vSla.classList.toggle('hidden', targetSeg !== 'sla'); vSla.style.display = (targetSeg === 'sla') ? '' : 'none'; }
+
+        if (bPerf) bPerf.className = (targetSeg === 'perf') ? 'cn-ana-seg-btn is-active-amber' : 'cn-ana-seg-btn';
+        if (bKpi) bKpi.className = (targetSeg === 'kpi') ? 'cn-ana-seg-btn is-active-fuchsia' : 'cn-ana-seg-btn';
+        if (bSla) bSla.className = (targetSeg === 'sla') ? 'cn-ana-seg-btn is-active-sky' : 'cn-ana-seg-btn';
+
+        if (targetSeg === 'kpi' || targetSeg === 'sla') {
+            if (typeof this.loadKpi === 'function') this.loadKpi();
+        } else {
+            if (typeof this.loadAnalyticsData === 'function') this.loadAnalyticsData();
+        }
+    },
+
+    switchAnaPane(group, pane) {
+        const panes = group === 'kpi' ? ['score', 'logs', 'reviews'] : ['staff', 'dishes', 'logs'];
+        const activeClass = group === 'kpi' ? 'cn-ana-subtab is-active-fuchsia' : 'cn-ana-subtab is-active';
+        panes.forEach(p => {
+            const btn = document.getElementById(`ana-tab-${group}-${p}`);
+            const el = document.getElementById(`ana-pane-${group}-${p}`);
+            const on = (p === pane);
+            if (btn) btn.className = on ? activeClass : 'cn-ana-subtab';
+            if (el) { el.classList.toggle('hidden', !on); el.style.display = on ? '' : 'none'; }
+        });
+    },
+
     openHrSubtab(subtab) {
+        if (subtab === 'kpi') {
+            this.switchTab('analytics');
+            this.switchAnalyticsSegment('kpi');
+            return;
+        }
         this._fromHrSubtab = true;
         this.currentOpsSubtab = subtab;
         this.switchTab('operations');
@@ -641,9 +770,9 @@ const Admin = {
         });
         const titleEl = document.getElementById('active-tab-title');
         if (titleEl) {
-            titleEl.innerHTML = subtab === 'kpi'
-                ? '<i class="fas fa-bullseye text-fuchsia-400 mr-1.5"></i>KPI & Thưởng Nhân Viên'
-                : (window.cnxT?window.cnxT('js.s_adm.51073aa4','<i class="fas fa-money-check-dollar text-emerald-400 mr-1.5"></i>Chấm Công & Tiền Lương'):'<i class="fas fa-money-check-dollar text-emerald-400 mr-1.5"></i>Chấm Công & Tiền Lương');
+            titleEl.innerHTML = subtab === 'live_shift'
+                ? '<i class="fas fa-signal text-teal-400 mr-1.5"></i>Trực Ca &amp; Chấm Công'
+                : '<i class="fas fa-money-check-dollar text-emerald-400 mr-1.5"></i>Bảng Lương &amp; Quyết Toán';
         }
         if (typeof this.switchOpsSubtab === 'function') {
             this.switchOpsSubtab(subtab);
@@ -651,8 +780,9 @@ const Admin = {
     },
 
     switchTab(tab) {
-        const tabModMap = { media: 'mod_media_stream', users: 'staff_shifts', analytics: 'advanced_reports', finance: 'finance_reports' };
-        if (tabModMap[tab] && Array.isArray(this._licensedModules) && typeof this.isModuleAllowed === 'function' && !this.isModuleAllowed(tabModMap[tab])) {
+        const tabModMap = { media: 'mod_media_stream', users: 'staff_shifts', finance: 'finance_reports' };
+        const isAnalyticsBlocked = (tab === 'analytics' && Array.isArray(this._licensedModules) && typeof this.isModuleAllowed === 'function' && !this.isModuleAllowed('advanced_reports') && !this.isModuleAllowed('staff_kpi'));
+        if (isAnalyticsBlocked || (tabModMap[tab] && Array.isArray(this._licensedModules) && typeof this.isModuleAllowed === 'function' && !this.isModuleAllowed(tabModMap[tab]))) {
             const fallbackGroup = (tab === 'finance' || tab === 'media') ? 'sys' : 'hr';
             const subnav = document.getElementById(`subnav-${fallbackGroup}`);
             const visBtn = subnav ? Array.from(subnav.querySelectorAll('.admin-sub-btn')).find(b => b.style.display !== 'none' && b.dataset.tab !== tab) : null;
@@ -672,8 +802,8 @@ const Admin = {
             products: { title: (window.cnxT?window.cnxT('ui.admin_html.button_ef181296','Mặt Hàng (F4)'):'Mặt Hàng (F4)'), group: 'menu', icon: 'fa-utensils text-amber-400' },
             categories: { title: (window.cnxT?window.cnxT('ui.admin_html.button_8ac5a885','Nhóm Hàng'):'Nhóm Hàng'), group: 'menu', icon: 'fa-layer-group text-sky-400' },
             operations: { title: (window.cnxT?window.cnxT('ui.admin_html.button_f4c93777','Kho & Chi Phí Vật Liệu'):'Kho & Chi Phí Vật Liệu'), group: 'menu', icon: 'fa-boxes-stacked text-emerald-400' },
-            users: { title: (window.cnxT?window.cnxT('ui.admin_html.button_bc446524','Nhân Viên & Phân Quyền'):'Nhân Viên & Phân Quyền'), group: 'hr', icon: 'fa-users-gear text-indigo-400' },
-            analytics: { title: (window.cnxT?window.cnxT('ui.admin_html.button_ee04a70c','Hiệu Suất Bếp & Phục Vụ'):'Hiệu Suất Bếp & Phục Vụ'), group: 'hr', icon: 'fa-chart-pie text-amber-400' },
+            users: { title: 'Hồ Sơ Nhân Viên & FaceID', group: 'hr', icon: 'fa-id-badge text-indigo-400' },
+            analytics: { title: 'Hiệu Suất Bếp, Phục Vụ & KPI', group: 'hr', icon: 'fa-chart-pie text-amber-400' },
             finance: { title: 'Tài Chính & Kiểm Toán Ca', group: 'ops', icon: 'fa-shield-halved text-teal-400' },
             media: { title: (window.cnxT?window.cnxT('ui.admin_html.button_44a3df46','Âm Nhạc & Jukebox'):'Âm Nhạc & Jukebox'), group: 'sys', icon: 'fa-compact-disc text-fuchsia-400' },
             settings: { title: (window.cnxT?window.cnxT('ui.admin_html.button_dc2cd84b','Cài Đặt Quán & VietQR'):'Cài Đặt Quán & VietQR'), group: 'sys', icon: 'fa-cog text-sky-400' }
@@ -728,7 +858,12 @@ const Admin = {
         if (tab === 'tables') this.loadTables();
         if (tab === 'users') this.loadUsers();
         if (tab === 'orders') this.loadOrderHistory();
-        if (tab === 'analytics') this.loadAnalyticsData();
+        if (tab === 'analytics') {
+            this.switchAnalyticsSegment(this._analyticsSeg || 'perf');
+        }
+        if (tab !== 'operations') {
+            this.stopEmbeddedLiveShiftTimer();
+        }
         if (tab === 'operations') {
             if (!this._fromHrSubtab) this.currentOpsSubtab = 'inventory';
             this._fromHrSubtab = false;
@@ -747,6 +882,7 @@ const Admin = {
             this.loadCardTerminalAdmin();
             this.loadWanTunnelStatus();
             if (typeof this.loadRouterDevices === 'function') this.loadRouterDevices();
+            if (typeof this.loadLocalBackups === 'function') this.loadLocalBackups();
         }
         if (tab === 'media') {
             this.loadMediaTab();
@@ -778,7 +914,7 @@ const Admin = {
         if (this._adminAlertTimer) clearInterval(this._adminAlertTimer);
         const poll = async () => {
             try {
-                const res = await fetch('/api/operations.php?action=admin_alerts', { cache: 'no-store' });
+                const res = await fetch('/api/operations?action=admin_alerts', { cache: 'no-store' });
                 const data = await res.json();
                 if (!data || !data.success) return;
                 const alerts = Array.isArray(data.alerts) ? data.alerts : [];
@@ -795,7 +931,7 @@ const Admin = {
                         div.querySelector('button').onclick = async () => {
                             div.remove();
                             try {
-                                await fetch('/api/operations.php?action=ack_admin_alert', {
+                                await fetch('/api/operations?action=ack_admin_alert', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ notification_id: 0 })
@@ -817,7 +953,7 @@ const Admin = {
     async loadDashboard() {
         try {
             // Metrics summary
-            const res = await fetch('api/reports.php?action=summary');
+            const res = await fetch('api/reports?action=summary');
             const data = await res.json();
             if (data.success) {
                 const s = data.data;
@@ -917,7 +1053,7 @@ const Admin = {
 
     async loadRevenueChart(params = {}) {
         try {
-            let url = 'api/reports.php?action=chart';
+            let url = 'api/reports?action=chart';
             if (params.date_from && params.date_to) {
                 url += `&date_from=${encodeURIComponent(params.date_from)}&date_to=${encodeURIComponent(params.date_to)}`;
             } else {
@@ -1038,7 +1174,7 @@ const Admin = {
 
     async loadTopSelling() {
         try {
-            const res = await fetch('api/reports.php?action=top_selling&limit=6');
+            const res = await fetch('api/reports?action=top_selling&limit=6');
             const json = await res.json();
             if (!json.success) return;
 
@@ -1084,7 +1220,7 @@ const Admin = {
     // 2. Categories Management
     async loadCategories() {
         try {
-            const res = await fetch('api/categories.php');
+            const res = await fetch('api/categories');
             const data = await res.json();
             if (data.success) {
                 this.categories = data.data;
@@ -1186,7 +1322,7 @@ const Admin = {
         }
 
         const isEdit = !!id;
-        const url = isEdit ? 'api/categories.php?action=update' : 'api/categories.php?action=add';
+        const url = isEdit ? 'api/categories?action=update' : 'api/categories?action=add';
         const payload = { id, name, icon, sort_order: order };
 
         try {
@@ -1210,7 +1346,7 @@ const Admin = {
     async deleteCategory(catId) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_adm.d5c59bd2','Bạn có chắc chắn muốn xóa nhóm hàng này?'):'Bạn có chắc chắn muốn xóa nhóm hàng này?')))) return;
         try {
-            const res = await fetch(`api/categories.php?action=delete&id=${catId}`, { method: 'POST' });
+            const res = await fetch(`api/categories?action=delete&id=${catId}`, { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 await this.loadCategories();
@@ -1230,7 +1366,7 @@ const Admin = {
             const searchEl = document.getElementById('product-filter-search');
             const search = searchEl && searchEl.value ? searchEl.value : '';
 
-            let url = 'api/products.php?1=1';
+            let url = 'api/products?1=1';
             if (catFilter) url += `&category_id=${catFilter}`;
             if (search) url += `&q=${encodeURIComponent(search)}`;
 
@@ -1430,7 +1566,7 @@ const Admin = {
         }
 
         try {
-            const res = await fetch('api/products.php?action=search_dish_images', {
+            const res = await fetch('api/products?action=search_dish_images', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name, category_name, style_tone: tone, page: this._smartSearchPage, custom_query })
@@ -1442,16 +1578,25 @@ const Admin = {
             }
             grid.innerHTML = '';
             data.candidates.forEach((c) => {
+                const thumbUrl = String(c.thumb_url || '').replace(/&amp;/g, '&');
+                const fullUrl = String(c.full_url || '').replace(/&amp;/g, '&');
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'group relative aspect-[4/3] rounded-lg overflow-hidden border border-white/15 hover:border-emerald-400 bg-slate-950 transition-all';
                 btn.title = (window.cnxT?window.cnxT('js.s_adm.e3577c2b','Chọn ảnh này & tự chuẩn hóa 640×480 theo tông menu'):'Chọn ảnh này & tự chuẩn hóa 640×480 theo tông menu');
-                btn.onclick = () => this.applySmartDishCandidate(c.full_url, c.thumb_url);
+                btn.onclick = () => this.applySmartDishCandidate(fullUrl, thumbUrl);
 
                 const img = document.createElement('img');
-                img.src = c.thumb_url;
+                img.referrerPolicy = 'no-referrer';
+                img.src = thumbUrl || fullUrl;
                 img.alt = name;
                 img.className = 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-200';
+                img.onerror = () => {
+                    if (fullUrl && img.src !== fullUrl) {
+                        img.onerror = null;
+                        img.src = fullUrl;
+                    }
+                };
 
                 const ov = document.createElement('span');
                 ov.className = 'absolute inset-x-0 bottom-0 bg-slate-950/75 text-[10px] text-emerald-300 py-0.5 text-center opacity-0 group-hover:opacity-100 transition-opacity';
@@ -1471,7 +1616,7 @@ const Admin = {
         const picker = document.getElementById('dish-smart-picker');
         if (preview) preview.classList.add('animate-pulse');
         try {
-            const res = await fetch('api/products.php?action=fetch_dish_image', {
+            const res = await fetch('api/products?action=fetch_dish_image', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ full_url: fullUrl, thumb_url: thumbUrl })
@@ -1557,7 +1702,7 @@ const Admin = {
 
         try {
             const { tone } = await this.getEffectiveDishStyleTone();
-            const res = await fetch('api/products.php?action=ai_generate_dish_image', {
+            const res = await fetch('api/products?action=ai_generate_dish_image', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name, category_name, style_tone: tone, id: id ? parseInt(id) : 0 })
@@ -1639,7 +1784,7 @@ const Admin = {
         if (preview) preview.classList.add('animate-pulse');
 
         try {
-            const res = await fetch('api/products.php?action=upload_image', {
+            const res = await fetch('api/products?action=upload_image', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1686,26 +1831,26 @@ const Admin = {
         let okCnt = 0;
         for (const prod of missing) {
             try {
-                const sRes = await fetch('api/products.php?action=search_dish_images', {
+                const sRes = await fetch('api/products?action=search_dish_images', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ query: prod.name })
                 }).then(r => r.json());
                 const first = sRes && sRes.success && Array.isArray(sRes.results) && sRes.results[0];
                 if (!first || !first.url) continue;
-                const fRes = await fetch('api/products.php?action=fetch_dish_image', {
+                const fRes = await fetch('api/products?action=fetch_dish_image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ full_url: first.url, thumb_url: first.thumb || first.url })
                 }).then(r => r.json());
                 if (!fRes || !fRes.success || !fRes.data_url) continue;
-                const uRes = await fetch('api/products.php?action=upload_image', {
+                const uRes = await fetch('api/products?action=upload_image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ image_data: fRes.data_url, filename: `dish_${prod.id}.jpg` })
                 }).then(r => r.json());
                 if (uRes && uRes.success && uRes.image_path) {
-                    await fetch('api/products.php?action=update', {
+                    await fetch('api/products?action=update', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ ...prod, image: uRes.image_path, status: prod.status || 'active' })
@@ -1735,7 +1880,7 @@ const Admin = {
         }
 
         const isEdit = !!id;
-        const url = isEdit ? 'api/products.php?action=update' : 'api/products.php?action=add';
+        const url = isEdit ? 'api/products?action=update' : 'api/products?action=add';
         const payload = { id, code, name, category_id, unit, sale_price, cost_price, is_topping, image, status: 'active' };
 
         try {
@@ -1764,12 +1909,12 @@ const Admin = {
         box.innerHTML = (window.cnxT?window.cnxT('js.s_adm.4b564850','<div class="text-slate-400 text-[11px]">Đang tải định lượng...</div>'):'<div class="text-slate-400 text-[11px]">Đang tải định lượng...</div>');
         try {
             if (!Array.isArray(this.materialsList) || this.materialsList.length === 0) {
-                const mRes = await fetch('api/operations.php?action=materials').then(r => r.json());
+                const mRes = await fetch('api/operations?action=materials').then(r => r.json());
                 if (mRes && mRes.success && Array.isArray(mRes.data)) this.materialsList = mRes.data;
             }
             let recipes = [];
             if (prodId > 0) {
-                const rRes = await fetch('api/operations.php?action=get_recipes', {
+                const rRes = await fetch('api/operations?action=get_recipes', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ product_id: prodId })
@@ -1813,7 +1958,7 @@ const Admin = {
             const quantity_per_unit = parseFloat(r.querySelector('.recipe-mat-qty')?.value || '0') || 0;
             if (material_id > 0 && quantity_per_unit > 0) items.push({ material_id, quantity_per_unit });
         });
-        await fetch('api/operations.php?action=save_recipes', {
+        await fetch('api/operations?action=save_recipes', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ product_id: prodId, items })
@@ -1822,7 +1967,7 @@ const Admin = {
 
     async toggleProductLock(prodId) {
         try {
-            const res = await fetch('api/products.php?action=toggle_status', {
+            const res = await fetch('api/products?action=toggle_status', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id: prodId })
@@ -1839,7 +1984,7 @@ const Admin = {
     async deleteProduct(prodId) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.s_adm.cd962977','Bạn có chắc chắn muốn xóa mặt hàng này khỏi cơ sở dữ liệu?'):'Bạn có chắc chắn muốn xóa mặt hàng này khỏi cơ sở dữ liệu?')))) return;
         try {
-            const res = await fetch(`api/products.php?action=delete&id=${prodId}`, { method: 'POST' });
+            const res = await fetch(`api/products?action=delete&id=${prodId}`, { method: 'POST' });
             const data = await res.json();
             if (data.success) {
                 await this.loadProducts();
@@ -1854,7 +1999,7 @@ const Admin = {
     // 4. Tables Management
     async loadTables() {
         try {
-            const res = await fetch('api/tables.php');
+            const res = await fetch('api/tables');
             const data = await res.json();
             if (data.success) {
                 this.tables = data.data;
@@ -1953,7 +2098,7 @@ const Admin = {
             const isOccupied = t.status === 'occupied';
             const isTakeaway = t.area_type === 'MANG_VE';
             const guestCount = t.guest_count || (isTakeaway ? 1 : 4);
-            const orderUrl = `${baseUrl}customer.html?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
+            const orderUrl = `${baseUrl}menu?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
 
             html += `
                 <div class="liquid-glass-card p-3.5 rounded-2xl border ${isOccupied ? 'border-rose-500/40 bg-rose-950/10' : 'border-white/10 hover:border-sky-500/40'} flex flex-col justify-between transition-all duration-200 group relative" style="width:220px;height:300px;box-sizing:border-box;overflow:hidden;">
@@ -2032,7 +2177,7 @@ const Admin = {
                 const qrContainer = document.getElementById(`table-qr-${t.id}`);
                 if (qrContainer && typeof QRCode !== 'undefined') {
                     qrContainer.innerHTML = '';
-                    const orderUrl = `${baseUrl}customer.html?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
+                    const orderUrl = `${baseUrl}menu?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
                     try {
                         new QRCode(qrContainer, {
                             text: orderUrl,
@@ -2100,7 +2245,7 @@ const Admin = {
         }
 
         try {
-            const res = await fetch('api/tables.php?action=add_table', {
+            const res = await fetch('api/tables?action=add_table', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ code: code, name: name, area_type: area })
@@ -2133,7 +2278,7 @@ const Admin = {
         const titleEl = document.getElementById('admin-table-qr-title');
         if (titleEl) titleEl.textContent = `${window.cnxT?window.cnxT('js.s_adm.b0f386a9','Standee QR Bàn:'):'Standee QR Bàn:'} ${table.name} (${table.code})`;
 
-        const orderUrl = `${getAdminBaseUrl()}customer.html?table=${encodeURIComponent(table.code)}&name=${encodeURIComponent(table.name)}`;
+        const orderUrl = `${getAdminBaseUrl()}menu?table=${encodeURIComponent(table.code)}&name=${encodeURIComponent(table.name)}`;
 
         const urlEl = document.getElementById('admin-table-qr-url');
         if (urlEl) urlEl.textContent = orderUrl;
@@ -2167,7 +2312,7 @@ const Admin = {
     printTableQrStandee() {
         if (!this.activeTableForQr) return;
         const table = this.activeTableForQr;
-        const orderUrl = `${getAdminBaseUrl()}customer.html?table=${encodeURIComponent(table.code)}&name=${encodeURIComponent(table.name)}`;
+        const orderUrl = `${getAdminBaseUrl()}menu?table=${encodeURIComponent(table.code)}&name=${encodeURIComponent(table.name)}`;
 
         const printZone = document.getElementById('print-container-zone');
         if (!printZone) return;
@@ -2278,7 +2423,7 @@ const Admin = {
         }
 
         try {
-            const res = await fetch('api/tables.php?action=batch_add_tables', {
+            const res = await fetch('api/tables?action=batch_add_tables', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2326,7 +2471,7 @@ const Admin = {
         `;
 
         tables.forEach((t, idx) => {
-            const orderUrl = `${baseUrl}customer.html?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
+            const orderUrl = `${baseUrl}menu?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
             html += `
                 <div class="print-table-card" style="border: 2px dashed #0284c7; border-radius: 14px; padding: 16px; text-align: center; page-break-inside: avoid; background: #ffffff;">
                     <div style="font-size: 11px; font-weight: 900; letter-spacing: 1.5px; color: #0284c7; text-transform: uppercase;">${brandNameUpper}</div>
@@ -2361,7 +2506,7 @@ const Admin = {
             tables.forEach(t => {
                 const zone = document.getElementById(`print-batch-qr-${t.id}`);
                 if (zone) {
-                    const orderUrl = `${baseUrl}customer.html?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
+                    const orderUrl = `${baseUrl}menu?table=${encodeURIComponent(t.code)}&name=${encodeURIComponent(t.name)}`;
                     new QRCode(zone, {
                         text: orderUrl,
                         width: 135,
@@ -2381,7 +2526,7 @@ const Admin = {
 
     async deleteTable(tableId) {
         try {
-            const res = await fetch('api/tables.php?action=delete_table', {
+            const res = await fetch('api/tables?action=delete_table', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id: tableId })
@@ -2428,6 +2573,43 @@ const Admin = {
         this.loadOrderHistory();
     },
 
+    classifyOrderChannel(o) {
+        const code = String(o.order_code || '').toUpperCase();
+        const cname = String(o.customer_name || '');
+        const ot = String(o.order_type || 'pos').toLowerCase();
+        const tcode = String(o.table_code || '').toUpperCase();
+        const role = String(o.created_by_role || '').toLowerCase();
+
+        if (/^GR\d/.test(code) || /\[GrabFood\]/i.test(cname)) {
+            return { key: 'grab', isOnline: true, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">🟢 GrabFood</span>' };
+        }
+        if (/^SP\d/.test(code) || /\[ShopeeFood\]/i.test(cname)) {
+            return { key: 'shopee', isOnline: true, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-500/15 text-orange-300 border border-orange-500/30">🟠 ShopeeFood</span>' };
+        }
+        if (/^BE\d/.test(code) || /\[BeFood\]/i.test(cname)) {
+            return { key: 'be', isOnline: true, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">🟡 BeFood</span>' };
+        }
+        if (/^ON\d|^ONL/i.test(code) || tcode === 'ONLINE' || ot === 'online' || ot === 'delivery') {
+            return { key: 'online', isOnline: true, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">🌐 Web / Ship</span>' };
+        }
+        if (ot === 'takeaway' || /^MV\d*/i.test(tcode)) {
+            return { key: 'takeaway', isOnline: false, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30">🛍️ Mang về</span>' };
+        }
+        if (ot === 'dine_in') {
+            return { key: 'qr_table', isOnline: false, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">📱 QR Bàn</span>' };
+        }
+        if (role === 'waiter') {
+            return { key: 'pos', isOnline: false, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">🧑‍🍳 Phục vụ</span>' };
+        }
+        return { key: 'pos', isOnline: false, badge: '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-700/60 text-slate-200 border border-slate-500/30">💻 POS</span>' };
+    },
+
+    setOrderHistoryChannel(ch) {
+        const el = document.getElementById('history-channel');
+        if (el) el.value = ch || '';
+        this.loadOrderHistory();
+    },
+
     async loadOrderHistory() {
         try {
             const dateFromEl = document.getElementById('history-date-from');
@@ -2436,8 +2618,10 @@ const Admin = {
             const dateTo = dateToEl && dateToEl.value ? dateToEl.value : '';
             const statusEl = document.getElementById('history-status');
             const status = statusEl && statusEl.value ? statusEl.value : '';
+            const channelEl = document.getElementById('history-channel');
+            const selectedChannel = channelEl ? channelEl.value : '';
 
-            let url = 'api/orders.php?action=history';
+            let url = 'api/orders?action=history';
             if (dateFrom) url += `&date_from=${dateFrom}`;
             if (dateTo) url += `&date_to=${dateTo}`;
             if (status) url += `&status=${status}`;
@@ -2446,16 +2630,66 @@ const Admin = {
             const data = await res.json();
             if (!data.success) return;
 
+            const allRows = Array.isArray(data.data) ? data.data : [];
+            const stats = {
+                all: { count: 0, total: 0 },
+                ALL_ONLINE: { count: 0, total: 0 },
+                grab: { count: 0, total: 0 },
+                shopee: { count: 0, total: 0 },
+                be: { count: 0, total: 0 },
+                online: { count: 0, total: 0 },
+                takeaway: { count: 0, total: 0 },
+                instore: { count: 0, total: 0 }
+            };
+            allRows.forEach(o => {
+                const ch = this.classifyOrderChannel(o);
+                const amt = (o.status === 'cancelled') ? 0 : Number(o.total_amount || 0);
+                stats.all.count++; stats.all.total += amt;
+                if (ch.isOnline) { stats.ALL_ONLINE.count++; stats.ALL_ONLINE.total += amt; }
+                if (stats[ch.key]) { stats[ch.key].count++; stats[ch.key].total += amt; }
+                else { stats.instore.count++; stats.instore.total += amt; }
+            });
+
+            const strip = document.getElementById('order-channel-summary');
+            if (strip) {
+                const cards = [
+                    { k: '', label: 'Tổng đơn', st: stats.all },
+                    { k: 'ALL_ONLINE', label: '🛵 Tổng Online', st: stats.ALL_ONLINE },
+                    { k: 'grab', label: '🟢 GrabFood', st: stats.grab },
+                    { k: 'shopee', label: '🟠 ShopeeFood', st: stats.shopee },
+                    { k: 'be', label: '🟡 BeFood', st: stats.be },
+                    { k: 'online', label: '🌐 Web / Ship', st: stats.online },
+                    { k: 'takeaway', label: '🛍️ Mang về', st: stats.takeaway }
+                ];
+                strip.classList.remove('hidden');
+                strip.innerHTML = cards.map(c => {
+                    const active = selectedChannel === c.k ? ' active' : '';
+                    return `<button type="button" onclick="Admin.setOrderHistoryChannel('${c.k}')" class="cn-ch-card${active}">
+                        <span class="cn-ch-lbl">${c.label}</span>
+                        <span class="cn-ch-val">${this.formatMoney(c.st.total)} đ</span>
+                        <span class="cn-ch-cnt">${c.st.count} đơn</span>
+                    </button>`;
+                }).join('');
+            }
+
+            const filteredRows = selectedChannel
+                ? allRows.filter(o => {
+                    const ch = this.classifyOrderChannel(o);
+                    return selectedChannel === 'ALL_ONLINE' ? ch.isOnline : ch.key === selectedChannel;
+                })
+                : allRows;
+
             const tbody = document.getElementById('order-history-tbody');
             if (!tbody) return;
 
-            if (data.data.length === 0) {
-                tbody.innerHTML = this.renderEmptyState(7, 'fa-file-invoice-dollar', (window.cnxT?window.cnxT('js.s_adm.02a3f42e','Chưa có hóa đơn nào'):'Chưa có hóa đơn nào'), (window.cnxT?window.cnxT('js.s_adm.32a3a355','Không tìm thấy hóa đơn nào trong khoảng thời gian hoặc trạng thái đã lọc.'):'Không tìm thấy hóa đơn nào trong khoảng thời gian hoặc trạng thái đã lọc.'));
+            if (filteredRows.length === 0) {
+                tbody.innerHTML = this.renderEmptyState(7, 'fa-file-invoice-dollar', (window.cnxT?window.cnxT('js.s_adm.02a3f42e','Chưa có hóa đơn nào'):'Chưa có hóa đơn nào'), (window.cnxT?window.cnxT('js.s_adm.32a3a355','Không tìm thấy hóa đơn nào trong khoảng thời gian, kênh bán hoặc trạng thái đã lọc.'):'Không tìm thấy hóa đơn nào trong khoảng thời gian, kênh bán hoặc trạng thái đã lọc.'));
                 return;
             }
 
             let html = '';
-            data.data.forEach(o => {
+            filteredRows.forEach(o => {
+                const chInfo = this.classifyOrderChannel(o);
                 const statusBadge = o.status === 'completed' 
                     ? '<span class="saas-badge bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Đã thanh toán</span>'
                     : (o.status === 'pending' 
@@ -2464,7 +2698,12 @@ const Admin = {
 
                 html += `
                     <tr class="hover:bg-sky-500/[0.04] transition-colors">
-                        <td><span class="font-mono text-xs font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">${o.order_code || ('#' + o.id)}</span></td>
+                        <td>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-mono text-xs font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">${o.order_code || ('#' + o.id)}</span>
+                                ${chInfo.badge}
+                            </div>
+                        </td>
                         <td><span class="font-bold text-white text-xs">${o.table_code || o.table_name || (window.cnxT?window.cnxT('ui.admin_html.option_db03f8a2','Mang về'):'Mang về')}</span></td>
                         <td><span class="text-xs text-slate-400 font-mono">${o.created_at ? window.formatDateDDMMYY(o.created_at, true) : '-'}</span></td>
                         <td><span class="text-xs text-slate-300 font-medium">${o.user_name || (window.cnxT?window.cnxT('ui.ord_html.b_6951ffd8','Thu ngân'):'Thu ngân')}</span></td>
@@ -2487,7 +2726,7 @@ const Admin = {
 
     async viewOrderDetail(orderId) {
         try {
-            const res = await fetch(`api/orders.php?order_id=${orderId}`);
+            const res = await fetch(`api/orders?order_id=${orderId}`);
             const data = await res.json();
             if (!data.success || !data.order) return;
 
@@ -2558,7 +2797,7 @@ const Admin = {
 
     async printReceipt(orderId) {
         try {
-            const res = await fetch(`api/orders.php?order_id=${orderId}`);
+            const res = await fetch(`api/orders?order_id=${orderId}`);
             const data = await res.json();
             if (!data.success || !data.order) {
                 alert((window.cnxT?window.cnxT('js.s_adm.1d9dd155','Không thể tải chi tiết hóa đơn!'):'Không thể tải chi tiết hóa đơn!'));
@@ -2772,7 +3011,7 @@ function showForceChangePinModal() {
         submitBtn.disabled = true;
         submitBtn.innerHTML = (window.cnxT?window.cnxT('js.s_adm.aa458f9c','<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Đang cập nhật...'):'<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Đang cập nhật...');
         try {
-            const r = await fetch('api/auth.php?action=change_my_pin', {
+            const r = await fetch('api/auth?action=change_my_pin', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ new_pin: v1 })

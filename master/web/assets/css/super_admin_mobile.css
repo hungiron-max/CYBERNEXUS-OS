@@ -1,0 +1,705 @@
+/* ============================================================================
+ * CyberNexus Master SuperAdmin — iPhone / Mobile WebApp (iOS 18 Apple Style)
+ * Strictly scoped to @media (max-width: 768px) — Desktop layout untouched.
+ * Shares 100% of existing SuperAdmin DOM, APIs, modals, and permissions.
+ * ============================================================================ */
+
+#sa-mobile-tabbar,
+#sa-mobile-more-sheet,
+.sa-mob-quick-row {
+  display: none;
+}
+
+/* Hide bottom tabbar & cluster guard bar while unauthenticated on login screen */
+body.sa-unauth #sa-mobile-tabbar,
+body.sa-unauth #cnx-env-guard-bar {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  /* Hide wide desktop sidebar on phones */
+  aside.sa-apple-sidebar {
+    display: none !important;
+  }
+
+  /* Compact Apple Mobile Header */
+  body > header.sa-apple-header {
+    height: auto !important;
+    min-height: 52px !important;
+    padding: 8px 14px !important;
+    gap: 8px !important;
+  }
+  #sa-brand-subtitle,
+  #hdr-role-switcher-wrap,
+  #sa-fs-btn {
+    display: none !important;
+  }
+  #sa-brand-title {
+    font-size: 14px !important;
+  }
+  header.sa-apple-header .cn-nav-right {
+    gap: 6px !important;
+  }
+  header.sa-apple-header .cn-nav-btn--danger span {
+    display: none !important;
+  }
+  header.sa-apple-header .cn-nav-btn--danger {
+    width: 30px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border-radius: 999px !important;
+  }
+
+  /* Compact Cluster Guard Bar */
+  #cnx-env-guard-bar {
+    padding: 6px 12px !important;
+    font-size: 10.5px !important;
+    gap: 6px !important;
+  }
+  #cnx-env-guard-bar > div:first-child {
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Main Scroll Area with Bottom Tab Bar clearance */
+  main.sa-apple-main {
+    padding: 12px 12px calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Clean full-height login screen on mobile */
+  body.sa-unauth .sa-login-wrap {
+    min-height: 100dvh !important;
+    padding: 20px 16px !important;
+    align-items: center !important;
+  }
+  body.sa-unauth .sa-login-wrap .sa-title {
+    font-size: 20px !important;
+    line-height: 1.25 !important;
+    letter-spacing: -0.3px !important;
+  }
+  body.sa-unauth .sa-login-wrap .sa-sub {
+    font-size: 12.5px !important;
+    line-height: 1.4 !important;
+  }
+
+  /* 3-Button Mobile Quick Action Row (1:1 Apple iOS 18 Mockup) */
+  .sa-mob-quick-row {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 9px !important;
+  }
+  .sa-mob-quick-btn {
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: #151d28;
+    color: #f4f7fb;
+    border-radius: 14px;
+    padding: 11px 6px;
+    font-size: 11.5px;
+    font-weight: 650;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+  html[data-theme="light"] .sa-mob-quick-btn {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.09);
+    color: #0f172a;
+  }
+  .sa-mob-quick-ico {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+
+  /* Match 1:1 Apple mockup: hide multi-row cluster bar on mobile */
+  #cnx-env-guard-bar {
+    display: none !important;
+  }
+
+  /* Match 1:1 Apple mockup: clean dashboard vertical order (only when active/visible!) */
+  #tab-content-dashboard:not(.hidden) {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  #tab-content-dashboard > div:nth-child(1) {
+    display: none !important;
+  }
+  #tab-content-dashboard > div:nth-child(2) {
+    order: 1 !important;
+    margin-top: 0 !important;
+  }
+  #tab-content-dashboard > .sa-mob-quick-row {
+    order: 2 !important;
+    margin-top: 0 !important;
+  }
+  #tab-content-dashboard > div:nth-child(5) {
+    order: 3 !important;
+    margin-top: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  #tab-content-dashboard > div:nth-child(5) > div:last-child {
+    order: 1 !important;
+  }
+  #tab-content-dashboard > div:nth-child(5) > div:first-child {
+    display: none !important;
+  }
+  #tab-content-dashboard > div:nth-child(4) {
+    order: 4 !important;
+    margin-top: 0 !important;
+  }
+
+  /* Balanced 2x2 KPI Grid on iPhone — zero side icon boxes, crisp white values */
+  #tab-content-dashboard .w-12.h-12 {
+    display: none !important;
+  }
+  #tab-content-dashboard > div:nth-child(2) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  #tab-content-dashboard > div:nth-child(2) > .liquid-glass,
+  #tab-content-dashboard > div:nth-child(2) > .liquid-glass-card {
+    padding: 13px 14px !important;
+    border-radius: 16px !important;
+    background: #151d28 !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  }
+  html[data-theme="light"] #tab-content-dashboard > div:nth-child(2) > .liquid-glass,
+  html[data-theme="light"] #tab-content-dashboard > div:nth-child(2) > .liquid-glass-card {
+    background: #ffffff !important;
+    background-image: none !important;
+    border-color: rgba(15, 23, 42, 0.09) !important;
+  }
+  #tab-content-dashboard #stat-total-tenants,
+  #tab-content-dashboard #stat-active-tenants,
+  #tab-content-dashboard #stat-revenue-month {
+    color: #f4f7fb !important;
+  }
+  html[data-theme="light"] #tab-content-dashboard #stat-total-tenants,
+  html[data-theme="light"] #tab-content-dashboard #stat-active-tenants,
+  html[data-theme="light"] #tab-content-dashboard #stat-revenue-month {
+    color: #0f172a !important;
+  }
+  #tab-content-dashboard #stat-expiring-tenants {
+    color: #ff9f0a !important;
+  }
+  /* Warning / CẦN CHÚ Ý card header stacks cleanly */
+  #tab-content-dashboard > div:nth-child(4) > div:first-child {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 4px !important;
+  }
+  #tab-content-dashboard > .grid.lg\:grid-cols-3 {
+    grid-template-columns: 1fr !important;
+  }
+  /* Compact 2-column side-by-side Pie Charts on iPhone (matches mobile mockup h.2) */
+  .sa-dual-pie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .sa-pie-panel {
+    padding: 10px 8px !important;
+    border-radius: 14px !important;
+  }
+  .sa-pie-label {
+    font-size: 9.5px !important;
+    text-align: center !important;
+    margin-bottom: 6px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .sa-pie-body {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 10px !important;
+  }
+  .sa-pie-wrap {
+    width: 112px !important;
+    height: 112px !important;
+    flex-shrink: 0 !important;
+  }
+  .sa-pie-wrap svg {
+    width: 112px !important;
+    height: 112px !important;
+  }
+  .sa-pie-legend {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    width: 100% !important;
+  }
+  .sa-pie-chip {
+    font-size: 9px !important;
+    padding: 2px 5px !important;
+    border-radius: 999px !important;
+  }
+
+  /* Touch-friendly Tables (smooth horizontal swipe) */
+  main.sa-apple-main .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Convert Modals into iOS Bottom Sheets on iPhone */
+  .liquid-modal-overlay {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .liquid-modal-content {
+    width: 100% !important;
+    max-width: 100vw !important;
+    max-height: 90dvh !important;
+    border-radius: 24px 24px 0 0 !important;
+    margin: 0 !important;
+    padding: 16px 16px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Fixed iOS 18 Bottom Tab Bar */
+  #sa-mobile-tabbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 4px env(safe-area-inset-bottom, 0px);
+    background: rgba(16, 19, 26, 0.90);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--sa-border);
+  }
+  html[data-theme="light"] #sa-mobile-tabbar {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-top: 1px solid rgba(15, 23, 42, 0.12);
+  }
+  .sa-mtab {
+    border: 0;
+    background: transparent;
+    color: var(--sa-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    position: relative;
+    padding: 4px 2px;
+  }
+  .sa-mtab i {
+    font-size: 17px;
+    line-height: 1;
+  }
+  .sa-mtab.active {
+    color: var(--sa-accent);
+  }
+  .sa-mtab-badge {
+    position: absolute;
+    top: 2px;
+    right: calc(50% - 18px);
+    background: #ef4444;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 999px;
+  }
+
+  /* iOS Slide-up "Thêm" Sheet */
+  #sa-mobile-more-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(0, 0, 0, 0.5);
+    align-items: flex-end;
+  }
+  #sa-mobile-more-sheet.open {
+    display: flex;
+  }
+  .sa-msheet-panel {
+    width: 100%;
+    max-height: 82dvh;
+    overflow-y: auto;
+    background: var(--sa-surface);
+    border-top: 1px solid var(--sa-border-strong);
+    border-radius: 26px 26px 0 0;
+    padding: 10px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+  html[data-theme="light"] .sa-msheet-panel {
+    background: #ffffff;
+  }
+  .sa-msheet-grabber {
+    width: 38px;
+    height: 4.5px;
+    border-radius: 999px;
+    background: var(--sa-muted);
+    opacity: 0.4;
+    margin: 0 auto 12px;
+  }
+  .sa-msheet-group {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--sa-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 12px 4px 6px;
+  }
+  .sa-msheet-list {
+    background: var(--sa-surface-2);
+    border: 1px solid var(--sa-border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .sa-msheet-row {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--sa-border);
+    background: transparent;
+    color: var(--sa-text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .sa-msheet-row:last-child {
+    border-bottom: 0;
+  }
+  .sa-msheet-row span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sa-msheet-row i {
+    width: 18px;
+    text-align: center;
+    color: var(--sa-accent);
+  }
+}
+
+
+/* ============================================================================
+ * Apple iOS 18 Mobile Upgrade: Zero-Overflow Header, KPI, Inset Lists & Sheet
+ * ============================================================================ */
+.sa-mob-only,
+#sa-mob-action-sheet {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .sa-mob-only {
+    display: block !important;
+  }
+
+  /* 1. Clean Single-Line Header with >= 40px Tap Targets */
+  #sa-brand-title {
+    white-space: nowrap !important;
+    font-size: 15px !important;
+  }
+  #sa-lang-cycle-btn,
+  #btn-sa-2fa {
+    display: none !important;
+  }
+  header.sa-apple-header #saleapp-theme-toggle,
+  header.sa-apple-header .cn-nav-btn--danger {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    justify-content: center !important;
+  }
+
+  /* 2. Safe-area bottom padding on More Sheet */
+  .sa-msheet-panel {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* 3. Fix Tenants Filter Bar Overflow */
+  #tab-content-tenants > div:first-of-type {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  #tab-content-tenants > div:first-of-type > div:first-child {
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    gap: 8px !important;
+  }
+  #tab-content-tenants > div:first-of-type > div:first-child > div:first-child {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+  #tenant-filter-status,
+  #tenant-group-filter {
+    width: calc(50% - 4px) !important;
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 0 !important;
+  }
+  #tab-content-tenants > div:first-of-type > div:last-child {
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    gap: 8px !important;
+  }
+  #tab-content-tenants > div:first-of-type > div:last-child > button {
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+  }
+
+  /* 4. Fix Resellers KPI Number/Icon Collision */
+  #tab-content-resellers .grid > .liquid-glass {
+    padding: 12px !important;
+    gap: 8px !important;
+  }
+  #tab-content-resellers .grid > .liquid-glass > div:first-child {
+    min-width: 0 !important;
+    flex: 1 !important;
+  }
+  #tab-content-resellers .grid > .liquid-glass > div:last-child {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 14px !important;
+    flex-shrink: 0 !important;
+  }
+  #stat-reseller-count,
+  #stat-reseller-wallet-total,
+  #stat-reseller-stores-count,
+  #stat-reseller-revenue-total {
+    font-size: clamp(14px, 4.1vw, 18px) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* 5. Hide Wide Desktop Tables on Mobile (Replaced by Native Inset Cards) */
+  #tab-content-tenants .saas-table-card,
+  #tab-content-resellers .liquid-glass:has(#reseller-table-tbody),
+  #tab-content-cs-leads .glass-panel:has(#cs-leads-tbody) {
+    display: none !important;
+  }
+
+  /* 6. iOS Inset Grouped List & Lead Cards */
+  .sa-ios-list {
+    background: #151d28;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  html[data-theme="light"] .sa-ios-list {
+    background: #ffffff !important;
+    border-color: rgba(15, 23, 42, 0.1) !important;
+  }
+  .sa-ios-row {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    padding: 13px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  html[data-theme="light"] .sa-ios-row {
+    border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+  }
+  .sa-ios-row:last-child {
+    border-bottom: 0;
+  }
+  .sa-ios-row:active {
+    background: rgba(255, 255, 255, 0.05);
+  }
+  html[data-theme="light"] .sa-ios-row:active {
+    background: #f1f5f9 !important;
+  }
+  .sa-ios-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-theme="light"] .sa-ios-title {
+    color: #0f172a !important;
+  }
+  .sa-ios-sub {
+    font-size: 11.5px;
+    color: #94a3b8;
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-theme="light"] .sa-ios-sub {
+    color: #475569 !important;
+  }
+  .sa-ios-badge {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .sa-ios-badge.ok { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+  .sa-ios-badge.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+  .sa-ios-badge.bad { background: rgba(244, 63, 94, 0.16); color: #fb7185; }
+  .sa-ios-badge.info { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
+  html[data-theme="light"] .sa-ios-badge.ok { background: #d1fae5 !important; color: #047857 !important; }
+  html[data-theme="light"] .sa-ios-badge.warn { background: #fef3c7 !important; color: #b45309 !important; }
+  html[data-theme="light"] .sa-ios-badge.bad { background: #ffe4e6 !important; color: #be123c !important; }
+  html[data-theme="light"] .sa-ios-badge.info { background: #e0f2fe !important; color: #0369a1 !important; }
+
+  .sa-lead-card {
+    background: #151d28;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  html[data-theme="light"] .sa-lead-card {
+    background: #ffffff !important;
+    border-color: rgba(15, 23, 42, 0.1) !important;
+  }
+  .sa-lead-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sa-lead-btn {
+    height: 40px;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #1c2635;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .sa-lead-btn.primary {
+    background: #0d9488;
+    border-color: transparent;
+    color: #ffffff;
+  }
+  html[data-theme="light"] .sa-lead-btn {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: rgba(15, 23, 42, 0.12) !important;
+  }
+  html[data-theme="light"] .sa-lead-btn.primary {
+    background: #0f766e !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+  }
+
+  /* 7. Bottom Action Sheet for Store / Reseller Actions */
+  #sa-mob-action-sheet {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.65);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 60;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  #sa-mob-action-sheet.open {
+    display: flex !important;
+  }
+  .sa-asheet-panel {
+    width: 100%;
+    max-width: 520px;
+    max-height: 82dvh;
+    overflow-y: auto;
+    background: #151d28;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px 24px 0 0;
+    padding: 10px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  html[data-theme="light"] .sa-asheet-panel {
+    background: #ffffff !important;
+    border-top-color: rgba(15, 23, 42, 0.12) !important;
+  }
+  .sa-asheet-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sa-asheet-btn {
+    min-height: 44px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #1c2635;
+    color: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 8px 10px;
+  }
+  .sa-asheet-btn.primary {
+    grid-column: span 2;
+    background: #0d9488;
+    border-color: transparent;
+    color: #ffffff;
+  }
+  .sa-asheet-btn.danger {
+    grid-column: span 2;
+    background: rgba(244, 63, 94, 0.16);
+    border-color: transparent;
+    color: #fb7185;
+  }
+  html[data-theme="light"] .sa-asheet-btn {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: rgba(15, 23, 42, 0.12) !important;
+  }
+  html[data-theme="light"] .sa-asheet-btn.primary {
+    background: #0f766e !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+  }
+  html[data-theme="light"] .sa-asheet-btn.danger {
+    background: #ffe4e6 !important;
+    color: #be123c !important;
+  }
+}

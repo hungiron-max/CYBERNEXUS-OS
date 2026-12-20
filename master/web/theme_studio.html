@@ -62,6 +62,9 @@
       background: #0f172a; border: 1px solid #38bdf8; color: #f8fafc; box-shadow: 0 12px 30px rgba(0,0,0,0.5); display: none; z-index: 99;
     }
   </style>
+  <link rel="icon" type="image/png" href="favicon.png?v=20261206" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261206" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-master.png?v=20261218b" />
 </head>
 <body>
   <div class="topbar">
@@ -77,6 +80,7 @@
         <button type="button" data-cnx-lang-btn="vi" onclick="if(window.cnxSetLang)cnxSetLang('vi')" style="padding:4px 8px;border-radius:8px;border:none;background:transparent;color:#cbd5e1;cursor:pointer;">VI</button>
         <button type="button" data-cnx-lang-btn="en" onclick="if(window.cnxSetLang)cnxSetLang('en')" style="padding:4px 8px;border-radius:8px;border:none;background:transparent;color:#cbd5e1;cursor:pointer;">EN</button>
       </div>
+      <button type="button" class="btn" onclick="resetTenantTheme()" title="Xóa giao diện tùy chỉnh và quay về mặc định gốc"><i class="fas fa-rotate-left"></i> Mặc định</button>
       <button type="button" class="btn" onclick="exportThemeJson()" data-i18n="ui.theme_html.button_03bb105f"><i class="fas fa-file-export"></i> Xuất JSON</button>
       <label class="btn" style="margin:0;" data-i18n="ui.theme_html.label_afa533be"><i class="fas fa-file-import"></i> Nhập JSON<input type="file" accept=".json" style="display:none;" onchange="importThemeJson(this)"></label>
       <button type="button" class="btn btn-primary" onclick="saveAndPushTheme()" data-i18n="ui.theme_html.button_e4074785"><i class="fas fa-paper-plane"></i> Lưu &amp; Đẩy Xuống Quán</button>
@@ -86,7 +90,10 @@
   <div class="workspace">
     <div class="controls">
       <div class="card">
-        <label class="lbl" data-i18n="ui.theme_html.label_eee373d8">1. Chọn Quán Áp Dụng</label>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <label class="lbl" style="margin:0;" data-i18n="ui.theme_html.label_eee373d8">1. Chọn Quán Áp Dụng</label>
+          <span id="st-online-pill" style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(148,163,184,0.16);color:#94a3b8;">Offline</span>
+        </div>
         <select id="st-tenant" onchange="loadTenantTheme(this.value)"></select>
       </div>
 
@@ -119,6 +126,17 @@
 
       <div class="card" style="display:flex;flex-direction:column;gap:10px;">
         <label class="lbl" style="margin:0;" data-i18n="ui.theme_html.label_a0030987">4. Hình Khối, Font &amp; Slogan (Dùng chung 2 Mode)</label>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:9px;background:#020617;border:1px solid rgba(148,163,184,0.22);">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#f8fafc;">Hiệu ứng Gradient</div>
+            <div id="v-gradient-desc" style="font-size:10.5px;color:#94a3b8;">Đang BẬT (nền &amp; nút chuyển sắc)</div>
+          </div>
+          <label style="position:relative;display:inline-flex;width:44px;height:24px;flex-shrink:0;cursor:pointer;">
+            <input id="c-gradient" type="checkbox" checked onchange="syncFromInputs()" style="position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:2;">
+            <span id="c-gradient-track" style="position:absolute;inset:0;border-radius:999px;background:#0ea5e9;border:1px solid rgba(255,255,255,0.2);transition:background .18s ease;"></span>
+            <span id="c-gradient-thumb" style="position:absolute;top:3px;left:23px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.4);transition:left .18s ease;"></span>
+          </label>
+        </div>
         <div>
           <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px;"><span data-i18n="ui.theme_html.span_8cb2421b">Bo góc thẻ (Radius)</span><b id="v-radius">16px</b></div>
           <input id="c-radius" type="range" min="6" max="26" value="16" oninput="syncFromInputs()">
@@ -245,6 +263,19 @@
       document.getElementById('c-slogan').value = currentTheme.slogan || '';
       document.getElementById('v-radius').textContent = (currentTheme.radius || 16) + 'px';
       document.getElementById('v-blur').textContent = (currentTheme.blur || 16) + 'px';
+      const useGrad = currentTheme.use_gradient !== false;
+      const gChk = document.getElementById('c-gradient');
+      if (gChk) gChk.checked = useGrad;
+      updateGradientSwitchUI(useGrad);
+    }
+
+    function updateGradientSwitchUI(on) {
+      const tr = document.getElementById('c-gradient-track');
+      const th = document.getElementById('c-gradient-thumb');
+      const ds = document.getElementById('v-gradient-desc');
+      if (tr) tr.style.background = on ? '#0ea5e9' : '#334155';
+      if (th) th.style.left = on ? '23px' : '3px';
+      if (ds) ds.textContent = on ? 'Đang BẬT (nền & nút chuyển sắc)' : 'Đang TẮT (màu phẳng Flat kiểu Apple)';
     }
 
     function switchEditMode(mode) {
@@ -273,6 +304,9 @@
       currentTheme.blur = Number(document.getElementById('c-blur').value);
       currentTheme.font = document.getElementById('c-font').value;
       currentTheme.slogan = document.getElementById('c-slogan').value.trim();
+      const gChk = document.getElementById('c-gradient');
+      currentTheme.use_gradient = gChk ? !!gChk.checked : true;
+      updateGradientSwitchUI(currentTheme.use_gradient);
       document.getElementById('v-radius').textContent = currentTheme.radius + 'px';
       document.getElementById('v-blur').textContent = currentTheme.blur + 'px';
       updateContrastGuard();
@@ -298,11 +332,16 @@
       const t = currentTheme;
       const pal = t[currentEditMode] || t.dark;
       const boxBg = currentEditMode === 'light' ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)';
-      st.style.background = `radial-gradient(circle at 15% 15%, ${pal.primary}33, transparent 45%), radial-gradient(circle at 85% 85%, ${pal.accent}33, transparent 45%), linear-gradient(145deg, ${pal.bg_start}, ${pal.bg_end})`;
+      const useGrad = t.use_gradient !== false;
+      st.style.background = useGrad
+        ? `radial-gradient(circle at 15% 15%, ${pal.primary}33, transparent 45%), radial-gradient(circle at 85% 85%, ${pal.accent}33, transparent 45%), linear-gradient(145deg, ${pal.bg_start}, ${pal.bg_end})`
+        : pal.bg_end;
       st.style.color = pal.text;
       st.style.fontFamily = t.font;
       const cardCss = `background:${pal.card_bg};border:1px solid ${pal.card_border};border-radius:${t.radius}px;backdrop-filter:blur(${t.blur}px);padding:16px;`;
-      const btnCss = `background:linear-gradient(90deg,${pal.primary},${pal.accent});color:#fff;border:none;border-radius:${Math.max(6, t.radius - 4)}px;padding:9px 16px;font-weight:700;font-size:12.5px;`;
+      const btnBg = useGrad ? `linear-gradient(90deg,${pal.primary},${pal.accent})` : pal.primary;
+      const btnCss = `background:${btnBg};color:#fff;border:none;border-radius:${Math.max(6, t.radius - 4)}px;padding:9px 16px;font-weight:700;font-size:12.5px;`;
+      const heroBg = useGrad ? `linear-gradient(120deg,${pal.primary}28,${pal.accent}28)` : `${pal.primary}1a`;
 
       if (currentScreen === 'login') {
         st.innerHTML = `
@@ -348,7 +387,7 @@
               </div>
               <span style="font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid ${pal.card_border};">Bàn 05</span>
             </div>
-            <div style="padding:12px;border-radius:${Math.max(8,t.radius-4)}px;background:linear-gradient(120deg,${pal.primary}28,${pal.accent}28);border:1px solid ${pal.card_border};">
+            <div style="padding:12px;border-radius:${Math.max(8,t.radius-4)}px;background:${heroBg};border:1px solid ${pal.card_border};">
               <div style="font-size:12px;font-weight:800;">Món Đặc Biệt Hôm Nay</div>
               <div style="font-size:11px;opacity:.85;margin-top:3px;">Quét mã gọi món nhanh tại bàn</div>
             </div>
@@ -364,18 +403,32 @@
       }
     }
 
+    let tenantMap = {};
     async function initStudio() {
       const res = await fetch('/api/super_admin?action=get_tenants');
       const data = await res.json();
       const sel = document.getElementById('st-tenant');
       const list = (data.success && Array.isArray(data.data)) ? data.data.filter(t => t.subscription_status !== 'deleted') : [];
+      tenantMap = {};
+      list.forEach(t => { tenantMap[t.tenant_code] = t; });
       sel.innerHTML = list.map(t => `<option value="${t.tenant_code}">${t.tenant_code} — ${t.store_name}</option>`).join('');
       const qsCode = new URLSearchParams(location.search).get('tenant_code');
       if (qsCode && list.some(t => t.tenant_code === qsCode)) sel.value = qsCode;
       if (sel.value) await loadTenantTheme(sel.value);
     }
 
+    function updateOnlinePill(tc) {
+      const el = document.getElementById('st-online-pill');
+      if (!el) return;
+      const t = tenantMap[tc] || {};
+      const on = Boolean(t.is_online || Number(t.online) === 1);
+      el.textContent = on ? '● Online' : '● Offline';
+      el.style.background = on ? 'rgba(16,185,129,0.18)' : 'rgba(148,163,184,0.16)';
+      el.style.color = on ? '#6ee7b7' : '#94a3b8';
+    }
+
     async function loadTenantTheme(tc) {
+      updateOnlinePill(tc);
       const res = await fetch(`/api/super_admin?action=get_tenant_theme&tenant_code=${encodeURIComponent(tc)}`);
       const data = await res.json();
       if (data.success) {
@@ -394,6 +447,25 @@
         updateContrastGuard();
         renderPreview();
       }
+    }
+
+    async function resetTenantTheme() {
+      const tc = document.getElementById('st-tenant').value;
+      if (!tc) return;
+      if (!confirm(`Khôi phục giao diện mặc định gốc cho quán ${tc}?`)) return;
+      const res = await fetch('/api/super_admin?action=save_tenant_theme', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant_code: tc, reset: true })
+      });
+      const data = await res.json();
+      if (data.success) {
+        currentTheme = JSON.parse(JSON.stringify(PRESETS.cyber));
+        setInputsFromTheme();
+        updateContrastGuard();
+        renderPreview();
+      }
+      toast(data.message || (data.success ? 'Đã khôi phục mặc định!' : 'Lỗi khôi phục'), !data.success);
     }
 
     async function saveAndPushTheme() {

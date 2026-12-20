@@ -14,7 +14,7 @@ Object.assign(SuperAdmin, {
         const tenantCode = document.getElementById('audit-filter-tenant') ? document.getElementById('audit-filter-tenant').value.trim() : '';
 
         try {
-            let url = `api/super_admin.php?action=get_audit_logs&role=${encodeURIComponent(role)}&action_type=${encodeURIComponent(actionType)}`;
+            let url = `/api/super_admin?action=get_audit_logs&role=${encodeURIComponent(role)}&action_type=${encodeURIComponent(actionType)}`;
             if (tenantCode) url += `&tenant_code=${encodeURIComponent(tenantCode)}`;
 
             const res = await fetch(url);
@@ -137,7 +137,7 @@ Object.assign(SuperAdmin, {
 
             this.resellers.forEach(r => {
                 totalWallet += Number(r.wallet_balance || 0);
-                totalStores += Number(r.tenants_count || 0);
+                totalStores += Number(r.total_tenants ?? r.tenants_count ?? 0);
                 totalRevenue += Number(r.total_revenue || 0);
             });
 
@@ -168,9 +168,28 @@ Object.assign(SuperAdmin, {
         const tbody = document.getElementById('reseller-table-tbody');
         if (!tbody) return;
 
+        const mobRes = document.getElementById('sa-resellers-mobile');
         if (list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-400">Chưa có đại lý nào trong hệ thống. Bấm "Thêm Đại Lý Mới" để bắt đầu!</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400">Chưa có đại lý nào trong hệ thống. Bấm "Thêm Đại Lý Mới" để bắt đầu!</td></tr>`;
+            if (mobRes) mobRes.innerHTML = '<div class="sa-ios-list"><div class="p-6 text-center text-xs opacity-70">Chưa có đại lý nào trong hệ thống.</div></div>';
             return;
+        }
+        if (mobRes) {
+            const escR = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            mobRes.innerHTML = `<div class="sa-ios-list">${list.map(r => {
+                const bal = Number(r.wallet_balance || 0).toLocaleString('vi-VN');
+                const stores = Number(r.total_tenants ?? r.tenants_count ?? 0);
+                const disc = Number(r.discount_percent || 0);
+                const ok = r.status === 'active';
+                return `
+                    <button type="button" onclick="SuperAdmin.openResellerMobileSheet(${Number(r.id)})" class="sa-ios-row">
+                        <div class="min-w-0 flex-1">
+                            <div class="sa-ios-title">${escR(r.reseller_code)} · ${escR(r.company_name)}</div>
+                            <div class="sa-ios-sub">Ví: ${bal}đ · CK ${disc}% · ${stores} quán</div>
+                        </div>
+                        <span class="sa-ios-badge ${ok ? 'ok' : 'bad'}">${ok ? 'Hoạt động ›' : 'Tạm khóa ›'}</span>
+                    </button>`;
+            }).join('')}</div>`;
         }
 
         const tierMeta = {
@@ -180,10 +199,11 @@ Object.assign(SuperAdmin, {
             diamond: { label: (window.cnxT?window.cnxT('js.m_sa.b6c13bd5','Kim Cương'):'Kim Cương'), badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30', icon: '💎' }
         };
 
+        const isResellerUser = (this.currentUser?.role === 'reseller' || this.currentRoleView === 'reseller');
         tbody.innerHTML = list.map(r => {
             const tm = tierMeta[r.tier] || tierMeta.gold;
             const bal = Number(r.wallet_balance || 0);
-            const stores = Number(r.tenants_count || 0);
+            const stores = Number(r.total_tenants ?? r.tenants_count ?? 0);
             const rev = Number(r.total_revenue || 0);
             const disc = Number(r.discount_percent || 0);
             const isActive = r.status === 'active';
@@ -198,6 +218,20 @@ Object.assign(SuperAdmin, {
                             <span>&bull;</span>
                             <span class="font-mono"><i class="fas fa-phone text-slate-500 mr-1"></i>${r.phone || '—'}</span>
                             ${r.city ? `<span>&bull;</span><span>${r.city}</span>` : ''}
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 text-[11px]">
+                        <div class="flex items-center gap-1.5 mb-1">
+                            <span class="inline-block w-2 h-2 rounded-full ${Number(r.is_online) === 1 ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-slate-500'}"></span>
+                            <span class="${Number(r.is_online) === 1 ? 'text-emerald-300 font-bold' : 'text-slate-400'}">${Number(r.is_online) === 1 ? 'Online' : 'Offline'}</span>
+                            ${r.last_seen_at ? `<span class="text-slate-500 text-[10px]">• ${r.last_seen_at}</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-1.5 font-mono text-[10.5px]">
+                            <span class="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">WAN</span>
+                            <span class="text-slate-200">${r.last_login_ip || '—'}</span>
+                        </div>
+                        <div class="text-[10px] text-amber-300/90 mt-0.5">
+                            <i class="fas fa-map-marker-alt mr-1 text-rose-400"></i>${r.geo_city ? `${r.geo_city}${r.geo_isp ? ' • ' + r.geo_isp : ''}` : 'Chưa có vị trí'}
                         </div>
                     </td>
                     <td class="py-3 px-4">
@@ -231,18 +265,21 @@ Object.assign(SuperAdmin, {
                     </td>
                     <td class="py-3 px-4 text-center">
                         <div class="flex items-center justify-center gap-1">
-                            <button type="button" onclick="SuperAdmin.openDepositModal(${Number(r.id)}, '${escapeJsAttr(r.company_name)}', ${bal})" class="btn-glass text-[11px] py-1 px-2.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/30 font-bold" title="Nạp tiền ví ký quỹ">
+                            ${!isResellerUser ? `<button type="button" onclick="SuperAdmin.openDepositModal(${Number(r.id)}, '${escapeJsAttr(r.company_name)}', ${bal})" class="btn-glass text-[11px] py-1 px-2.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/30 font-bold" title="Nạp tiền ví ký quỹ">
                                 <i class="fas fa-plus mr-1"></i>${window.cnxT?window.cnxT('js.m_sa.56b90884','Nạp Ví'):'Nạp Ví'}
-                            </button>
+                            </button>` : ''}
                             <button type="button" onclick="SuperAdmin.openResellerIssueLicenseModal(${Number(r.id)})" class="btn-glass text-[11px] py-1 px-2.5 bg-teal-600/20 hover:bg-teal-600/30 text-teal-300 border-teal-500/30 font-bold" title="Cấp bản quyền cho quán mới">
                                 <i class="fas fa-key mr-1"></i>${window.cnxT?window.cnxT('js.m_sa.89af1565','Cấp Key'):'Cấp Key'}
                             </button>
                             <button type="button" onclick="SuperAdmin.openWalletLogsModal(${Number(r.id)}, '${escapeJsAttr(r.company_name)}')" class="btn-glass text-[11px] py-1 px-2 text-slate-300 hover:text-white" title="Lịch sử biến động số dư">
                                 <i class="fas fa-history"></i>
                             </button>
-                            <button type="button" onclick="SuperAdmin.editReseller(${escapeHtml(JSON.stringify(r))})" class="btn-glass text-[11px] py-1 px-2 text-sky-300 hover:text-white" title="Chỉnh sửa đại lý">
+                            ${!isResellerUser ? `<button type="button" onclick="SuperAdmin.editReseller(${escapeHtml(JSON.stringify(r))})" class="btn-glass text-[11px] py-1 px-2 text-sky-300 hover:text-white" title="Chỉnh sửa đại lý">
                                 <i class="fas fa-pen"></i>
                             </button>
+                            <button type="button" onclick="SuperAdmin.resetReseller2fa(${Number(r.id)}, '${escapeJsAttr(r.reseller_code)}')" class="btn-glass text-[11px] py-1 px-2 text-amber-300 hover:text-white border-amber-500/30 bg-amber-500/10 font-bold" title="Reset 2FA cho đại lý">
+                                <i class="fas fa-shield-alt mr-1"></i>2FA
+                            </button>` : ''}
                         </div>
                     </td>
                 </tr>
@@ -270,9 +307,14 @@ Object.assign(SuperAdmin, {
         document.getElementById('reseller-modal-title').innerText = (window.cnxT?window.cnxT('ui.sa_html.h3_1507ec4b','Thêm Đại Lý Phân Phối Mới'):'Thêm Đại Lý Phân Phối Mới');
         document.getElementById('reseller-input-id').value = '0';
         
-        // Sinh mã gợi ý DL-XXX
-        const nextId = this.resellers.length + 1;
-        document.getElementById('reseller-input-code').value = 'DL-' + String(nextId).padStart(3, '0');
+        // Sinh mã gợi ý chuẩn DLxx (01..99)
+        const usedCodes = new Set((this.resellers || []).map(r => String(r.reseller_code || '').toUpperCase()));
+        let nextCode = '';
+        for (let i = 1; i <= 99; i++) {
+            const cand = 'DL' + String(i).padStart(2, '0');
+            if (!usedCodes.has(cand)) { nextCode = cand; break; }
+        }
+        document.getElementById('reseller-input-code').value = nextCode;
         document.getElementById('reseller-input-company').value = '';
         document.getElementById('reseller-input-tier').value = 'gold';
         document.getElementById('reseller-input-discount').value = '40';
@@ -282,6 +324,10 @@ Object.assign(SuperAdmin, {
         document.getElementById('reseller-input-city').value = '';
         document.getElementById('reseller-input-status').value = 'active';
         document.getElementById('reseller-input-note').value = '';
+        const uEl = document.getElementById('reseller-input-username');
+        const pEl = document.getElementById('reseller-input-password');
+        if (uEl) uEl.value = '';
+        if (pEl) pEl.value = '';
 
         this.openModal('modal-reseller-form');
     },
@@ -306,7 +352,11 @@ Object.assign(SuperAdmin, {
         document.getElementById('reseller-input-email').value = r.email || '';
         document.getElementById('reseller-input-city').value = r.city || '';
         document.getElementById('reseller-input-status').value = r.status || 'active';
-        document.getElementById('reseller-input-note').value = r.note || '';
+        document.getElementById('reseller-input-note').value = r.notes || r.note || '';
+        const uEl = document.getElementById('reseller-input-username');
+        const pEl = document.getElementById('reseller-input-password');
+        if (uEl) uEl.value = r.login_username || '';
+        if (pEl) pEl.value = '';
 
         this.openModal('modal-reseller-form');
     },
@@ -325,7 +375,9 @@ Object.assign(SuperAdmin, {
             email: document.getElementById('reseller-input-email').value.trim(),
             city: document.getElementById('reseller-input-city').value.trim(),
             status: document.getElementById('reseller-input-status').value,
-            note: document.getElementById('reseller-input-note').value.trim()
+            note: document.getElementById('reseller-input-note').value.trim(),
+            login_username: (document.getElementById('reseller-input-username')?.value || '').trim(),
+            login_password: (document.getElementById('reseller-input-password')?.value || '')
         };
 
         try {
@@ -387,7 +439,8 @@ Object.assign(SuperAdmin, {
             });
             const data = await res.json();
             if (data.success) {
-                alert(`${window.cnxT?window.cnxT('js.m_sa.53d666fa','Nạp tiền thành công! Số dư mới:'):'Nạp tiền thành công! Số dư mới:'} ${(data.new_balance || 0).toLocaleString('vi-VN')} ${window.cnxT?window.cnxT('ui.adm_html.span_e53c1767','đ'):'đ'}`);
+                const newBal = Number(data.wallet_balance ?? data.new_balance ?? 0);
+                alert(`${window.cnxT?window.cnxT('js.m_sa.53d666fa','Nạp tiền thành công! Số dư mới:'):'Nạp tiền thành công! Số dư mới:'} ${newBal.toLocaleString('vi-VN')} ${window.cnxT?window.cnxT('ui.adm_html.span_e53c1767','đ'):'đ'}`);
                 this.closeModal('modal-deposit-reseller-wallet');
                 this.loadResellers();
             } else {
@@ -399,141 +452,7 @@ Object.assign(SuperAdmin, {
         }
     },
 
-    openResellerIssueLicenseModal(preferredResellerId) {
-        const select = document.getElementById('issue-lic-reseller-select');
-        if (!select) return;
-
-        select.innerHTML = (window.cnxT?window.cnxT('js.m_sa.7a467435','<option value="">-- Chọn đại lý phân phối --</option>'):'<option value="">-- Chọn đại lý phân phối --</option>') +
-            this.resellers.map(r => `
-                <option value="${r.id}" ${r.id === preferredResellerId ? 'selected' : ''}>
-                    ${r.reseller_code} - ${r.company_name} ${window.cnxT?window.cnxT('js.m_sa.47c51f00','(Ví:'):'(Ví:'} ${Number(r.wallet_balance || 0).toLocaleString('vi-VN')}${window.cnxT?window.cnxT('js.m_sa.6de9ae7f','đ, Giảm:'):'đ, Giảm:'} ${r.discount_percent}%)
-                </option>
-            `).join('');
-
-        document.getElementById('issue-lic-store-name').value = '';
-        document.getElementById('issue-lic-owner-phone').value = '';
-        document.getElementById('issue-lic-period').value = '1y';
-
-        const resBox = document.getElementById('issue-lic-result-box');
-        if (resBox) resBox.classList.add('hidden');
-
-        const submitBtn = document.getElementById('btn-submit-issue-lic');
-        if (submitBtn) submitBtn.disabled = false;
-
-        this.onIssueLicResellerChange();
-        this.openModal('modal-reseller-issue-license');
-    },
-
-    onIssueLicResellerChange() {
-        const select = document.getElementById('issue-lic-reseller-select');
-        const rId = Number(select?.value || 0);
-        const r = this.resellers.find(x => x.id === rId);
-
-        const discountText = document.getElementById('issue-lic-discount-text');
-        const walletText = document.getElementById('issue-lic-wallet-text');
-
-        if (r) {
-            const tm = { bronze: (window.cnxT?window.cnxT('js.m_sa.934f6c87','🥉 Đồng'):'🥉 Đồng'), silver: (window.cnxT?window.cnxT('js.m_sa.7d4eefcf','🥈 Bạc'):'🥈 Bạc'), gold: (window.cnxT?window.cnxT('js.m_sa.32741230','🥇 Vàng'):'🥇 Vàng'), diamond: (window.cnxT?window.cnxT('js.m_sa.6064522d','💎 Kim Cương'):'💎 Kim Cương') }[r.tier] || (window.cnxT?window.cnxT('js.m_sa.32741230','🥇 Vàng'):'🥇 Vàng');
-            if (discountText) discountText.innerHTML = `${tm} &bull; <b class="text-teal-300 font-mono">Chiết khấu ${r.discount_percent}%</b>`;
-            if (walletText) walletText.innerText = Number(r.wallet_balance || 0).toLocaleString('vi-VN') + (window.cnxT?window.cnxT('js.m_sa.fce50cf4',' đ'):' đ');
-        } else {
-            if (discountText) discountText.innerText = (window.cnxT?window.cnxT('js.m_sa_ext.c41d7f02','Vui lòng chọn đại lý'):'Vui lòng chọn đại lý');
-            if (walletText) walletText.innerText = (window.cnxT?window.cnxT('ui.sa_html.div_e995e897','0 đ'):'0 đ');
-        }
-
-        this.updateIssueLicPriceCalc();
-    },
-
-    updateIssueLicPriceCalc() {
-        const period = document.getElementById('issue-lic-period')?.value || '1y';
-        const msrpMap = { '1m': 399000, '1y': 3990000, 'lifetime': 4990000 };
-        const msrp = msrpMap[period] || 3990000;
-
-        const select = document.getElementById('issue-lic-reseller-select');
-        const rId = Number(select?.value || 0);
-        const r = this.resellers.find(x => x.id === rId);
-        const discPercent = r ? Number(r.discount_percent || 0) : 40;
-
-        const discAmount = msrp * discPercent / 100;
-        const finalPrice = msrp - discAmount;
-
-        const elMsrp = document.getElementById('issue-lic-calc-msrp');
-        const elDiscLabel = document.getElementById('issue-lic-calc-discount-label');
-        const elDiscAmount = document.getElementById('issue-lic-calc-discount-amount');
-        const elFinal = document.getElementById('issue-lic-calc-final-price');
-
-        if (elMsrp) elMsrp.innerText = msrp.toLocaleString('vi-VN') + (window.cnxT?window.cnxT('js.m_sa.fce50cf4',' đ'):' đ');
-        if (elDiscLabel) elDiscLabel.innerText = `${window.cnxT?window.cnxT('js.m_sa_ext.b0bf31ee','Chiết khấu đại lý ('):'Chiết khấu đại lý ('}${discPercent}%):`;
-        if (elDiscAmount) elDiscAmount.innerText = '-' + discAmount.toLocaleString('vi-VN') + (window.cnxT?window.cnxT('js.m_sa.fce50cf4',' đ'):' đ');
-        if (elFinal) elFinal.innerText = finalPrice.toLocaleString('vi-VN') + (window.cnxT?window.cnxT('js.m_sa.fce50cf4',' đ'):' đ');
-    },
-
-    async submitResellerIssueLicense(event) {
-        if (event && event.preventDefault) event.preventDefault();
-
-        const rId = Number(document.getElementById('issue-lic-reseller-select')?.value || 0);
-        if (!rId) {
-            alert((window.cnxT?window.cnxT('js.m_sa_ext.70f4496d','Vui lòng chọn đại lý!'):'Vui lòng chọn đại lý!'));
-            return;
-        }
-
-        const storeName = document.getElementById('issue-lic-store-name').value.trim();
-        const ownerPhone = document.getElementById('issue-lic-owner-phone').value.trim();
-        const period = document.getElementById('issue-lic-period').value;
-
-        if (!storeName || !ownerPhone) {
-            alert((window.cnxT?window.cnxT('js.m_sa_ext.dcae3401','Vui lòng nhập tên quán và số điện thoại chủ quán!'):'Vui lòng nhập tên quán và số điện thoại chủ quán!'));
-            return;
-        }
-
-        const submitBtn = document.getElementById('btn-submit-issue-lic');
-        if (submitBtn) submitBtn.disabled = true;
-
-        try {
-            const res = await fetch('api/super_admin?action=reseller_issue_license', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    reseller_id: rId,
-                    store_name: storeName,
-                    owner_phone: ownerPhone,
-                    period: period
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                // Show result box
-                const resBox = document.getElementById('issue-lic-result-box');
-                const keyEl = document.getElementById('issue-lic-result-key');
-                const detailEl = document.getElementById('issue-lic-result-detail');
-
-                if (resBox && keyEl && detailEl) {
-                    keyEl.innerText = data.license_key || '';
-                    detailEl.innerHTML = `Mã quán: <b class="text-sky-300 font-mono">${data.tenant_code}</b> ${window.cnxT?window.cnxT('js.m_sa_ext.dd12bb06','&bull; Quán:'):'&bull; Quán:'} <b class="text-white">${storeName}</b> ${window.cnxT?window.cnxT('js.m_sa_ext.5253c5df','&bull; Hạn:'):'&bull; Hạn:'} <b class="text-amber-300 font-mono">${data.expire_date}</b> ${window.cnxT?window.cnxT('js.m_sa_ext.8ca307bc','&bull; Thực trừ:'):'&bull; Thực trừ:'} <b class="text-emerald-400 font-mono">${(data.price_charged || 0).toLocaleString('vi-VN')} đ</b>`;
-                    resBox.classList.remove('hidden');
-                }
-
-                // Update wallet text in modal
-                const walletText = document.getElementById('issue-lic-wallet-text');
-                if (walletText && data.wallet_balance !== undefined) {
-                    walletText.innerText = Number(data.wallet_balance).toLocaleString('vi-VN') + (window.cnxT?window.cnxT('js.m_sa.fce50cf4',' đ'):' đ');
-                }
-
-                // Background reload
-                this.loadResellers();
-                this.loadTenants();
-
-            } else {
-                alert(data.message || (window.cnxT?window.cnxT('js.m_sa_ext.40a8ef08','Lỗi khi cấp bản quyền!'):'Lỗi khi cấp bản quyền!'));
-                if (submitBtn) submitBtn.disabled = false;
-            }
-        } catch (err) {
-            console.error('submitResellerIssueLicense error:', err);
-            alert((window.cnxT?window.cnxT('js.m_sa_ext.7469e70e','Lỗi kết nối máy chủ khi cấp bản quyền.'):'Lỗi kết nối máy chủ khi cấp bản quyền.'));
-            if (submitBtn) submitBtn.disabled = false;
-        }
-    },
-
+    // Issue-license modal logic lives in super_admin.js (removed stale duplicate override)
     copyResultKey() {
         const key = document.getElementById('issue-lic-result-key')?.innerText.trim();
         if (key && navigator.clipboard) {
@@ -791,7 +710,7 @@ Object.assign(SuperAdmin, {
 
     async loadMasterAiVault() {
         try {
-            const res = await fetch('api/super_admin.php?action=get_ai_vault').then(r => r.json());
+            const res = await fetch('/api/super_admin?action=get_ai_vault').then(r => r.json());
             if (!res || !res.success) return;
 
             const keys = Array.isArray(res.keys) ? res.keys : [];
@@ -1051,7 +970,7 @@ Object.assign(SuperAdmin, {
                 expires_at: document.getElementById(`key-edit-exp-${id}`)?.value || '',
                 priority: Number(document.getElementById(`key-edit-pri-${id}`)?.value || 100)
             };
-            const res = await fetch('api/super_admin.php?action=update_gemini_key_meta', {
+            const res = await fetch('/api/super_admin?action=update_gemini_key_meta', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1069,7 +988,7 @@ Object.assign(SuperAdmin, {
         const orig = btn ? btn.innerHTML : '';
         if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
         try {
-            const res = await fetch('api/super_admin.php?action=test_gemini_key', {
+            const res = await fetch('/api/super_admin?action=test_gemini_key', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ key_id: id })
@@ -1085,7 +1004,7 @@ Object.assign(SuperAdmin, {
 
     async activateGeminiKey(id) {
         try {
-            const res = await fetch('api/super_admin.php?action=activate_gemini_key', {
+            const res = await fetch('/api/super_admin?action=activate_gemini_key', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ key_id: id })
@@ -1097,7 +1016,7 @@ Object.assign(SuperAdmin, {
 
     async toggleGeminiKey(id) {
         try {
-            const res = await fetch('api/super_admin.php?action=toggle_gemini_key', {
+            const res = await fetch('/api/super_admin?action=toggle_gemini_key', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ key_id: id })
@@ -1232,7 +1151,7 @@ Object.assign(SuperAdmin, {
         const bc = Math.max(0, Number(document.getElementById(`inp-bc-${tid}`)?.value ?? 0));
         if (btn) btn.disabled = true;
         try {
-            const res = await fetch('api/super_admin.php?action=update_store_ai_quota', {
+            const res = await fetch('/api/super_admin?action=update_store_ai_quota', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ tenant_id: tid, ai_monthly_quota: mq, ai_bonus_credits: bc })
@@ -1270,7 +1189,7 @@ Object.assign(SuperAdmin, {
         const origHtml = btn ? btn.innerHTML : '';
         if (btn) { btn.disabled = true; btn.innerHTML = (window.cnxT?window.cnxT('js.m_sa_ext.4ea607b8','<i class="fas fa-spinner fa-spin mr-1"></i> Đang kiểm tra...'):'<i class="fas fa-spinner fa-spin mr-1"></i> Đang kiểm tra...'); }
         try {
-            const res = await fetch('api/super_admin.php?action=verify_save_gemini_key', {
+            const res = await fetch('/api/super_admin?action=verify_save_gemini_key', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -1295,7 +1214,7 @@ Object.assign(SuperAdmin, {
     async deleteMasterGeminiKey(keyId) {
         if (!(await window.cnxConfirm((window.cnxT?window.cnxT('js.m_sa_ext.c09c6e59','Xóa Gemini API Key này khỏi Master Vault? Nếu đây là Key chính, hệ thống sẽ tự chuyển sang Key dự phòng (nếu có).'):'Xóa Gemini API Key này khỏi Master Vault? Nếu đây là Key chính, hệ thống sẽ tự chuyển sang Key dự phòng (nếu có).')))) return;
         try {
-            const res = await fetch('api/super_admin.php?action=delete_gemini_key', {
+            const res = await fetch('/api/super_admin?action=delete_gemini_key', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ key_id: Number(keyId || 0) })
@@ -1313,7 +1232,7 @@ Object.assign(SuperAdmin, {
         const badgeEl = document.getElementById('ota-active-version-badge');
         if (!listEl) return;
         try {
-            const res = await fetch('api/super_admin.php?action=list_patches').then(r => r.json());
+            const res = await fetch('/api/super_admin?action=list_patches').then(r => r.json());
             if (!res || !res.success) return;
             if (badgeEl) {
                 badgeEl.textContent = res.active_version ? `${window.cnxT?window.cnxT('js.m_sa_ext.36e79517','Đang phát hành: v'):'Đang phát hành: v'}${res.active_version}` : (window.cnxT?window.cnxT('js.m_sa_ext.d7f552f9','Chưa có bản vá phát hành'):'Chưa có bản vá phát hành');
@@ -1423,7 +1342,7 @@ Object.assign(SuperAdmin, {
     async activateOtaPatch(version) {
         if (!(await window.cnxConfirm(`${window.cnxT?window.cnxT('js.m_sa_ext.3c770fd7','Kích hoạt bản vá v'):'Kích hoạt bản vá v'}${version} ${window.cnxT?window.cnxT('js.m_sa_ext.25eea0a6','làm bản OTA phát hành hiện tại?'):'làm bản OTA phát hành hiện tại?'}`))) return;
         try {
-            const res = await fetch('api/super_admin.php?action=activate_patch', {
+            const res = await fetch('/api/super_admin?action=activate_patch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ version })
@@ -1440,7 +1359,7 @@ Object.assign(SuperAdmin, {
     async deleteOtaPatch(version) {
         if (!(await window.cnxConfirm(`${window.cnxT?window.cnxT('js.m_sa_ext.b6c764fd','Xóa vĩnh viễn bản vá v'):'Xóa vĩnh viễn bản vá v'}${version} ${window.cnxT?window.cnxT('js.m_sa_ext.c660eece','khỏi kho lưu trữ?'):'khỏi kho lưu trữ?'}`))) return;
         try {
-            const res = await fetch('api/super_admin.php?action=delete_patch', {
+            const res = await fetch('/api/super_admin?action=delete_patch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ version })
@@ -1458,7 +1377,7 @@ Object.assign(SuperAdmin, {
     async loadLegalTemplates() {
         try {
             if (!this.tenants || this.tenants.length === 0) {
-                const tRes = await fetch('api/super_admin.php?action=get_tenants').then(r => r.json());
+                const tRes = await fetch('/api/super_admin?action=get_tenants').then(r => r.json());
                 if (tRes.success) this.tenants = tRes.tenants || [];
             }
             const sel = document.getElementById('tpl-preview-tenant');
@@ -1472,7 +1391,7 @@ Object.assign(SuperAdmin, {
                     sel.value = String(this.tenants[this.tenants.length - 1].id);
                 }
             }
-            const res = await fetch('api/super_admin.php?action=get_legal_templates').then(r => r.json());
+            const res = await fetch('/api/super_admin?action=get_legal_templates').then(r => r.json());
             if (!res.success) return;
             this.legalTemplates = res.templates || [];
             this.moduleNameMap = res.module_names || {};
@@ -1651,7 +1570,7 @@ Object.assign(SuperAdmin, {
         const btn = document.getElementById('btn-save-legal-tpl');
         if (btn) btn.disabled = true;
         try {
-            const res = await fetch('api/super_admin.php?action=save_legal_template', {
+            const res = await fetch('/api/super_admin?action=save_legal_template', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ file, content: tpl.content })
@@ -1678,35 +1597,7 @@ Object.assign(SuperAdmin, {
         return map[s] || (window.cnxT?window.cnxT('js.m_sa_ext.30f0d774','Đang xử lý'):'Đang xử lý');
     },
 
-    async activateTrial7d() {
-        const tid = this.currentPackageTenantId;
-        if (!tid || !(await window.cnxConfirm((window.cnxT?window.cnxT('js.m_sa_ext.17b3b2c6','Kích hoạt dùng thử 07 ngày cho quán này? Kỹ thuật sẽ được mở khóa đóng gói bản Trial ngay.'):'Kích hoạt dùng thử 07 ngày cho quán này? Kỹ thuật sẽ được mở khóa đóng gói bản Trial ngay.')))) return;
-        const res = await fetch('api/super_admin.php?action=activate_trial_7d', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant_id: tid })
-        }).then(r => r.json());
-        alert(res.message || (window.cnxT?window.cnxT('js.m_sa_ext.3f523216','Đã cập nhật'):'Đã cập nhật'));
-        if (res.success) { await this.loadTenantPackages(tid); this.loadTenants(); }
-    },
-
-    async confirmTenantPayment() {
-        const tid = this.currentPackageTenantId;
-        if (!tid || !(await window.cnxConfirm((window.cnxT?window.cnxT('js.m_sa_ext.4d39e8af','Xác nhận đã thu đủ phí bản quyền cho quán này?'):'Xác nhận đã thu đủ phí bản quyền cho quán này?')))) return;
-        const res = await fetch('api/super_admin.php?action=confirm_payment', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant_id: tid })
-        }).then(r => r.json());
-        alert(res.message || (window.cnxT?window.cnxT('js.m_sa_ext.3f523216','Đã cập nhật'):'Đã cập nhật'));
-        if (res.success) { await this.loadTenantPackages(tid); this.loadTenants(); }
-    },
-
-    async grantWorkflowOverride() {
-        const tid = this.currentPackageTenantId;
-        if (!tid || !(await window.cnxConfirm((window.cnxT?window.cnxT('js.m_sa_ext.39573ee8','Duyệt ngoại lệ cho phép Kỹ thuật đóng gói bộ cài trước khi hoàn tất chứng từ?'):'Duyệt ngoại lệ cho phép Kỹ thuật đóng gói bộ cài trước khi hoàn tất chứng từ?')))) return;
-        const res = await fetch('api/super_admin.php?action=grant_workflow_override', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant_id: tid })
-        }).then(r => r.json());
-        alert(res.message || (window.cnxT?window.cnxT('js.m_sa_ext.3f523216','Đã cập nhật'):'Đã cập nhật'));
-        if (res.success) { await this.loadTenantPackages(tid); this.loadTenants(); }
-    },
+    // activateTrial7d, confirmTenantPayment, grantWorkflowOverride are defined cleanly in super_admin.js (no window.cnxConfirm)
 
     printLegalTemplatePreview() {
         const frame = document.getElementById('tpl-a4-frame');

@@ -1,0 +1,22 @@
+{
+  "name": "CN partner",
+  "short_name": "CN partner",
+  "description": "Cổng Đại Lý & Nhận Khách CS CyberNexus",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "icons": [
+    {
+      "src": "/assets/images/favicon-partner.png?v=20261216m",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/images/favicon-partner.png?v=20261216m",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

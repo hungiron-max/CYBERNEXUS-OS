@@ -304,6 +304,43 @@
                     ` : ''}
                 </div>
                 <div style="${dashStyle}"></div>
+                ${(() => {
+                    const isPaidOrder = !isTemp && (!o.payment_status || o.payment_status === 'paid') && (o.order_code || o.id);
+                    const mediaEnabled = (typeof options.mediaAllowed === 'boolean') ? options.mediaAllowed : (window.CN_MEDIA_STREAM_ENABLED === true);
+                    if (!isPaidOrder || !mediaEnabled || typeof QRCode === 'undefined') return '';
+                    try {
+                        const ordCode = String(o.order_code || o.id || '').trim();
+                        const qrTok = String(o.jukebox_qr_token || '').trim();
+                        if (!ordCode || !qrTok) return '';
+                        const hn = window.location.hostname;
+                        const isLoc = (hn === 'localhost' || hn === '127.0.0.1' || hn === '::1');
+                        let lanBase = window.CN_SERVER_LAN_BASE_URL || st.server_lan_url || brand.server_lan_url || '';
+                        if (!lanBase && !isLoc && window.location.origin && window.location.origin !== 'null') {
+                            lanBase = window.location.origin + '/';
+                        }
+                        if (!lanBase) return '';
+                        if (!lanBase.endsWith('/')) lanBase += '/';
+                        const baseUrl = lanBase + 'customer.html?juke=' + encodeURIComponent(qrTok);
+                        const tmp = document.createElement('div');
+                        tmp.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:110px;height:110px;';
+                        document.body.appendChild(tmp);
+                        new QRCode(tmp, { text: baseUrl, width: 110, height: 110, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+                        const cvs = tmp.querySelector('canvas');
+                        const imgEl = tmp.querySelector('img');
+                        const dataUrl = cvs ? cvs.toDataURL('image/png') : (imgEl ? imgEl.src : '');
+                        tmp.remove();
+                        if (!dataUrl) return '';
+                        return `
+                            <div style="text-align:center;margin:6px 0 8px 0;padding:6px 4px;border:1px dashed #334155;border-radius:6px;">
+                                <div style="font-size:10px;font-weight:800;letter-spacing:0.3px;margin-bottom:4px;">QUÉT MÃ CHỌN NHẠC JUKEBOX &amp; WIFI VIP</div>
+                                <img src="${dataUrl}" alt="Jukebox QR" style="width:104px;height:104px;display:block;margin:0 auto 4px auto;image-rendering:pixelated;" />
+                                <div style="font-size:9px;color:#475569;">Có giá trị 3 giờ sau thanh toán &bull; Mã: <b>${esc(ordCode)}</b></div>
+                            </div>
+                        `;
+                    } catch (_) {
+                        return '';
+                    }
+                })()}
                 <div style="text-align:center;font-size:${Math.max(9, cfg.font_body_px - 1)}px;">
                     ${(cfg.show_wifi && wifi) ? `<div style="margin-bottom:3px;">WiFi: ${esc(wifi)}</div>` : ''}
                     ${cfg.show_footer_note ? `<div style="font-style:italic;">${esc(footerNote)}</div>` : ''}

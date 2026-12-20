@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>CN partner</title>
+    <link rel="manifest" href="assets/partner-manifest.json?v=2">
+    <meta name="theme-color" content="#070b14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CN partner">
+    <link rel="icon" type="image/png" href="assets/images/favicon-partner.png?v=20261216m">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-partner.png?v=20261218a">
+    <link rel="stylesheet" href="assets/css/app-tailwind.min.css">
+    <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css">
+    <script src="assets/js/theme.js?v=3"></script>
+    <style>
+        body { background: #070b14; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+        .glass { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(14px); border: 1px solid rgba(148, 163, 184, 0.16); }
+        .input-dark { background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(148, 163, 184, 0.25); color: #f8fafc; border-radius: 0.75rem; padding: 0.55rem 0.85rem; outline: none; }
+        .input-dark:focus { border-color: #2dd4bf; }
+        .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 50; padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
+        .modal-backdrop.open { display: flex; }
+        input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }
+        .p-login-outer {
+            width: 100%;
+            max-width: 410px;
+            padding: 46px 22px 22px;
+            background: linear-gradient(145deg, rgba(20, 83, 99, 0.38), rgba(15, 23, 42, 0.72));
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 28px;
+            box-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.75);
+        }
+        .p-login-inner {
+            position: relative;
+            padding: 48px 24px 26px;
+            background: linear-gradient(160deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.04));
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 22px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        }
+        .p-login-avatar {
+            position: absolute;
+            top: -32px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 64px;
+            height: 64px;
+            border-radius: 9999px;
+            border: 2px solid rgba(255, 255, 255, 0.28);
+            box-shadow: 0 12px 26px rgba(20, 184, 166, 0.32);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .p-login-field {
+            position: relative;
+            width: 100%;
+        }
+        .p-login-ico {
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: rgba(226, 232, 240, 0.85);
+            font-size: 14px;
+            pointer-events: none;
+        }
+        .p-login-eye-btn {
+            position: absolute;
+            right: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: 0;
+            color: rgba(226, 232, 240, 0.85);
+            font-size: 14px;
+            cursor: pointer;
+            padding: 4px;
+        }
+        .p-login-eye-btn:hover { color: #ffffff; }
+        .cn-partner-bnav { display: none; }
+        .cn-partner-mobile-cards { display: none; }
+        @media (max-width: 640px) {
+            html, body { overflow-x: hidden !important; }
+            #partner-app { padding-bottom: 88px; overflow-x: hidden; }
+            #partner-app header {
+                padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left)) !important;
+                gap: 10px !important;
+            }
+            #partner-app main { padding: 12px !important; gap: 12px !important; }
+            .cn-partner-kpi-grid { gap: 10px !important; }
+            .cn-partner-kpi-grid > div {
+                padding: 12px 13px !important;
+                border-radius: 16px !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                min-height: 94px !important;
+                min-width: 0 !important;
+            }
+            #kpi-tier { font-size: 13.5px !important; line-height: 1.3 !important; }
+            #kpi-wallet, #kpi-stores, #kpi-spent { font-size: 16px !important; line-height: 1.25 !important; white-space: nowrap !important; }
+            .cn-mob-hdr-btn { width: 36px !important; height: 36px !important; padding: 0 !important; justify-content: center !important; border-radius: 12px !important; }
+            .cn-mob-cta-btn { display: none !important; }
+            #ptab-stores { padding: 14px !important; border-radius: 18px !important; overflow: hidden !important; }
+            #p-store-search { width: 100% !important; flex: 1 1 auto !important; min-width: 0 !important; height: 40px !important; border-radius: 12px !important; }
+            .cn-partner-desktop-table { display: none !important; }
+            .cn-partner-mobile-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; }
+            .cn-partner-mobile-cards > div { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+            .cn-partner-bnav {
+                display: flex;
+                align-items: stretch;
+                justify-content: space-between;
+                gap: 4px;
+                position: fixed;
+                left: 0; right: 0; bottom: 0;
+                z-index: 45;
+                background: rgba(11, 17, 30, 0.90);
+                backdrop-filter: saturate(180%) blur(20px);
+                -webkit-backdrop-filter: saturate(180%) blur(20px);
+                border-top: 1px solid rgba(148, 163, 184, 0.16);
+                padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+                gap: 6px;
+            }
+            .cn-partner-bnav-btn {
+                flex: 1 1 0;
+                min-width: 0;
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                height: 42px;
+                padding: 0 4px;
+                border-radius: 14px;
+                color: #94a3b8;
+                background: transparent;
+                border: none;
+                cursor: pointer;
+            }
+            .cn-partner-bnav-btn span:not(.cn-partner-bnav-badge) { display: none !important; }
+            .cn-partner-bnav-btn.active {
+                color: #2dd4bf;
+                background: rgba(20, 184, 166, 0.16);
+            }
+            .cn-partner-bnav-btn i { font-size: 19px; }
+            .cn-partner-kpi-sub { display: none !important; }
+            .cn-partner-bnav-badge {
+                position: absolute;
+                top: 2px;
+                right: 16%;
+                min-width: 16px;
+                height: 16px;
+                padding: 0 4px;
+                border-radius: 9999px;
+                background: #f43f5e;
+                color: #ffffff;
+                font-size: 9px;
+                font-weight: 900;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .cn-partner-bnav-btn.hidden,
+            .cn-partner-bnav-badge.hidden { display: none !important; }
+        }
+        @media (max-width: 1023px) {
+            #modal-p-modules > div { width: 96vw !important; max-height: 92vh !important; padding: 14px !important; }
+            #pm-list {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 12px !important;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+            }
+            #pm-list > div { overflow: visible !important; flex-shrink: 0 !important; }
+            #pm-list > div > div:last-child { overflow: visible !important; max-height: none !important; }
+        }
+        .p-login-pill-input {
+            width: 100%;
+            height: 46px;
+            padding: 0 42px 0 44px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            font-size: 13.5px;
+            outline: none;
+            transition: border-color 0.2s ease, background 0.2s ease;
+        }
+        .p-login-pill-input::placeholder { color: rgba(226, 232, 240, 0.75); }
+        .p-login-pill-input:focus {
+            border-color: rgba(45, 212, 191, 0.8);
+            background: rgba(255, 255, 255, 0.18);
+        }
+        .p-login-submit {
+            width: 100%;
+            height: 46px;
+            border-radius: 9999px;
+            background: #ffffff;
+            color: #0f172a;
+            font-weight: 800;
+            font-size: 14px;
+            border: 0;
+            cursor: pointer;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+            transition: background 0.15s ease, transform 0.15s ease;
+        }
+        .p-login-submit:hover { background: #f1f5f9; }
+        .p-login-submit:active { transform: scale(0.98); }
+    </style>
+    <link rel="stylesheet" href="assets/css/partner_mobile.css?v=20261220b">
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Login Overlay -->
+    <div id="partner-login-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background: radial-gradient(circle at 20% 15%, #0e2f3d 0%, #070b14 60%, #050811 100%);">
+        <div class="p-login-outer">
+            <div class="p-login-inner space-y-5">
+                <div class="p-login-avatar bg-gradient-to-br from-teal-500 to-sky-500 text-white text-2xl">
+                    <i class="fas fa-handshake"></i>
+                </div>
+                <div class="text-center space-y-1">
+                    <h1 class="text-xl font-black tracking-wide text-white">CYBERNEXUS PARTNER</h1>
+                    <p class="text-xs text-slate-300/85">Cổng Đối Tác Phân Phối &amp; Quản Lý Bản Quyền</p>
+                </div>
+
+                <!-- Form Đăng Nhập -->
+                <div id="p-login-view" class="space-y-4">
+                    <div id="partner-login-err" class="hidden p-3 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-semibold text-center"></div>
+                    <form onsubmit="PartnerPortal.login(event)" class="space-y-3.5">
+                        <div class="p-login-field">
+                            <i class="fas fa-user p-login-ico"></i>
+                            <input id="p-login-user" type="text" required autocomplete="username" class="p-login-pill-input" placeholder="Tài khoản Đại lý">
+                        </div>
+                        <div class="p-login-field">
+                            <i class="fas fa-lock p-login-ico"></i>
+                            <input id="p-login-pass" type="password" required autocomplete="current-password" class="p-login-pill-input" placeholder="Mật khẩu">
+                            <button type="button" id="p-login-eye" aria-pressed="false" onclick="PartnerPortal.togglePw()" class="p-login-eye-btn">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <div id="p-login-2fa-wrap" class="hidden p-login-field">
+                            <i class="fas fa-shield-alt p-login-ico" style="color: #6ee7b7;"></i>
+                            <input id="p-login-totp" type="text" autocomplete="one-time-code" inputmode="numeric" class="p-login-pill-input font-mono tracking-widest" placeholder="Mã 2FA 6 số / Mã dự phòng">
+                        </div>
+                        <div class="flex items-center justify-between text-xs px-1 pt-0.5">
+                            <label class="inline-flex items-center gap-2 text-slate-200/90 cursor-pointer select-none">
+                                <input id="p-login-remember" type="checkbox" class="rounded border-white/30 bg-transparent accent-teal-400 cursor-pointer">
+                                <span>Ghi nhớ đăng nhập</span>
+                            </label>
+                            <button type="button" onclick="PartnerPortal.openForgotView()" class="text-sky-300 hover:text-sky-200 font-semibold cursor-pointer bg-transparent border-0 p-0">
+                                Quên mật khẩu?
+                            </button>
+                        </div>
+                        <button type="submit" id="p-login-btn" class="p-login-submit">
+                            Đăng Nhập Partner Portal
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Form Quên Mật Khẩu Dùng 2FA Reset -->
+                <div id="p-forgot-view" class="hidden space-y-3.5">
+                    <div class="text-center text-xs text-teal-200/90 font-semibold">
+                        <i class="fas fa-shield-alt mr-1 text-emerald-400"></i> Khôi phục mật khẩu bằng mã 2FA (Authenticator)
+                    </div>
+                    <div id="p-forgot-msg" class="hidden p-3 rounded-2xl text-xs font-semibold text-center"></div>
+                    <form onsubmit="PartnerPortal.submitForgotPassword(event)" class="space-y-3">
+                        <div class="p-login-field">
+                            <i class="fas fa-user p-login-ico"></i>
+                            <input id="pf-user" type="text" required autocomplete="username" class="p-login-pill-input" placeholder="Tài khoản Đại lý">
+                        </div>
+                        <div class="p-login-field">
+                            <i class="fas fa-shield-alt p-login-ico" style="color: #6ee7b7;"></i>
+                            <input id="pf-totp" type="text" required autocomplete="one-time-code" inputmode="numeric" class="p-login-pill-input font-mono tracking-widest" placeholder="Mã 2FA 6 số / Mã dự phòng">
+                        </div>
+                        <div class="p-login-field">
+                            <i class="fas fa-key p-login-ico"></i>
+                            <input id="pf-new-pw" type="password" required minlength="6" autocomplete="new-password" class="p-login-pill-input" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)">
+                        </div>
+                        <div class="p-login-field">
+                            <i class="fas fa-check-circle p-login-ico"></i>
+                            <input id="pf-confirm-pw" type="password" required minlength="6" autocomplete="new-password" class="p-login-pill-input" placeholder="Nhập lại mật khẩu mới">
+                        </div>
+                        <button type="submit" id="pf-submit-btn" class="p-login-submit">
+                            Xác Nhận Đổi Mật Khẩu
+                        </button>
+                    </form>
+                    <div class="text-center pt-1">
+                        <button type="button" onclick="PartnerPortal.closeForgotView()" class="text-xs text-sky-300 hover:text-sky-200 font-semibold cursor-pointer bg-transparent border-0">
+                            &larr; Quay lại đăng nhập
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App Shell -->
+    <div id="partner-app" class="hidden flex-1 flex flex-col">
+    <script>
+      (function(){try{if(localStorage.getItem('cn_partner_token')||/(?:^|;\s*)cn_partner_token_ls=/.test(document.cookie)){document.getElementById('partner-login-overlay')?.classList.add('hidden');document.getElementById('partner-app')?.classList.remove('hidden');}}catch(_){}})();
+    </script>
+        <header class="glass border-b border-teal-500/20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 sticky top-0 z-30">
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 to-sky-500 flex items-center justify-center text-slate-950 font-black shrink-0">
+                    <i class="fas fa-handshake"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="font-black text-xs sm:text-sm text-teal-300 tracking-wide truncate">CYBERNEXUS PN</span>
+                        <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30 whitespace-nowrap">Partner Portal</span>
+                    </div>
+                    <div id="hdr-company-name" class="text-[11px] text-slate-400 truncate">Đang tải hồ sơ đối tác...</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                <span id="cn-theme-slot"></span>
+                <button type="button" id="btn-partner-bell" onclick="PartnerPortal.enableAlerts()" title="Bật chuông &amp; Thông báo" class="cn-mob-hdr-btn px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <i class="fas fa-bell"></i> <span class="hidden sm:inline" id="hdr-bell-label">Bật chuông</span>
+                </button>
+                <button type="button" onclick="PartnerPortal.openPasswordModal()" title="Đổi Mật Khẩu" class="cn-mob-hdr-btn px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <i class="fas fa-key"></i> <span class="hidden sm:inline">Đổi Mật Khẩu</span>
+                </button>
+                <button type="button" onclick="PartnerPortal.open2faModal()" title="2FA" class="cn-mob-hdr-btn px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <i class="fas fa-shield-halved"></i> <span class="hidden sm:inline">2FA</span>
+                </button>
+                <button type="button" onclick="PartnerPortal.openIssueModal()" class="cn-mob-cta-btn px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <i class="fas fa-plus"></i> <span class="sm:hidden">Tạo quán</span><span class="hidden sm:inline">Tạo Quán &amp; Cấp Key</span>
+                </button>
+                <button type="button" onclick="PartnerPortal.logout()" title="Đăng xuất" class="cn-mob-hdr-btn px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <i class="fas fa-sign-out-alt"></i> <span class="hidden sm:inline">Đăng xuất</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 w-full mx-auto p-4 sm:p-6 space-y-6" style="max-width: 1560px;">
+            <div id="partner-inapp-alert" class="hidden rounded-2xl p-3.5 bg-sky-950/90 border border-sky-400/50 flex items-center justify-between gap-3 shadow-lg">
+                <div class="min-w-0">
+                    <div class="text-xs font-black text-sky-300">🔔 Khách hàng mới từ Trưởng CS</div>
+                    <div id="partner-inapp-alert-body" class="text-xs text-white font-semibold truncate mt-0.5"></div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="PartnerPortal.switchTab('leads'); document.getElementById('partner-inapp-alert').classList.add('hidden');" class="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 text-xs font-black cursor-pointer">Xem ngay</button>
+                    <button type="button" onclick="document.getElementById('partner-inapp-alert').classList.add('hidden')" class="text-slate-400 hover:text-white px-1 text-lg cursor-pointer">&times;</button>
+                </div>
+            </div>
+            <!-- Mobile 2-Card Summary Strip + 3 Quick Buttons (1:1 Apple iOS 18 Mockup) -->
+            <div class="pt-mob-only space-y-3">
+                <div class="pt-mob-summary">
+                    <div class="pt-mob-sum-card">
+                        <div class="pt-mob-sum-lbl">Số dư ví ký quỹ</div>
+                        <div id="kpi-mob-wallet" class="pt-mob-sum-val text-emerald-400">0 đ</div>
+                        <div id="kpi-mob-spent" class="pt-mob-sum-sub">Đã chi: 0 đ</div>
+                    </div>
+                    <div class="pt-mob-sum-card">
+                        <div class="pt-mob-sum-lbl">Cửa hàng quản lý</div>
+                        <div class="pt-mob-sum-val"><span id="kpi-mob-stores">0</span> <span class="text-xs font-semibold opacity-70">quán</span></div>
+                        <div id="kpi-mob-disc" class="pt-mob-sum-sub">Chiết khấu: --</div>
+                    </div>
+                </div>
+                <div class="pt-mob-quick-row">
+                    <button type="button" onclick="PartnerPortal.openIssueModal()" class="pt-mob-quick-btn">
+                        <span class="pt-mob-quick-ico"><i class="fas fa-plus"></i></span>
+                        <span>Cấp Key</span>
+                    </button>
+                    <button type="button" id="pt-mob-q-haas" onclick="PartnerPortal.switchTab('haas')" class="pt-mob-quick-btn">
+                        <span class="pt-mob-quick-ico text-sky-400 bg-sky-500/15"><i class="fas fa-calculator"></i></span>
+                        <span>Báo giá</span>
+                    </button>
+                    <button type="button" id="pt-mob-q-theme" onclick="PartnerPortal.switchTab('theme')" class="pt-mob-quick-btn">
+                        <span class="pt-mob-quick-ico text-rose-300 bg-rose-500/15"><i class="fas fa-palette"></i></span>
+                        <span>Theme</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 KPI Cards (Desktop) -->
+            <div class="cn-partner-kpi-grid hidden sm:grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="glass rounded-2xl p-4 border-amber-500/20">
+                    <div class="text-xs text-slate-400 font-semibold">Hạng &amp; Chiết Khấu</div>
+                    <div id="kpi-tier" class="text-xl font-black text-amber-300 mt-1">--</div>
+                    <div id="kpi-code" class="text-[11px] text-slate-400 font-mono mt-0.5">Mã ĐL: --</div>
+                </div>
+                <div class="glass rounded-2xl p-4 border-emerald-500/20">
+                    <div class="text-xs text-slate-400 font-semibold"><span class="hidden sm:inline">Số Dư Ví Ký Quỹ</span><span class="sm:hidden">Số Dư Ví</span></div>
+                    <div id="kpi-wallet" class="text-xl font-black text-emerald-400 font-mono mt-1">0 đ</div>
+                    <div class="cn-partner-kpi-sub text-[11px] text-emerald-400/80 mt-0.5">Khả dụng để cấp Key &amp; mở Module</div>
+                </div>
+                <div class="glass rounded-2xl p-4 border-sky-500/20">
+                    <div class="text-xs text-slate-400 font-semibold"><span class="hidden sm:inline">Cửa Hàng Đang Quản Lý</span><span class="sm:hidden">Cửa Hàng</span></div>
+                    <div id="kpi-stores" class="text-xl font-black text-sky-400 font-mono mt-1">0</div>
+                    <div class="cn-partner-kpi-sub text-[11px] text-slate-400 mt-0.5">Cửa hàng thuộc đại lý</div>
+                </div>
+                <div class="glass rounded-2xl p-4 border-purple-500/20">
+                    <div class="text-xs text-slate-400 font-semibold"><span class="hidden sm:inline">Tổng Chi Tiêu Qua Ví</span><span class="sm:hidden">Đã Chi</span></div>
+                    <div id="kpi-spent" class="text-xl font-black text-purple-400 font-mono mt-1">0 đ</div>
+                    <div class="cn-partner-kpi-sub text-[11px] text-slate-400 mt-0.5">Cấp mới, mở module &amp; gia hạn</div>
+                </div>
+            </div>
+
+            <!-- Tabs (Desktop) -->
+            <div class="hidden sm:flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                <button type="button" id="ptab-btn-stores" onclick="PartnerPortal.switchTab('stores')" class="px-4 py-2 rounded-xl text-xs font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 cursor-pointer">
+                    <i class="fas fa-store mr-1.5"></i> Cửa Hàng Của Tôi
+                </button>
+                <button type="button" id="ptab-btn-leads" onclick="PartnerPortal.switchTab('leads')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/5 cursor-pointer inline-flex items-center gap-1.5">
+                    <i class="fas fa-headset text-sky-400"></i> <span>Khách CS Chuyển</span>
+                    <span id="p-leads-badge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">0</span>
+                </button>
+                <button type="button" id="ptab-btn-wallet" onclick="PartnerPortal.switchTab('wallet')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/5 cursor-pointer">
+                    <i class="fas fa-receipt mr-1.5"></i> Sao Kê Ví Ký Quỹ
+                </button>
+                <button type="button" id="ptab-btn-guide" onclick="PartnerPortal.switchTab('guide')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/5 cursor-pointer">
+                    <i class="fas fa-book-open mr-1.5"></i> Sổ Tay Vận Hành
+                </button>
+                <button type="button" id="ptab-btn-haas" onclick="PartnerPortal.switchTab('haas')" class="hidden px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/5 cursor-pointer">
+                    <i class="fas fa-calculator mr-1.5 text-cyan-400"></i> Tạo báo giá
+                </button>
+                <button type="button" id="ptab-btn-theme" onclick="PartnerPortal.switchTab('theme')" class="hidden px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/5 cursor-pointer">
+                    <i class="fas fa-palette mr-1.5 text-emerald-400"></i> Giao diện
+                </button>
+            </div>
+
+            <!-- Tab 1: Stores -->
+            <section id="ptab-stores" class="glass rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="hidden sm:block text-sm font-bold text-white">Danh Sách Cửa Hàng &amp; Thao Tác Bản Quyền</div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <input id="p-store-search" type="text" oninput="PartnerPortal.renderStores()" class="input-dark text-xs w-56 flex-1 min-w-0" placeholder="Tìm tên quán, mã quán, SĐT...">
+                        <button type="button" onclick="PartnerPortal.refreshAll()" class="hidden sm:flex w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs items-center justify-center shrink-0 cursor-pointer"><i class="fas fa-rotate"></i></button>
+                    </div>
+                </div>
+                <div id="p-stores-mobile" class="cn-partner-mobile-cards"></div>
+                <div class="overflow-x-auto cn-partner-desktop-table">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="border-b border-white/10 text-slate-400 uppercase text-[10px]">
+                                <th class="py-2.5 px-3 whitespace-nowrap">Mã Quán</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Cửa Hàng &amp; Chủ Quán</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Gói &amp; Module</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Hạn Dùng</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Trạng Thái</th>
+                                <th class="py-2.5 px-3 text-right whitespace-nowrap">Thao Tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p-stores-tbody" class="divide-y divide-white/5"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tab 2: Khách Hàng Từ Trưởng CS (Partner Mobile Feed) -->
+            <section id="ptab-leads" class="hidden glass rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                        <div class="text-sm font-bold text-white flex items-center gap-2">
+                            <i class="fas fa-headset text-sky-400"></i> Thông Báo Từ CyberNexus
+                        </div>
+                        <!--<p class="text-[11px] text-slate-400 mt-0.5">Chỉ hiển thị những khách hàng được Trưởng CS phân công riêng cho bạn.</p> -->
+                    </div>
+                    <button type="button" onclick="PartnerPortal.loadLeads(false)" title="Làm mới" class="shrink-0 w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-white/10 text-xs flex items-center justify-center cursor-pointer"><i class="fas fa-rotate"></i></button>
+                </div>
+                <div id="p-leads-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div class="col-span-full py-8 text-center text-xs text-slate-400">Đang tải danh sách khách được phân công...</div>
+                </div>
+            </section>
+
+            <!-- Tab 3: Wallet Logs -->
+            <section id="ptab-wallet" class="hidden glass rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="text-sm font-bold text-white">Sao Kê Giao Dịch Ví Ký Quỹ</div>
+                <div id="p-wallet-mobile" class="cn-partner-mobile-cards space-y-2.5"></div>
+                <div class="overflow-x-auto cn-partner-desktop-table">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="border-b border-white/10 text-slate-400 uppercase text-[10px]">
+                                <th class="py-2.5 px-3 whitespace-nowrap">Thời Gian</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Loại Giao Dịch</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Số Tiền</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Trước &rarr; Sau</th>
+                                <th class="py-2.5 px-3 whitespace-nowrap">Quán / Ghi Chú</th>
+                            </tr>
+                        </thead>
+                        <tbody id="p-wallet-tbody" class="divide-y divide-white/5"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Tab 3: Operations Guide -->
+            <section id="ptab-guide" class="hidden glass rounded-2xl p-5 space-y-4 text-xs leading-relaxed">
+                <h2 class="text-base font-black text-teal-300">Quy Trình Vận Hành Chuẩn Dành Cho Đại Lý</h2>
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-white/10 space-y-1.5">
+                        <div class="font-bold text-emerald-300">1. Tạo Quán &amp; Cấp Key</div>
+                        <p class="text-slate-300">Bấm <strong>Tạo Quán &amp; Cấp Key</strong>, nhập thông tin quán, chọn gói &amp; thời hạn. Tiền sau chiết khấu được trừ vào Ví ký quỹ và trả ngay Mã quán + License Key <code>CBNX-...</code>.</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-white/10 space-y-1.5">
+                        <div class="font-bold text-sky-300">2. Nhận Bộ Cài Đặt</div>
+                        <p class="text-slate-300">Hệ thống đóng gói <code>CyberNexus_POS_Setup_GPxxx.exe</code> (trong <code>.zip</code>) và tự động đồng bộ link tải về đây. Bấm <strong>Tải Bộ Cài</strong> trên dòng quán.</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-white/10 space-y-1.5">
+                        <div class="font-bold text-amber-300">3. Mở Thêm Module / Gia Hạn</div>
+                        <p class="text-slate-300">Dùng nút <strong>Mở Module</strong> để bật tính năng lẻ (tự trừ ví theo chiết khấu) hoặc <strong>Gia Hạn</strong> khi quán sắp hết hạn.</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-900/70 border border-white/10 space-y-1.5">
+                        <div class="font-bold text-purple-300">4. Hỗ Trợ Sau Bán Hàng</div>
+                        <p class="text-slate-300">Dùng <strong>Tái Cấp Key</strong> khi cần đổi Key mới, <strong>Mở Khóa Máy</strong> khi quán đổi máy POS, và <strong>Reset PIN</strong> khi chủ quán quên mã PIN 6 số.</p>
+                    </div>
+                </div>
+                <div class="grid sm:grid-cols-2 gap-4 pt-2 border-t border-white/10">
+                    <a href="https://cybernexus.cloud/posters.html" target="_blank" rel="noopener" class="p-4 rounded-xl bg-fuchsia-500/10 hover:bg-fuchsia-500/20 border border-fuchsia-400/30 flex items-center justify-between gap-3 transition">
+                        <div>
+                            <div class="font-bold text-fuchsia-300">🎨 Bộ 4 Poster Quảng Bá (Không Giá)</div>
+                            <p class="text-slate-300 text-[11px] mt-0.5">Mở / Xuất PDF poster giới thiệu 4 gói để gửi khách hàng.</p>
+                        </div>
+                        <i class="fas fa-arrow-up-right-from-square text-fuchsia-300"></i>
+                    </a>
+                    <a href="https://cybernexus.cloud/guides.html" target="_blank" rel="noopener" class="p-4 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-400/30 flex items-center justify-between gap-3 transition">
+                        <div>
+                            <div class="font-bold text-sky-300">📘 Tài Liệu Hướng Dẫn Sử Dụng</div>
+                            <p class="text-slate-300 text-[11px] mt-0.5">Xem chi tiết hướng dẫn vận hành POS, KDS, QR &amp; WiFi VIP.</p>
+                        </div>
+                        <i class="fas fa-arrow-up-right-from-square text-sky-300"></i>
+                    </a>
+                </div>
+            </section>
+
+            <!-- Tab 4: HaaS Quote Tool (Visible ONLY when SuperAdmin enables allow_haas_quote=1) -->
+            <section id="ptab-haas" class="hidden glass rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="text-sm font-bold text-cyan-300 flex items-center gap-2">
+                    <i class="fas fa-calculator"></i> Tạo Bảng Báo Giá Cho Thuê Thiết Bị
+                </div>
+                <div id="partner-haas-root"></div>
+            </section>
+
+            <!-- Tab 5: Mobile-First Theme Studio (Visible ONLY when SuperAdmin enables allow_theme_studio=1) -->
+            <section id="ptab-theme" class="hidden glass rounded-2xl p-4 sm:p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                        <i class="fas fa-palette"></i> Giao Diện Cửa Hàng (Mobile Theme Studio)
+                    </div>
+                    <span id="pt-theme-online" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400">● Offline</span>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">1. Chọn quán của đại lý</label>
+                            <select id="pt-theme-store" onchange="PartnerPortal.loadStoreTheme(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs font-semibold"></select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">2. Vuốt chọn mẫu màu chuẩn (WCAG)</label>
+                            <div id="pt-theme-presets" class="flex gap-2 overflow-x-auto pb-2" style="-webkit-overflow-scrolling:touch"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="pt-theme-mode-dark" onclick="PartnerPortal.setThemePreviewMode('dark')" class="py-2 rounded-xl text-xs font-bold border border-emerald-500/40 bg-emerald-500/20 text-emerald-200 cursor-pointer">🌙 Dark Mode</button>
+                            <button type="button" id="pt-theme-mode-light" onclick="PartnerPortal.setThemePreviewMode('light')" class="py-2 rounded-xl text-xs font-bold border border-white/10 bg-slate-900/60 text-slate-300 cursor-pointer">☀ Light Mode</button>
+                        </div>
+                        <label class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-900/60 border border-white/10 cursor-pointer">
+                            <div>
+                                <div class="text-xs font-bold text-white">Hiệu ứng Gradient</div>
+                                <div id="pt-theme-grad-desc" class="text-[10.5px] text-slate-400">Bật chuyển sắc (Tắt = màu phẳng Apple)</div>
+                            </div>
+                            <input id="pt-theme-grad" type="checkbox" checked onchange="PartnerPortal.renderThemePreview()" class="w-5 h-5 accent-emerald-500 cursor-pointer" />
+                        </label>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Slogan quán</label>
+                            <input id="pt-theme-slogan" type="text" placeholder="Hương vị tinh tế mỗi ngày" oninput="PartnerPortal.renderThemePreview()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs" />
+                        </div>
+                        <div class="flex gap-2 pt-1">
+                            <button type="button" onclick="PartnerPortal.saveStoreTheme(false)" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"><i class="fas fa-paper-plane mr-1"></i> Áp dụng cho quán</button>
+                            <button type="button" onclick="PartnerPortal.saveStoreTheme(true)" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 text-xs font-bold cursor-pointer" title="Khôi phục mặc định"><i class="fas fa-rotate-left"></i></button>
+                        </div>
+                        <div id="pt-theme-status" class="text-xs text-slate-400"></div>
+                    </div>
+                    <div id="pt-theme-preview" class="rounded-2xl border border-white/10 p-5 min-h-[260px] flex items-center justify-center transition-all"></div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Mobile Bottom Navigation Bar (5 clean iOS tabs — Theme/Sổ tay/Security inside More Sheet) -->
+        <nav id="partner-mobile-bnav" class="cn-partner-bnav" aria-label="Partner Mobile Navigation">
+            <button type="button" id="pmnav-btn-stores" onclick="PartnerPortal.switchTab('stores')" title="Cửa Hàng" aria-label="Cửa Hàng" class="cn-partner-bnav-btn active">
+                <i class="fas fa-store"></i>
+                <span>Cửa hàng</span>
+            </button>
+            <button type="button" id="pmnav-btn-leads" onclick="PartnerPortal.switchTab('leads')" title="Khách CS" aria-label="Khách CS" class="cn-partner-bnav-btn">
+                <i class="fas fa-headset"></i>
+                <span>CSKH</span>
+                <span id="pmnav-leads-badge" class="cn-partner-bnav-badge hidden">0</span>
+            </button>
+            <button type="button" id="pmnav-btn-wallet" onclick="PartnerPortal.switchTab('wallet')" title="Ví Quỹ" aria-label="Ví Quỹ" class="cn-partner-bnav-btn">
+                <i class="fas fa-wallet"></i>
+                <span>Ví</span>
+            </button>
+            <button type="button" id="pmnav-btn-more" onclick="document.getElementById('pt-mobile-more-sheet').classList.add('open')" title="Thêm" aria-label="Thêm" class="cn-partner-bnav-btn">
+                <i class="fas fa-ellipsis"></i>
+                <span>Thêm</span>
+            </button>
+        </nav>
+
+        <!-- iOS Slide-up Store Action Sheet -->
+        <div id="pt-store-action-sheet" onclick="if(event.target===this)this.classList.remove('open')">
+            <div class="pt-msheet-panel">
+                <div class="pt-msheet-grabber"></div>
+                <div id="pt-sas-title" class="text-sm font-extrabold text-white px-1">Cửa hàng</div>
+                <div id="pt-sas-sub" class="text-[11px] text-slate-400 px-1 mb-2">—</div>
+                <div id="pt-sas-body" class="pt-msheet-list"></div>
+                <button type="button" onclick="document.getElementById('pt-store-action-sheet').classList.remove('open')" class="w-full mt-3 py-2.5 rounded-xl bg-slate-800/90 text-slate-200 text-xs font-bold border border-white/10">Đóng</button>
+            </div>
+        </div>
+
+        <!-- iOS Slide-up "Thêm" Sheet -->
+        <div id="pt-mobile-more-sheet" onclick="if(event.target===this)this.classList.remove('open')">
+            <div class="pt-msheet-panel">
+                <div class="pt-msheet-grabber"></div>
+                <div class="pt-msheet-group">Công cụ đại lý</div>
+                <div class="pt-msheet-list">
+                    <button type="button" id="pmnav-btn-theme" onclick="document.getElementById('pt-mobile-more-sheet').classList.remove('open');PartnerPortal.switchTab('theme')" class="hidden pt-msheet-row">
+                        <span><i class="fas fa-palette"></i>Theme Studio (Đổi giao diện)</span><span>›</span>
+                    </button>
+                    <button type="button" id="pmnav-btn-guide" onclick="document.getElementById('pt-mobile-more-sheet').classList.remove('open');PartnerPortal.switchTab('guide')" class="pt-msheet-row">
+                        <span><i class="fas fa-book-open"></i>Sổ tay vận hành</span><span>›</span>
+                    </button>
+                </div>
+                <div class="pt-msheet-group">Tài khoản &amp; Bảo mật</div>
+                <div class="pt-msheet-list">
+                    <button type="button" onclick="document.getElementById('pt-mobile-more-sheet').classList.remove('open');PartnerPortal.openPasswordModal && PartnerPortal.openPasswordModal()" class="pt-msheet-row">
+                        <span><i class="fas fa-key"></i>Đổi mật khẩu</span><span>›</span>
+                    </button>
+                    <button type="button" onclick="document.getElementById('pt-mobile-more-sheet').classList.remove('open');PartnerPortal.open2faModal && PartnerPortal.open2faModal()" class="pt-msheet-row">
+                        <span><i class="fas fa-shield-halved"></i>Bảo mật 2FA</span><span>›</span>
+                    </button>
+                    <button type="button" onclick="document.getElementById('pt-mobile-more-sheet').classList.remove('open');PartnerPortal.logout && PartnerPortal.logout()" class="pt-msheet-row">
+                        <span style="color:#ef4444"><i class="fas fa-sign-out-alt" style="color:#ef4444"></i>Đăng xuất</span><span>›</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 1: Issue License -->
+    <div id="modal-p-issue" class="modal-backdrop">
+        <div class="glass w-full max-w-lg rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-teal-300">Tạo Quán Mới &amp; Cấp License Key</h3>
+                <button type="button" onclick="PartnerPortal.closeModal('modal-p-issue')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <form onsubmit="PartnerPortal.submitIssue(event)" class="space-y-3 text-xs">
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <div><label class="block mb-1 font-bold">Tên Quán (*)</label><input id="pi-store" required class="input-dark w-full"></div>
+                    <div><label class="block mb-1 font-bold">SĐT Chủ Quán (*)</label><input id="pi-phone" required class="input-dark w-full font-mono"></div>
+                    <div><label class="block mb-1 font-bold">Tên Chủ Quán</label><input id="pi-owner" class="input-dark w-full"></div>
+                    <div><label class="block mb-1 font-bold">Email</label><input id="pi-email" type="email" class="input-dark w-full"></div>
+                </div>
+                <div><label class="block mb-1 font-bold">Địa Chỉ Lắp Đặt</label><input id="pi-addr" class="input-dark w-full"></div>
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <div><label class="block mb-1 font-bold">Gói Phần Mềm</label><select id="pi-plan" onchange="PartnerPortal.updateIssueCalc()" class="input-dark w-full"></select></div>
+                    <div>
+                        <label class="block mb-1 font-bold">Thời Hạn</label>
+                        <select id="pi-period" onchange="PartnerPortal.updateIssueCalc()" class="input-dark w-full">
+                            <option value="14d" hidden>14 Ngày (Cố định)</option>
+                            <option value="1m">1 Tháng</option>
+                            <option value="3m">3 Tháng</option>
+                            <option value="6m">6 Tháng</option>
+                            <option value="1y" selected>1 Năm</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-950/70 border border-teal-500/30 font-mono space-y-1">
+                    <div class="flex justify-between"><span>Giá niêm yết:</span><span id="pi-msrp">0 đ</span></div>
+                    <div class="flex justify-between text-teal-400"><span id="pi-disc-label">Chiết khấu đại lý:</span><span id="pi-disc">-0 đ</span></div>
+                    <div class="flex justify-between text-emerald-400 font-bold text-sm border-t border-white/10 pt-1"><span>Thực trừ ví:</span><span id="pi-final">0 đ</span></div>
+                </div>
+                <div id="pi-result" class="hidden p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/40 space-y-1 font-mono"></div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="PartnerPortal.closeModal('modal-p-issue')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 font-semibold">Đóng</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-black">Trừ Ví &amp; Cấp Key</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 2: Unlock Modules (3-Column Matrix matching Master) -->
+    <div id="modal-p-modules" class="modal-backdrop">
+        <div class="glass w-full rounded-2xl p-5 sm:p-6 space-y-4 flex flex-col" style="width: min(1320px, 95vw); max-height: 90vh;">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10 shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-500/35 flex items-center justify-center text-sky-300 text-lg shrink-0">
+                        <i class="fas fa-sliders-h"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-black text-sky-300">Mở Thêm Module Cho Quán: <span id="pm-store-name" class="text-white"></span></h3>
+                        <div id="pm-summary" class="text-[11px] text-slate-400 mt-0.5">Chọn module cần kích hoạt — tự động trừ ví theo chiết khấu đại lý</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <input id="pm-search" type="text" oninput="PartnerPortal.renderModulesMatrix()" class="input-dark text-xs w-56 flex-1 min-w-0" placeholder="Tìm tên hoặc mã module...">
+                    <button type="button" onclick="PartnerPortal.closeModal('modal-p-modules')" class="text-slate-400 hover:text-white text-2xl px-2 shrink-0">&times;</button>
+                </div>
+            </div>
+            <div id="pm-quick-bar" class="shrink-0 space-y-2 text-xs">
+                <div id="pm-plan-tabs" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;"></div>
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span id="pm-plan-hint" class="text-slate-400 truncate">Hiển thị toàn bộ module</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="PartnerPortal.selectAllInCurrentTab()" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold cursor-pointer whitespace-nowrap">+ Chọn chưa bật</button>
+                        <button type="button" onclick="PartnerPortal.clearSelectedModules()" class="px-2.5 py-1 rounded-lg bg-slate-800/80 text-slate-300 border border-white/10 font-semibold cursor-pointer whitespace-nowrap">Bỏ chọn</button>
+                    </div>
+                </div>
+            </div>
+            <input type="hidden" id="pm-tenant-id">
+            <div id="pm-list" class="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4 pr-1 text-xs"></div>
+            <div class="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                <div class="px-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-sky-500/30 font-mono text-xs flex items-center gap-4">
+                    <span class="text-slate-300">Tổng thực trừ ví (sau chiết khấu):</span>
+                    <span id="pm-total" class="text-emerald-400 font-black text-sm whitespace-nowrap">0 đ</span>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="PartnerPortal.closeModal('modal-p-modules')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer">Hủy</button>
+                    <button type="button" onclick="PartnerPortal.submitUnlockModules()" class="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer">Xác Nhận Mở Module</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Renew License -->
+    <div id="modal-p-renew" class="modal-backdrop">
+        <div class="glass w-full max-w-md rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-amber-300">Gia Hạn Gói: <span id="pr-store-name"></span></h3>
+                <button type="button" onclick="PartnerPortal.closeModal('modal-p-renew')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <input type="hidden" id="pr-tenant-id">
+            <div class="text-xs space-y-3">
+                <div>
+                    <label class="block mb-1 font-bold">Chọn Chu Kỳ Gia Hạn</label>
+                    <select id="pr-period" onchange="PartnerPortal.updateRenewCalc()" class="input-dark w-full">
+                        <option value="1m">+ 1 Tháng</option>
+                        <option value="3m">+ 3 Tháng</option>
+                        <option value="6m">+ 6 Tháng</option>
+                        <option value="1y" selected>+ 1 Năm</option>
+                    </select>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-950/70 border border-amber-500/30 font-mono flex justify-between">
+                    <span>Thực trừ ví:</span>
+                    <span id="pr-final" class="text-emerald-400 font-black">0 đ</span>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="PartnerPortal.closeModal('modal-p-renew')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">Hủy</button>
+                <button type="button" onclick="PartnerPortal.submitRenew()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">Xác Nhận Gia Hạn</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: 2FA -->
+    <div id="modal-p-2fa" class="modal-backdrop">
+        <div class="glass w-full max-w-md rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-emerald-300"><i class="fas fa-shield-halved mr-1.5"></i>Bảo Mật 2FA (Microsoft Authenticator)</h3>
+                <button type="button" onclick="PartnerPortal.closeModal('modal-p-2fa')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <div id="p-2fa-body" class="space-y-3 text-xs text-slate-300">Đang kiểm tra...</div>
+        </div>
+    </div>
+
+    <!-- Modal 5: Change Password -->
+    <div id="modal-p-password" class="modal-backdrop">
+        <div class="glass w-full max-w-md rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-sky-300"><i class="fas fa-key mr-1.5"></i>Đổi Mật Khẩu Đại Lý</h3>
+                <button type="button" onclick="PartnerPortal.closeModal('modal-p-password')" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+            <form onsubmit="PartnerPortal.submitChangePassword(event)" class="space-y-3 text-xs">
+                <div><label class="block mb-1 font-bold">Mật khẩu hiện tại (*)</label><input id="ppw-cur" type="password" required autocomplete="current-password" class="input-dark w-full"></div>
+                <div><label class="block mb-1 font-bold">Mật khẩu mới (tối thiểu 8 ký tự) (*)</label><input id="ppw-new" type="password" required minlength="8" autocomplete="new-password" class="input-dark w-full"></div>
+                <div><label class="block mb-1 font-bold">Nhập lại mật khẩu mới (*)</label><input id="ppw-confirm" type="password" required minlength="8" autocomplete="new-password" class="input-dark w-full"></div>
+                <div id="ppw-2fa-wrap" class="hidden"><label class="block mb-1 font-bold text-emerald-300">Mã 2FA (Microsoft Authenticator)</label><input id="ppw-totp" type="text" autocomplete="one-time-code" class="input-dark w-full font-mono" placeholder="Nhập 6 số nếu đã bật 2FA"></div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="PartnerPortal.closeModal('modal-p-password')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 font-semibold">Hủy</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-black">Lưu Mật Khẩu Mới</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="assets/vendor/qrcode.min.js"></script>
+    <script src="assets/vendor/html2canvas.min.js"></script>
+    <script src="assets/vendor/jspdf.umd.min.js"></script>
+    <script src="assets/js/haas_quote.js?v=2.2.14"></script>
+    <script src="assets/js/partner.js?v=20261220a"></script>
+</body>
+</html>
