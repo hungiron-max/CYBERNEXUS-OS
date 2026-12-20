@@ -67,39 +67,142 @@ html[data-theme="light"] body {
   color: var(--sa-text) !important;
 }
 
-/* Login Screen — Teal Flat Apple Card */
+/* Login Screen — Teal Flat Apple Card (Full-screen overlay when unauthenticated) */
+body.sa-unauth > header.sa-apple-header,
+body.sa-unauth > .flex-1,
+body.sa-unauth > #sa-mobile-tabbar {
+  display: none !important;
+}
 .sa-login-wrap {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9990 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
   background: var(--sa-bg) !important;
   background-image: none !important;
 }
 .sa-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 28px 24px;
   background: var(--sa-surface) !important;
   border: 1px solid var(--sa-border-strong) !important;
   border-radius: 22px !important;
   box-shadow: var(--sa-shadow) !important;
 }
 .sa-logo {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: #ffffff;
   background: var(--sa-accent-solid) !important;
   background-image: none !important;
   box-shadow: none !important;
 }
 .sa-title {
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
   background: none !important;
   background-image: none !important;
   -webkit-background-clip: border-box !important;
   color: var(--sa-text) !important;
   -webkit-text-fill-color: var(--sa-text) !important;
 }
+.sa-sub {
+  margin: 6px 0 20px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--sa-muted);
+  line-height: 1.45;
+}
+.sa-field {
+  margin-bottom: 14px;
+}
+.sa-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--sa-text);
+  margin-bottom: 6px;
+}
+.sa-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.sa-ico {
+  position: absolute;
+  left: 13px;
+  font-size: 13px;
+  color: var(--sa-muted);
+  pointer-events: none;
+}
+.sa-eye {
+  position: absolute;
+  right: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--sa-muted);
+  padding: 6px;
+  cursor: pointer;
+}
 .sa-btn {
+  width: 100%;
+  height: 44px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
   background: var(--sa-accent-solid) !important;
   background-image: none !important;
   box-shadow: none !important;
   color: #ffffff !important;
 }
 .sa-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 38px 0 36px;
+  border-radius: 12px;
+  border: 1px solid var(--sa-border-strong);
+  font-size: 13.5px;
+  outline: none;
   background: var(--sa-surface-2) !important;
   border-color: var(--sa-border-strong) !important;
   color: var(--sa-text) !important;
+}
+.sa-err.hidden {
+  display: none !important;
+}
+.sa-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .sa-input:focus {
   border-color: var(--sa-accent) !important;
@@ -895,4 +998,31 @@ td .btn-glass,
   border-radius: 8px !important;
   min-height: 28px;
   line-height: 1.15;
+}
+
+/* Input & Select Styling (replaces liquid-input from removed liquid-glass.css) */
+.liquid-input {
+  background: #0f1622;
+  color: var(--sa-text);
+  border: 1px solid var(--sa-border-strong);
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.liquid-input:focus {
+  border-color: var(--sa-accent);
+  box-shadow: 0 0 0 3px var(--sa-accent-soft);
+}
+.liquid-input option {
+  background: #151923;
+  color: #f4f7fb;
+}
+html[data-theme="light"] .liquid-input {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+html[data-theme="light"] .liquid-input option {
+  background: #ffffff;
+  color: #0f172a;
 }

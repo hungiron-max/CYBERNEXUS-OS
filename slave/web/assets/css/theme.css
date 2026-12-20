@@ -226,20 +226,27 @@
 
 /* CyberNexus Custom Per-Store Brand Theme (Dual-Mode Dark + Light Design Tokens) */
 html[data-custom-theme="1"] {
-  --cn-primary: #38bdf8;
-  --cn-accent: #8b5cf6;
-  --cn-bg-start: #070d1b;
-  --cn-bg-end: #0f172a;
-  --cn-card-bg: rgba(15, 23, 42, 0.78);
-  --cn-card-border: rgba(56, 189, 248, 0.25);
-  --cn-text: #f1f5f9;
-  --cn-light-primary: #0369a1;
-  --cn-light-accent: #6b21a8;
-  --cn-light-bg-start: #d7edff;
-  --cn-light-bg-end: #eef4fa;
-  --cn-light-card-bg: rgba(255, 255, 255, 0.84);
-  --cn-light-card-border: rgba(100, 116, 139, 0.26);
-  --cn-light-text: #17243b;
+  --cn-dark-primary: #38bdf8;
+  --cn-dark-accent: #8b5cf6;
+  --cn-dark-bg-start: #070d1b;
+  --cn-dark-bg-end: #0f172a;
+  --cn-dark-card-bg: rgba(15, 23, 42, 0.78);
+  --cn-dark-card-border: rgba(56, 189, 248, 0.25);
+  --cn-dark-text: #f1f5f9;
+  --cn-light-primary: #0071e3;
+  --cn-light-accent: #5856d6;
+  --cn-light-bg-start: #f5f5f7;
+  --cn-light-bg-end: #f5f5f7;
+  --cn-light-card-bg: rgba(255, 255, 255, 0.94);
+  --cn-light-card-border: rgba(15, 23, 42, 0.09);
+  --cn-light-text: #1d1d1f;
+  --cn-primary: var(--cn-dark-primary);
+  --cn-accent: var(--cn-dark-accent);
+  --cn-bg-start: var(--cn-dark-bg-start);
+  --cn-bg-end: var(--cn-dark-bg-end);
+  --cn-card-bg: var(--cn-dark-card-bg);
+  --cn-card-border: var(--cn-dark-card-border);
+  --cn-text: var(--cn-dark-text);
   --cn-radius: 16px;
   --cn-blur: 16px;
   --cn-font: system-ui, -apple-system, sans-serif;
@@ -265,9 +272,9 @@ html[data-custom-theme="1"][data-theme-gradient="0"] body {
   background-image: none !important;
 }
 html[data-custom-theme="1"][data-theme="light"] body {
-  background: var(--cn-light-bg-end, #f1f5f9) !important;
+  background: var(--cn-light-bg-end, #f5f5f7) !important;
   background-image: none !important;
-  color: var(--cn-light-text, #0f172a) !important;
+  color: var(--cn-light-text, #1d1d1f) !important;
 }
 html[data-custom-theme="1"] :is(.liquid-glass, .liquid-glass-card, .liquid-card, .liquid-header, .liquid-modal-content) {
   background: var(--cn-card-bg) !important;
@@ -275,6 +282,13 @@ html[data-custom-theme="1"] :is(.liquid-glass, .liquid-glass-card, .liquid-card,
   border-radius: var(--cn-radius) !important;
   backdrop-filter: blur(var(--cn-blur)) !important;
   -webkit-backdrop-filter: blur(var(--cn-blur)) !important;
+}
+html[data-custom-theme="1"][data-theme="light"] :is(.liquid-glass, .liquid-glass-card, .liquid-card, .liquid-header, .liquid-modal-content) {
+  background: var(--cn-light-card-bg, rgba(255, 255, 255, 0.94)) !important;
+  background-image: none !important;
+  border-color: var(--cn-light-card-border, rgba(15, 23, 42, 0.09)) !important;
+  color: var(--cn-light-text, #1d1d1f) !important;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06) !important;
 }
 html[data-custom-theme="1"] :is(.btn-glass-primary, .cn-brand-btn) {
   background: linear-gradient(90deg, var(--cn-primary), var(--cn-accent)) !important;

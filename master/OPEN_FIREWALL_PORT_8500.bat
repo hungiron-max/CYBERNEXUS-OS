@@ -10,11 +10,13 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo [1/2] Dang mo Windows Firewall Inbound TCP Port 8500...
+echo [1/2] Dang mo Windows Firewall Inbound TCP Port 8500 va 8442...
 netsh advfirewall firewall delete rule name="CyberNexus Master TCP 8500" >nul 2>&1
 netsh advfirewall firewall add rule name="CyberNexus Master TCP 8500" dir=in action=allow protocol=TCP localport=8500 profile=any
+netsh advfirewall firewall delete rule name="CyberNexus Master HTTPS LAN 8442" >nul 2>&1
+netsh advfirewall firewall add rule name="CyberNexus Master HTTPS LAN 8442" dir=in action=allow protocol=TCP localport=8442 profile=any
 if %errorlevel% equ 0 (
-    echo [OK] Da mo quy tac Firewall Inbound TCP 8500 thanh cong!
+    echo [OK] Da mo quy tac Firewall Inbound TCP 8500 va 8442 thanh cong!
 ) else (
     echo [LOI] Khong the them quy tac Windows Firewall!
     pause

@@ -20,6 +20,92 @@
 namespace SaleApp::Backend {
 using namespace SaleApp::Backend::Detail;
 
+static std::string normalizeMaterialKey(const std::string& input) {
+    static const std::pair<const char*, char> foldMap[] = {
+        {"á",'a'},{"à",'a'},{"ả",'a'},{"ã",'a'},{"ạ",'a'},{"ă",'a'},{"ắ",'a'},{"ằ",'a'},{"ẳ",'a'},{"ẵ",'a'},{"ặ",'a'},
+        {"â",'a'},{"ấ",'a'},{"ầ",'a'},{"ẩ",'a'},{"ẫ",'a'},{"ậ",'a'},
+        {"Á",'a'},{"À",'a'},{"Ả",'a'},{"Ã",'a'},{"Ạ",'a'},{"Ă",'a'},{"Ắ",'a'},{"Ằ",'a'},{"Ẳ",'a'},{"Ẵ",'a'},{"Ặ",'a'},
+        {"Â",'a'},{"Ấ",'a'},{"Ầ",'a'},{"Ẩ",'a'},{"Ẫ",'a'},{"Ậ",'a'},
+        {"đ",'d'},{"Đ",'d'},
+        {"é",'e'},{"è",'e'},{"ẻ",'e'},{"ẽ",'e'},{"ẹ",'e'},{"ê",'e'},{"ế",'e'},{"ề",'e'},{"ể",'e'},{"ễ",'e'},{"ệ",'e'},
+        {"É",'e'},{"È",'e'},{"Ẻ",'e'},{"Ẽ",'e'},{"Ẹ",'e'},{"Ê",'e'},{"Ế",'e'},{"Ề",'e'},{"Ể",'e'},{"Ễ",'e'},{"Ệ",'e'},
+        {"í",'i'},{"ì",'i'},{"ỉ",'i'},{"ĩ",'i'},{"ị",'i'},{"Í",'i'},{"Ì",'i'},{"Ỉ",'i'},{"Ĩ",'i'},{"Ị",'i'},
+        {"ó",'o'},{"ò",'o'},{"ỏ",'o'},{"õ",'o'},{"ọ",'o'},{"ô",'o'},{"ố",'o'},{"ồ",'o'},{"ổ",'o'},{"ỗ",'o'},{"ộ",'o'},
+        {"ơ",'o'},{"ớ",'o'},{"ờ",'o'},{"ở",'o'},{"ỡ",'o'},{"ợ",'o'},
+        {"Ó",'o'},{"Ò",'o'},{"Ỏ",'o'},{"Õ",'o'},{"Ọ",'o'},{"Ô",'o'},{"Ố",'o'},{"Ồ",'o'},{"Ổ",'o'},{"Ỗ",'o'},{"Ộ",'o'},
+        {"Ơ",'o'},{"Ớ",'o'},{"Ờ",'o'},{"Ở",'o'},{"Ỡ",'o'},{"Ợ",'o'},
+        {"ú",'u'},{"ù",'u'},{"ủ",'u'},{"ũ",'u'},{"ụ",'u'},{"ư",'u'},{"ứ",'u'},{"ừ",'u'},{"ử",'u'},{"ữ",'u'},{"ự",'u'},
+        {"Ú",'u'},{"Ù",'u'},{"Ủ",'u'},{"Ũ",'u'},{"Ụ",'u'},{"Ư",'u'},{"Ứ",'u'},{"Ừ",'u'},{"Ử",'u'},{"Ữ",'u'},{"Ự",'u'},
+        {"ý",'y'},{"ỳ",'y'},{"ỷ",'y'},{"ỹ",'y'},{"ỵ",'y'},{"Ý",'y'},{"Ỳ",'y'},{"Ỷ",'y'},{"Ỹ",'y'},{"Ỵ",'y'}
+    };
+    std::string out;
+    out.reserve(input.size());
+    bool lastSpace = true;
+    for (size_t i = 0; i < input.size();) {
+        unsigned char uc = static_cast<unsigned char>(input[i]);
+        if (uc < 0x80) {
+            if (std::isspace(uc)) {
+                if (!lastSpace) { out.push_back(' '); lastSpace = true; }
+            } else {
+                out.push_back(static_cast<char>(std::tolower(uc)));
+                lastSpace = false;
+            }
+            ++i;
+            continue;
+        }
+        bool matched = false;
+        for (const auto& kv : foldMap) {
+            size_t len = std::strlen(kv.first);
+            if (i + len <= input.size() && input.compare(i, len, kv.first) == 0) {
+                out.push_back(kv.second);
+                lastSpace = false;
+                i += len;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            out.push_back(input[i]);
+            lastSpace = false;
+            ++i;
+        }
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+static std::string generateUniqueMaterialCode(Database& db) {
+    int64_t nextNum = 1;
+    try {
+        json codes = db.query("SELECT code FROM materials WHERE code LIKE 'NVL%'");
+        for (const auto& row : codes) {
+            std::string c = row.value("code", "");
+            if (c.size() > 3) {
+                try { nextNum = std::max(nextNum, std::stoll(c.substr(3)) + 1); } catch (...) {}
+            }
+        }
+    } catch (...) {}
+    while (true) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "NVL%03lld", static_cast<long long>(nextNum));
+        auto ex = db.queryRow("SELECT id FROM materials WHERE UPPER(code) = UPPER(:c) LIMIT 1", {{":c", std::string(buf)}});
+        if (ex.is_null()) return std::string(buf);
+        ++nextNum;
+    }
+}
+
+static json findDuplicateMaterial(Database& db, const std::string& name, int64_t excludeId = 0) {
+    std::string targetKey = normalizeMaterialKey(name);
+    if (targetKey.empty()) return nullptr;
+    json rows = db.query("SELECT id, code, name, unit, quantity, cost_price FROM materials WHERE status = 'active' ORDER BY id ASC");
+    for (const auto& r : rows) {
+        int64_t rid = r.value("id", int64_t(0));
+        if (rid <= 0 || rid == excludeId) continue;
+        if (normalizeMaterialKey(r.value("name", "")) == targetKey) return r;
+    }
+    return nullptr;
+}
+
 void ApiHandlers::handleOperations(const httplib::Request& req, httplib::Response& res) {
     auto& db = Database::instance();
     json body = parseBody(req);
@@ -1655,21 +1741,41 @@ void ApiHandlers::handleOperations(const httplib::Request& req, httplib::Respons
             sendError(res, "Vui lòng nhập tên nguyên vật liệu!", 400);
             return;
         }
+        bool allowDup = jBool(body, "allow_duplicate", false);
+        if (!allowDup) {
+            json dup = findDuplicateMaterial(db, name, id);
+            if (!dup.is_null()) {
+                sendJson(res, {
+                    {"success", false},
+                    {"duplicate", true},
+                    {"existing_material", dup},
+                    {"message", "Nguyên liệu \"" + dup.value("name", name) + "\" (" + dup.value("code", "") + ") đã có trong kho!"}
+                }, 409);
+                return;
+            }
+        }
+        if (!code.empty()) {
+            json dupCode = db.queryRow(
+                "SELECT id, name FROM materials WHERE UPPER(code) = UPPER(:c) AND id != :id LIMIT 1",
+                {{":c", code}, {":id", id}}
+            );
+            if (!dupCode.is_null()) {
+                sendError(res, "Mã nguyên liệu \"" + code + "\" đã được dùng cho \"" + dupCode.value("name", "") + "\"!", 409);
+                return;
+            }
+        }
         if (id > 0) {
             db.execute(
-                "UPDATE materials SET code = CASE WHEN :c != '' THEN :c ELSE code END, name = :n, category = :cat, unit = :u, "
+                "UPDATE materials SET code = CASE WHEN :c != '' THEN :c ELSE COALESCE(NULLIF(code, ''), :fc) END, name = :n, category = :cat, unit = :u, "
                 "cost_class = :cc, track_expiry = :te, default_shelf_days = :sd, waste_pct = :wp, "
                 "min_quantity = :mq, cost_price = :cp, supplier = :s, note = :nt, updated_at = CURRENT_TIMESTAMP WHERE id = :id",
-                {{":c", code}, {":n", name}, {":cat", category}, {":u", unit}, {":cc", costClass}, {":te", trackExpiry},
+                {{":c", code}, {":fc", generateUniqueMaterialCode(db)}, {":n", name}, {":cat", category}, {":u", unit}, {":cc", costClass}, {":te", trackExpiry},
                  {":sd", shelfDays}, {":wp", wastePct}, {":mq", minQty}, {":cp", costPrice}, {":s", supplier}, {":nt", note}, {":id", id}}
             );
             sendJson(res, {{"success", true}, {"message", "Đã cập nhật nguyên vật liệu!"}});
         } else {
             if (code.empty()) {
-                int64_t nextNum = db.queryScalar("SELECT COALESCE(MAX(id), 0) + 1 FROM materials").get<int64_t>();
-                char buf[32];
-                snprintf(buf, sizeof(buf), "NVL%03lld", static_cast<long long>(nextNum));
-                code = buf;
+                code = generateUniqueMaterialCode(db);
             }
             db.execute(
                 "INSERT INTO materials (code, name, category, unit, cost_class, track_expiry, default_shelf_days, waste_pct, quantity, min_quantity, cost_price, supplier, note) "
@@ -1688,6 +1794,74 @@ void ApiHandlers::handleOperations(const httplib::Request& req, httplib::Respons
         if (id <= 0) { sendError(res, "Thiếu ID nguyên vật liệu!", 400); return; }
         db.execute("UPDATE materials SET status = 'inactive', updated_at = CURRENT_TIMESTAMP WHERE id = :id", {{":id", id}});
         sendJson(res, {{"success", true}, {"message", "Đã xóa nguyên vật liệu!"}});
+        return;
+    }
+
+    if (action == "merge_duplicate_materials") {
+        if (!requireModule(res, "inventory_recipes", "Kho Nguyên Vật Liệu")) return;
+        auto userOpt = AuthService::instance().authenticate(req);
+        if (!userOpt || (userOpt->role != "admin" && !userOpt->is_super_admin)) {
+            sendError(res, "Chỉ Chủ quán (Admin) mới được gộp nguyên liệu trùng!", userOpt ? 403 : 401);
+            return;
+        }
+        db.beginTransaction();
+        try {
+            // 1. Backfill missing/NULL codes
+            json missingCode = db.query("SELECT id FROM materials WHERE COALESCE(TRIM(code), '') = '' ORDER BY id ASC");
+            int codesFixed = 0;
+            for (const auto& mc : missingCode) {
+                int64_t mid = mc.value("id", int64_t(0));
+                if (mid > 0) {
+                    db.execute("UPDATE materials SET code = :c WHERE id = :id", {{":c", generateUniqueMaterialCode(db)}, {":id", mid}});
+                    ++codesFixed;
+                }
+            }
+            // 2. Group active materials by normalized name and merge duplicates into earliest id
+            json allActive = db.query("SELECT id, code, name, quantity, cost_price, supplier FROM materials WHERE status = 'active' ORDER BY id ASC");
+            std::unordered_map<std::string, json> groups;
+            for (const auto& r : allActive) {
+                std::string k = normalizeMaterialKey(r.value("name", ""));
+                if (k.empty()) continue;
+                if (!groups.count(k)) groups[k] = json::array();
+                groups[k].push_back(r);
+            }
+            int mergedCount = 0;
+            for (const auto& kv : groups) {
+                const json& arr = kv.second;
+                if (arr.size() < 2) continue;
+                int64_t keepId = arr[0].value("id", int64_t(0));
+                double sumQty = arr[0].value("quantity", 0.0);
+                double bestCost = arr[0].value("cost_price", 0.0);
+                std::string keepName = arr[0].value("name", "");
+                for (size_t i = 1; i < arr.size(); ++i) {
+                    int64_t dupId = arr[i].value("id", int64_t(0));
+                    if (dupId <= 0 || dupId == keepId) continue;
+                    sumQty += arr[i].value("quantity", 0.0);
+                    double c = arr[i].value("cost_price", 0.0);
+                    if (c > 0.0) bestCost = c;
+                    db.execute("UPDATE material_transactions SET material_id = :k, material_name = :kn WHERE material_id = :d", {{":k", keepId}, {":kn", keepName}, {":d", dupId}});
+                    db.execute("UPDATE supplier_invoice_items SET material_id = :k WHERE material_id = :d", {{":k", keepId}, {":d", dupId}});
+                    db.execute("UPDATE material_uom_presets SET material_id = :k WHERE material_id = :d", {{":k", keepId}, {":d", dupId}});
+                    db.execute("UPDATE material_batches SET material_id = :k WHERE material_id = :d", {{":k", keepId}, {":d", dupId}});
+                    db.execute("INSERT OR IGNORE INTO product_recipes (product_id, material_id, quantity_per_unit) SELECT product_id, :k, quantity_per_unit FROM product_recipes WHERE material_id = :d", {{":k", keepId}, {":d", dupId}});
+                    db.execute("DELETE FROM product_recipes WHERE material_id = :d", {{":d", dupId}});
+                    db.execute("UPDATE materials SET status = 'inactive', note = COALESCE(note, '') || ' [Đã gộp vào ' || :k || ']', updated_at = CURRENT_TIMESTAMP WHERE id = :d", {{":k", keepId}, {":d", dupId}});
+                    ++mergedCount;
+                }
+                db.execute("UPDATE materials SET quantity = :q, cost_price = :cp, updated_at = CURRENT_TIMESTAMP WHERE id = :k",
+                    {{":q", sumQty}, {":cp", bestCost}, {":k", keepId}});
+            }
+            db.commit();
+            sendJson(res, {
+                {"success", true},
+                {"merged_count", mergedCount},
+                {"codes_fixed", codesFixed},
+                {"message", mergedCount > 0 ? ("Đã gộp " + std::to_string(mergedCount) + " mục trùng và chuẩn hóa mã kho!") : ("Đã chuẩn hóa " + std::to_string(codesFixed) + " mã kho.")}
+            });
+        } catch (const std::exception& e) {
+            db.rollback();
+            sendError(res, std::string("Lỗi gộp nguyên liệu: ") + e.what(), 500);
+        }
         return;
     }
 
@@ -2054,20 +2228,30 @@ void ApiHandlers::handleOperations(const httplib::Request& req, httplib::Respons
                 double lineCost = std::round(qty * unitPrice);
 
                 if (isNew || matId <= 0) {
-                    std::string matCode = jStr(item, "code");
-                    if (matCode.empty()) {
-                        int64_t nextNum = db.queryScalar("SELECT COALESCE(MAX(id), 0) + 1 FROM materials").get<int64_t>();
-                        char buf[32];
-                        snprintf(buf, sizeof(buf), "NVL%03lld", static_cast<long long>(nextNum));
-                        matCode = buf;
+                    json existingMat = findDuplicateMaterial(db, name, 0);
+                    if (!existingMat.is_null()) {
+                        matId = existingMat.value("id", int64_t(0));
+                        name = existingMat.value("name", name);
+                        db.execute(
+                            "UPDATE materials SET quantity = quantity + :q, "
+                            "cost_price = CASE WHEN :p > 0 THEN :p ELSE cost_price END, "
+                            "supplier = CASE WHEN :s != '' THEN :s ELSE supplier END, "
+                            "updated_at = CURRENT_TIMESTAMP WHERE id = :id",
+                            {{":q", qty}, {":p", unitPrice}, {":s", supplier}, {":id", matId}}
+                        );
+                    } else {
+                        std::string matCode = jStr(item, "code");
+                        if (matCode.empty() || !db.queryRow("SELECT id FROM materials WHERE UPPER(code) = UPPER(:c) LIMIT 1", {{":c", matCode}}).is_null()) {
+                            matCode = generateUniqueMaterialCode(db);
+                        }
+                        db.execute(
+                            "INSERT INTO materials (code, name, category, unit, quantity, min_quantity, cost_price, supplier, note) "
+                            "VALUES (:c, :n, :cat, :u, :q, 5, :p, :s, :nt)",
+                            {{":c", matCode}, {":n", name}, {":cat", category}, {":u", unit}, {":q", qty}, {":p", unitPrice},
+                             {":s", supplier}, {":nt", "Khởi tạo tự động từ phiếu nhập kho thông minh"}}
+                        );
+                        matId = db.queryScalar("SELECT last_insert_rowid()").get<int64_t>();
                     }
-                    db.execute(
-                        "INSERT INTO materials (code, name, category, unit, quantity, min_quantity, cost_price, supplier, note) "
-                        "VALUES (:c, :n, :cat, :u, :q, 5, :p, :s, :nt)",
-                        {{":c", matCode}, {":n", name}, {":cat", category}, {":u", unit}, {":q", qty}, {":p", unitPrice},
-                         {":s", supplier}, {":nt", "Khởi tạo tự động từ phiếu nhập kho thông minh"}}
-                    );
-                    matId = db.queryScalar("SELECT last_insert_rowid()").get<int64_t>();
                 } else {
                     db.execute(
                         "UPDATE materials SET quantity = quantity + :q, "

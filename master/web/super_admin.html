@@ -18,8 +18,8 @@
     <!-- Apple Flat Design System (No liquid-glass.css) -->
     <link rel="stylesheet" href="assets/css/theme.css?v=4">
     <link rel="stylesheet" href="assets/css/super_admin.css?v=20261119c">
-    <link rel="stylesheet" href="assets/css/super_admin_apple.css?v=20261220c">
-    <link rel="stylesheet" href="assets/css/super_admin_mobile.css?v=20261220a">
+    <link rel="stylesheet" href="assets/css/super_admin_apple.css?v=20261220f">
+    <link rel="stylesheet" href="assets/css/super_admin_mobile.css?v=20261220j">
     <script src="assets/js/theme.js?v=3"></script>
   <link rel="icon" type="image/png" href="favicon.png?v=20261216m" />
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261216m" />
@@ -117,6 +117,9 @@
             <span id="cn-theme-slot"></span>
             <button type="button" id="sa-fs-btn" class="sa-circle-btn" onclick="if(!document.fullscreenElement){document.documentElement.requestFullscreen?.();}else{document.exitFullscreen?.();}" title="Toàn màn hình" data-i18n-title="ui.sa_html.button_title_e486678f">⛶</button>
 
+            <button type="button" id="btn-sa-ssl-ca" onclick="window.saOpenSslModal()" class="cn-nav-btn" title="Mã QR cài chứng chỉ HTTPS / CA cho iPhone LAN (:8442)">
+                <i class="fas fa-qrcode text-[11px]"></i> <span class="hidden md:inline">CA iPhone</span>
+            </button>
             <button type="button" id="btn-sa-2fa" onclick="SuperAdmin.open2faModal()" class="cn-nav-btn" title="Bảo mật 2FA (Microsoft Authenticator)">
                 <i class="fas fa-shield-halved text-[11px]"></i> <span class="hidden md:inline">2FA</span>
             </button>
@@ -496,6 +499,7 @@
                         </div>
                         <button type="button" onclick="SuperAdmin.loadBilling()" class="btn-glass text-[11px] py-1 px-2.5 text-slate-300 hover:text-white" data-i18n="ui.sa_html.button_588c95a5"><i class="fas fa-sync-alt mr-1"></i> Làm mới</button>
                     </div>
+                    <div id="sa-self-billing-mobile" class="sa-mob-only p-3 space-y-2.5"></div>
                     <div class="overflow-x-auto custom-scrollbar">
                         <table class="w-full text-left text-xs whitespace-nowrap">
                             <thead class="bg-slate-900/60 text-slate-400 uppercase text-[10px] tracking-wider border-b border-white/10">
@@ -516,6 +520,7 @@
                     </div>
                 </div>
 
+                <div id="sa-invoices-mobile" class="sa-mob-only space-y-2.5"></div>
                 <div class="liquid-glass rounded-2xl border border-white/10 overflow-hidden shadow-xl">
                     <div class="overflow-x-auto custom-scrollbar">
                         <table class="w-full text-left text-xs whitespace-nowrap">
@@ -3039,7 +3044,7 @@
 <script src="assets/vendor/html2canvas.min.js"></script>
 <script src="assets/vendor/jspdf.umd.min.js"></script>
 <script src="assets/js/haas_quote.js?v=2.2.8"></script>
-<script src="assets/js/super_admin.js?v=3.3.16"></script>
+<script src="assets/js/super_admin.js?v=3.3.18"></script>
 <script src="assets/js/super_admin_ext.js?v=3.1.6"></script>
 <script>
 (function() {
@@ -3166,6 +3171,7 @@
         </div>
         <div class="sa-msheet-group">Hệ thống &amp; Bảo mật</div>
         <div class="sa-msheet-list">
+            <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');window.saOpenSslModal()"><span><i class="fas fa-qrcode"></i>Cài HTTPS / CA (iPhone)</span><span>›</span></button>
             <button type="button" class="sa-msheet-row" onclick="saMobileGo('cluster')"><span><i class="fas fa-diagram-project"></i>Cụm (Local ↔ VPS)</span><span>›</span></button>
             <button type="button" class="sa-msheet-row" onclick="saMobileGo('mysql-backup')"><span><i class="fas fa-database"></i>Sao lưu MySQL</span><span>›</span></button>
             <button type="button" class="sa-msheet-row" onclick="saMobileGo('staff')"><span><i class="fas fa-users-gear"></i>Phân quyền</span><span>›</span></button>
@@ -3174,26 +3180,36 @@
             <button type="button" class="sa-msheet-row" onclick="saMobileGo('settings')"><span><i class="fas fa-sliders"></i>Cài đặt &amp; VietQR</span><span>›</span></button>
             <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-lang-cycle-btn')?.click()"><span><i class="fas fa-globe"></i>Đổi ngôn ngữ (VI / EN)</span><span>›</span></button>
             <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');SuperAdmin.open2faModal()"><span><i class="fas fa-lock"></i>Bảo mật 2FA</span><span>›</span></button>
-            <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');window.saOpenSslModal()"><span><i class="fas fa-certificate"></i>Cài HTTPS / CA (iPhone)</span><span>›</span></button>
             <button type="button" class="sa-msheet-row" onclick="document.getElementById('sa-mobile-more-sheet').classList.remove('open');SuperAdmin.handleLogout()"><span style="color:#ef4444"><i class="fas fa-sign-out-alt" style="color:#ef4444"></i>Đăng xuất</span><span>›</span></button>
         </div>
     </div>
 </div>
 <div id="modal-sa-ssl-qr" class="liquid-modal-overlay" onclick="if(event.target===this)this.classList.remove('open')">
-    <div class="liquid-modal liquid-modal-content max-w-sm w-full p-5 space-y-3 text-center">
+    <div class="liquid-modal liquid-modal-content max-w-lg w-full p-5 space-y-3 text-center">
         <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
-            <h3 class="text-sm font-black text-emerald-300 flex items-center gap-2"><i class="fas fa-lock"></i> Master Local CA (iPhone)</h3>
+            <h3 class="text-sm font-black text-emerald-300 flex items-center gap-2"><i class="fas fa-lock"></i> Master Local CA &amp; HTTPS (iPhone)</h3>
             <button type="button" class="text-slate-400 hover:text-white text-xl" onclick="document.getElementById('modal-sa-ssl-qr').classList.remove('open')">&times;</button>
         </div>
         <div id="sa-ssl-sub" class="text-xs text-slate-400">Đang tải thông tin chứng chỉ...</div>
-        <div class="inline-flex bg-white p-3 rounded-2xl mx-auto">
-            <div id="sa-ssl-qr-box" class="w-44 h-44 flex items-center justify-center text-slate-900 text-xs">QR</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div class="p-3 rounded-2xl border border-white/10 bg-white/5 flex flex-col items-center gap-2">
+                <div class="text-[11px] font-bold text-emerald-300">1. Quét tải CA iPhone</div>
+                <div class="inline-flex bg-white p-2.5 rounded-xl">
+                    <div id="sa-ssl-qr-box" class="w-40 h-40 flex items-center justify-center text-slate-900 text-xs">QR CA</div>
+                </div>
+            </div>
+            <div class="p-3 rounded-2xl border border-white/10 bg-white/5 flex flex-col items-center gap-2">
+                <div class="text-[11px] font-bold text-sky-300">2. Quét mở HTTPS :8442</div>
+                <div class="inline-flex bg-white p-2.5 rounded-xl">
+                    <div id="sa-ssl-https-qr-box" class="w-40 h-40 flex items-center justify-center text-slate-900 text-xs">QR HTTPS</div>
+                </div>
+            </div>
         </div>
         <div class="flex gap-2">
             <a id="sa-ssl-dl-ios" href="/api/ssl/cybernexus-master-ca.mobileconfig" class="btn-glass-primary flex-1 py-2 rounded-xl text-xs font-bold text-center">Tải CA iPhone</a>
             <a id="sa-ssl-dl-crt" href="/api/ssl/cybernexus-master-ca.crt" class="btn-glass px-3 py-2 rounded-xl text-xs font-bold">Tải .CRT</a>
         </div>
-        <a id="sa-ssl-open-https" href="#" class="block text-xs text-sky-400 underline">Mở bản HTTPS :8442</a>
+        <a id="sa-ssl-open-https" href="#" class="block text-xs text-sky-400 underline">Mở https://...</a>
     </div>
 </div>
 <script>
@@ -3208,16 +3224,23 @@ window.saOpenSslModal = async function() {
             if (sub) sub.textContent = 'Chứng chỉ Master Local chỉ hoạt động trên máy Local';
             return;
         }
+        var httpsRootUrl = 'https://' + d.lan_ip + ':' + d.https_port + '/';
         if (sub) sub.textContent = d.lan_ip + ' · HTTPS :' + d.https_port;
         var aIos = document.getElementById('sa-ssl-dl-ios'); if (aIos) aIos.href = d.mobileconfig_url;
         var aCrt = document.getElementById('sa-ssl-dl-crt'); if (aCrt) aCrt.href = d.ca_crt_url;
         var aHttps = document.getElementById('sa-ssl-open-https');
-        if (aHttps) { aHttps.href = d.https_mobile_url; aHttps.textContent = 'Mở ' + d.https_mobile_url; }
+        if (aHttps) { aHttps.href = httpsRootUrl; aHttps.textContent = 'Mở ' + httpsRootUrl; }
         var box = document.getElementById('sa-ssl-qr-box');
         if (box) {
             box.innerHTML = '';
-            if (window.QRCode) new QRCode(box, { text: d.mobileconfig_url, width: 176, height: 176, colorDark: '#0f172a', colorLight: '#ffffff' });
+            if (window.QRCode) new QRCode(box, { text: d.mobileconfig_url, width: 160, height: 160, colorDark: '#0f172a', colorLight: '#ffffff' });
             else box.textContent = d.mobileconfig_url;
+        }
+        var hBox = document.getElementById('sa-ssl-https-qr-box');
+        if (hBox) {
+            hBox.innerHTML = '';
+            if (window.QRCode) new QRCode(hBox, { text: httpsRootUrl, width: 160, height: 160, colorDark: '#0f172a', colorLight: '#ffffff' });
+            else hBox.textContent = httpsRootUrl;
         }
     } catch (_) {
         var sub2 = document.getElementById('sa-ssl-sub');

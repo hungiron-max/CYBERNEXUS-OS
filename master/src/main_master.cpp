@@ -390,6 +390,7 @@ int main(int argc, char* argv[]) {
                 std::stringstream buffer;
                 buffer << file.rdbuf();
                 res.status = 200;
+                res.set_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
                 res.set_content(buffer.str(), "text/html; charset=utf-8");
                 return;
             }
@@ -423,6 +424,7 @@ int main(int argc, char* argv[]) {
                 std::stringstream buffer;
                 buffer << file.rdbuf();
                 res.status = 200;
+                res.set_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
                 res.set_content(buffer.str(), "text/html; charset=utf-8");
                 return;
             }

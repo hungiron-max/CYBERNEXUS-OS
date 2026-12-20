@@ -514,7 +514,7 @@ void registerMasterHaasRoutes(httplib::Server& svr) {
             sql += " ORDER BY id DESC LIMIT 200";
             json rows = params.empty() ? db.query(sql) : db.query(sql, params);
             json resellers = db.query("SELECT id, reseller_code, company_name, contact_name, phone FROM saas_resellers WHERE status = 'active' ORDER BY company_name ASC");
-            json csStaff = db.query("SELECT id, username, fullname, role FROM staff_accounts WHERE is_active = 1 ORDER BY id ASC");
+            json csStaff = db.query("SELECT id, username, fullname, role FROM saas_staff_users WHERE COALESCE(status, 'active') = 'active' AND role != 'reseller' ORDER BY id ASC");
             sendJson(res, {{"success", true}, {"is_head_cs", true}, {"data", rows}, {"resellers", resellers}, {"cs_staff", csStaff}});
             return;
         }

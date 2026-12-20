@@ -57,6 +57,25 @@ const SuperAdmin = {
         }
     },
 
+    showToast(msg, type = 'info') {
+        let el = document.getElementById('sa-global-toast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'sa-global-toast';
+            document.body.appendChild(el);
+        }
+        const colors = {
+            success: 'background:#065f46;color:#ecfdf5;border:1px solid rgba(52,211,153,0.45);',
+            error: 'background:#9f1239;color:#fff1f2;border:1px solid rgba(251,113,133,0.45);',
+            info: 'background:#151d28;color:#f8fafc;border:1px solid rgba(45,212,191,0.45);'
+        };
+        el.style.cssText = `position:fixed;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;left:16px;max-width:440px;margin:0 auto;z-index:10050;padding:11px 14px;border-radius:14px;font-size:12.5px;font-weight:700;box-shadow:0 12px 32px rgba(0,0,0,0.45);text-align:center;${colors[type] || colors.info}`;
+        el.textContent = msg;
+        el.style.display = 'block';
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 5000);
+    },
+
     // --- TAB SWITCHER ---
     switchTab(tabId) {
         this.currentTab = tabId;
@@ -481,13 +500,27 @@ const SuperAdmin = {
                 const isSusp = t.subscription_status === 'suspended';
                 const isDel = t.subscription_status === 'deleted';
                 const badgeCls = isDel ? 'bad' : (isSusp ? 'bad' : (t.is_tunnel_online ? 'ok' : (t.days_left <= 7 ? 'warn' : 'info')));
-                const badgeTxt = isDel ? 'Đã xóa' : (isSusp ? 'Tạm khóa' : (t.is_tunnel_online ? 'Online ›' : (t.days_left <= 7 ? `Còn ${t.days_left}d ›` : 'Offline ›')));
+                const badgeTxt = isDel ? 'Đã xóa' : (isSusp ? 'Tạm khóa' : (t.is_tunnel_online ? `Online${t.last_ping_latency_ms > 0 ? ' ' + t.last_ping_latency_ms + 'ms' : ''} ›` : (t.days_left <= 7 ? `Còn ${t.days_left}d ›` : 'Offline ›')));
                 const exp = t.expire_date ? new Date(t.expire_date).toLocaleDateString('vi-VN') : '—';
+                const lanIp = t.lan_ip || '—';
+                const wanIp = t.wan_ip || t.last_check_ip || '—';
+                const latNum = parseFloat(t.geo_lat);
+                const lngNum = parseFloat(t.geo_lng);
+                const hasGeo = Number.isFinite(latNum) && Number.isFinite(lngNum) && latNum !== 0 && lngNum !== 0;
+                const geoTxt = hasGeo ? (t.geo_label || `${latNum.toFixed(3)}, ${lngNum.toFixed(3)}`) : 'Chưa định vị';
+                const hwPill = t.machine_id ? '<span class="sa-mob-tel-pill ok">🔒 Đã khóa máy</span>' : '<span class="sa-mob-tel-pill warn">🔓 Chưa gắn máy</span>';
+                const verTxt = t.app_version || t.ota_version ? `<span class="sa-mob-tel-pill">v${escM(t.app_version || t.ota_version)}</span>` : '';
                 return `
                     <button type="button" onclick="SuperAdmin.openTenantMobileSheet(${t.id})" class="sa-ios-row">
                         <div class="min-w-0 flex-1">
                             <div class="sa-ios-title">${escM(t.tenant_code)} · ${escM(t.store_name)}</div>
                             <div class="sa-ios-sub">${escM(t.owner_name || '—')} · ${escM(t.plan_name || '')} · HSD ${escM(exp)}</div>
+                            <div class="sa-mob-tel-row">
+                                <span class="sa-mob-tel-pill">LAN: ${escM(lanIp)}</span>
+                                <span class="sa-mob-tel-pill">WAN: ${escM(wanIp)}</span>
+                                <span class="sa-mob-tel-pill">📍 ${escM(geoTxt)}</span>
+                                ${hwPill}${verTxt}
+                            </div>
                         </div>
                         <span class="sa-ios-badge ${badgeCls}">${badgeTxt}</span>
                     </button>`;
@@ -732,11 +765,13 @@ const SuperAdmin = {
             const safeExp = String(t.expire_date || '').replace(/'/g, "\\'");
             const safeTc = String(t.tenant_code || '').replace(/'/g, "\\'");
             grid.innerHTML = `
-                <button type="button" class="sa-asheet-btn primary" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.openQuickExtend(${t.id}, '${safeName}', '${safePlan}', '${safeExp}')"><i class="fas fa-calendar-plus"></i>Gia hạn gói</button>
+                <button type="button" class="sa-asheet-btn primary" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.checkStoreOnline(${t.id}, null)"><i class="fas fa-satellite-dish"></i>Kiểm tra Online ngay</button>
+                <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.openQuickExtend(${t.id}, '${safeName}', '${safePlan}', '${safeExp}')"><i class="fas fa-calendar-plus"></i>Gia hạn gói</button>
                 <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.openModulePermissions(${t.id})"><i class="fas fa-sliders"></i>Module</button>
                 <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.openLicense(${t.id})"><i class="fas fa-key"></i>License Key</button>
                 <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.openPackagesModal(${t.id})"><i class="fas fa-box-archive"></i>Hồ sơ &amp; Gói</button>
                 <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.editTenant(${t.id})"><i class="fas fa-pen"></i>Chỉnh sửa</button>
+                <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.promptStoreLocation(${t.id}, '${safeName}', '${t.geo_lat || ''}', '${t.geo_lng || ''}')"><i class="fas fa-map-pin"></i>Vị trí Maps</button>
                 <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.resetHardwareLock(${t.id}, '${safeTc}')"><i class="fas fa-microchip"></i>Mở khóa máy</button>
                 <button type="button" class="sa-asheet-btn" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.resetOwnerPin(${t.id}, '${safeTc}')"><i class="fas fa-shield-halved"></i>Reset PIN 6 số</button>
                 <button type="button" class="sa-asheet-btn danger" onclick="SuperAdmin.closeMobileActionSheet();SuperAdmin.toggleTenantStatus(${t.id}, '${isSusp ? 'active' : 'suspended'}')"><i class="fas fa-${isSusp ? 'unlock' : 'lock'}"></i>${isSusp ? 'Mở khóa quán' : 'Tạm khóa quán'}</button>`;
@@ -827,6 +862,14 @@ const SuperAdmin = {
         try {
             const res = await fetch(`/api/super_admin?action=check_store_online&tenant_id=${tenantId}`);
             const data = await res.json();
+            const tObj = (this.tenants || []).find(x => Number(x.id) === Number(tenantId));
+            if (tObj) {
+                tObj.is_tunnel_online = !!data.online;
+                tObj.last_ping_latency_ms = data.latency_ms || 0;
+                if (data.last_check_at) tObj.last_check_at = data.last_check_at;
+                if (data.last_check_ip) tObj.last_check_ip = data.last_check_ip;
+            }
+            this.showToast(data.online ? `🟢 Quán đang Online (${data.latency_ms || 0}ms)` : `⚪ Quán đang Offline`, data.online ? 'success' : 'info');
             const dot = document.getElementById(`tenant-dot-${tenantId}`);
             const info = document.getElementById(`tenant-presence-${tenantId}`);
             if (dot && info) {
@@ -853,6 +896,8 @@ const SuperAdmin = {
             }
             if (needRowRefresh) {
                 this.loadTenants();
+            } else {
+                this.renderTenantsTable(this.tenants || []);
             }
         } catch (err) {
             alert((window.cnxT?window.cnxT('js.m_sa.905e39da','Lỗi kiểm tra Store: '):'Lỗi kiểm tra Store: ') + err.message);
@@ -877,6 +922,13 @@ const SuperAdmin = {
                 let onCount = 0;
                 data.results.forEach(r => {
                     if (r.online) onCount++;
+                    const tObj = (this.tenants || []).find(x => Number(x.id) === Number(r.tenant_id));
+                    if (tObj) {
+                        tObj.is_tunnel_online = !!r.online;
+                        tObj.last_ping_latency_ms = r.latency_ms || 0;
+                        if (r.last_check_at) tObj.last_check_at = r.last_check_at;
+                        if (r.last_check_ip) tObj.last_check_ip = r.last_check_ip;
+                    }
                     const dot = document.getElementById(`tenant-dot-${r.tenant_id}`);
                     const info = document.getElementById(`tenant-presence-${r.tenant_id}`);
                     if (dot && info) {
@@ -891,6 +943,7 @@ const SuperAdmin = {
                         }
                     }
                 });
+                this.renderTenantsTable(this.tenants || []);
                 this.showToast(`${window.cnxT?window.cnxT('js.m_sa.24959ae8','Hoàn tất kiểm tra'):'Hoàn tất kiểm tra'} ${data.results.length} ${window.cnxT?window.cnxT('js.m_sa.9ca85ba1','cửa hàng:'):'cửa hàng:'} ${onCount} Online • ${data.results.length - onCount} Offline`, onCount > 0 ? 'success' : 'info');
             }
         } catch (err) {
@@ -1965,6 +2018,32 @@ const SuperAdmin = {
                 const bData = await bRes.json();
                 if (bData.success) {
                     const rows = bData.data || [];
+                    const mobSelf = document.getElementById('sa-self-billing-mobile');
+                    if (mobSelf) {
+                        mobSelf.innerHTML = rows.length === 0
+                            ? '<div class="text-center py-3 text-xs opacity-70">Chưa có đơn tự gia hạn / mua AI Credit nào.</div>'
+                            : rows.map(r => {
+                                const isPaid = r.status === 'paid';
+                                const svc = r.billing_type === 'buy_ai_credits' ? `+${r.quantity} AI Credits` : `Gia hạn ${r.quantity} tháng`;
+                                const amt = (Number(r.amount_vnd) || 0).toLocaleString('vi-VN') + 'đ';
+                                return `
+                                    <div class="sa-inv-card">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="font-mono text-xs font-bold text-amber-300">${r.order_code}</span>
+                                            <span class="sa-ios-badge ${isPaid ? 'ok' : 'warn'}">${isPaid ? 'Đã Duyệt' : 'Chờ CK'}</span>
+                                        </div>
+                                        <div class="flex items-baseline justify-between gap-2">
+                                            <div class="sa-ios-title truncate">${r.store_name || r.tenant_code}</div>
+                                            <div class="font-mono text-sm font-extrabold text-emerald-400 shrink-0">${amt}</div>
+                                        </div>
+                                        <div class="sa-inv-meta">
+                                            <div>Dịch vụ: <b>${svc}</b></div>
+                                            <div>Ngày: <b>${r.created_at || '—'}</b></div>
+                                        </div>
+                                        ${!isPaid ? `<button type="button" onclick="SuperAdmin.confirmSelfBillingOrder('${r.order_code}')" class="sa-lead-btn primary">✅ Duyệt Đã Nhận Tiền</button>` : ''}
+                                    </div>`;
+                            }).join('');
+                    }
                     selfTbody.innerHTML = rows.length === 0
                         ? `<tr><td colspan="7" class="text-center py-5 text-slate-500">${window.cnxT?window.cnxT('js.m_sa.941f56c3','Chưa có đơn tự gia hạn / mua AI Credit nào.'):'Chưa có đơn tự gia hạn / mua AI Credit nào.'}</td></tr>`
                         : rows.map(r => {
@@ -2004,6 +2083,34 @@ const SuperAdmin = {
             const data = await res.json();
             if (data.success) {
                 const invoices = data.data || [];
+                const mobInv = document.getElementById('sa-invoices-mobile');
+                if (mobInv) {
+                    mobInv.innerHTML = invoices.length === 0
+                        ? '<div class="sa-inv-card text-center text-xs opacity-70">Chưa có giao dịch thu phí nào.</div>'
+                        : invoices.map(iv => {
+                            const amt = (parseFloat(iv.amount) || 0).toLocaleString('vi-VN') + 'đ';
+                            const ivEsc = JSON.stringify(iv).replace(/"/g, '&quot;');
+                            return `
+                                <div class="sa-inv-card">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-mono text-xs font-bold text-emerald-400">${iv.invoice_code}</span>
+                                        <span class="sa-ios-badge ok">Đã Thu</span>
+                                    </div>
+                                    <div class="flex items-baseline justify-between gap-2">
+                                        <div class="sa-ios-title truncate">${iv.store_name || '—'}</div>
+                                        <div class="font-mono text-sm font-extrabold text-emerald-400 shrink-0">${amt}</div>
+                                    </div>
+                                    <div class="sa-inv-meta">
+                                        <div>Gói: <b>${iv.plan_name || '—'}</b></div>
+                                        <div>Thời hạn: <b>${iv.duration_months || 0} tháng</b></div>
+                                        <div>P.thức: <b>${String(iv.payment_method || '—').toUpperCase()}</b></div>
+                                        <div>Ngày thu: <b>${iv.paid_at || '—'}</b></div>
+                                        <div style="grid-column:span 2">Người thu: <b>${iv.collector_name || '—'}</b></div>
+                                    </div>
+                                    <button type="button" onclick="SuperAdmin.printInvoiceModal(${ivEsc})" class="sa-lead-btn"><i class="fas fa-print"></i>In Phiếu Xác Nhận</button>
+                                </div>`;
+                        }).join('');
+                }
                 if (invoices.length === 0) {
                     tbody.innerHTML = `<tr><td colspan="10" class="text-center py-6 text-slate-400">${window.cnxT?window.cnxT('js.m_sa.f15a4543','Chưa có giao dịch thu phí nào.'):'Chưa có giao dịch thu phí nào.'}</td></tr>`;
                     return;

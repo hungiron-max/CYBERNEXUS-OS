@@ -10,6 +10,6 @@
   "port": 8500,
   "role": "master",
   "uploads_dir": "./uploads",
-  "vps_master_url": "http://cybernexus.cloud:8500",
+  "vps_master_url": "https://api.cybernexus.cloud",
   "web_dir": "./web"
 }

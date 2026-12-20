@@ -113,6 +113,49 @@
   .tab-btn.active { color: var(--accent); }
   .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); z-index: 80; background: var(--surface-2); border: 1px solid var(--accent); color: var(--text); padding: 9px 15px; border-radius: 14px; font-size: 12px; font-weight: 650; display: none; max-width: 90vw; text-align: center; }
   .empty { text-align: center; padding: 20px 12px; color: var(--muted); font-size: 12.5px; }
+
+  /* Mobile Inventory & Smart Import (min/max constrained, flat Light Mode) */
+  .inv-act-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .inv-btn-main { border: 1px solid var(--border); border-radius: 15px; padding: 11px 10px; min-height: 46px; font-size: 13px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; font-family: inherit; background: var(--surface); color: var(--text); }
+  .inv-btn-main.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
+  .inv-chips { display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 8px; }
+  .inv-chips::-webkit-scrollbar { display: none; }
+  .inv-chip { flex-shrink: 0; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 6px 12px; min-height: 34px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .inv-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .inv-list { display: flex; flex-direction: column; gap: 8px; }
+  .inv-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 11px 13px; min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .inv-card.low { border-color: var(--amber); }
+  .inv-card-l { min-width: 0; flex: 1; }
+  .inv-name { font-size: 13.5px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inv-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; display: flex; gap: 5px; align-items: center; }
+  .inv-card-r { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .inv-pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--green-soft); color: var(--green); white-space: nowrap; }
+  .inv-pill.low { background: var(--amber-soft); color: var(--amber); }
+  .inv-plus { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); width: 32px; height: 32px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; }
+  .inv-bd { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.58); display: none; align-items: flex-end; justify-content: center; }
+  .inv-bd.open { display: flex; }
+  .inv-sheet { width: 100%; max-width: 520px; min-height: 68dvh; max-height: 90dvh; background: var(--bg); border-top: 1px solid var(--border); border-radius: 24px 24px 0 0; padding: 10px 15px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  .inv-sheet > * { flex-shrink: 0; }
+  .inv-grab { width: 38px; height: 4px; border-radius: 999px; background: var(--muted); opacity: .45; margin: 0 auto; }
+  .inv-sh-hd { display: flex; align-items: center; justify-content: space-between; }
+  .inv-sh-hd h3 { margin: 0; font-size: 16px; font-weight: 800; }
+  .inv-sh-close { border: 0; background: var(--surface-2); color: var(--text); width: 30px; height: 30px; border-radius: 999px; font-size: 18px; cursor: pointer; }
+  .inv-scan-box { border: 1.5px dashed var(--accent); background: var(--surface); border-radius: 16px; padding: 16px 12px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .inv-scan-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .inv-scan-btn { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 11px 8px; min-height: 44px; border-radius: 12px; font-size: 12.5px; font-weight: 750; cursor: pointer; font-family: inherit; }
+  .inv-scan-btn.go { grid-column: span 2; background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; font-size: 13.5px; }
+  .inv-scan-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .inv-ex-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 11px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .inv-ex-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .inv-badge { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; flex-shrink: 0; }
+  .inv-badge.ok { background: var(--green-soft); color: var(--green); }
+  .inv-badge.new { background: var(--amber-soft); color: var(--amber); }
+  .inv-del-btn { border: 0; background: var(--surface-2); color: var(--muted); width: 28px; height: 28px; border-radius: 8px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+  .inv-ex-grid { display: grid; grid-template-columns: 1fr 0.85fr 1.2fr; gap: 6px; min-width: 0; }
+  .inv-ex-grid > div { min-width: 0; }
+  .inv-ex-lbl { font-size: 10px; color: var(--muted); margin-bottom: 3px; font-weight: 650; }
+  .inv-ex-inp { width: 100%; min-width: 0; min-height: 36px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 700; outline: none; font-family: inherit; }
+  .inv-submit-btn { width: 100%; min-height: 46px; border: 0; border-radius: 14px; padding: 12px; background: var(--accent-solid); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -188,9 +231,10 @@
     <section class="view" id="v-more">
       <div class="sec-hd"><span>Quản lý cửa hàng</span></div>
       <div class="list-card">
+        <button class="list-row" onclick="CNXMobInv.open()"><span class="row-main">📦 Kho vật liệu &amp; Nhập hàng</span><span class="row-sub">›</span></button>
         <button class="list-row" onclick="openSub('sub-tables','Bàn & Khu vực','Danh sách bàn & QR')"><span class="row-main">⊞ Bàn &amp; Khu vực (QR)</span><span class="row-sub" id="m-tbl-cnt">›</span></button>
         <button class="list-row" onclick="openSub('sub-staff','Nhân viên & Chấm công','Danh sách nhân sự')"><span class="row-main">👥 Nhân viên &amp; Chấm công</span><span class="row-sub" id="m-stf-cnt">›</span></button>
-        <button class="list-row" onclick="location.href='/admin?desktop=1'"><span class="row-main">📦 Kho, Báo cáo &amp; Cài đặt đầy đủ</span><span class="row-sub">›</span></button>
+        <button class="list-row" onclick="location.href='/admin?desktop=1'"><span class="row-main">🖥 Báo cáo &amp; Cài đặt đầy đủ (Desktop)</span><span class="row-sub">›</span></button>
       </div>
       <div class="sec-hd"><span>Chuyển trạm &amp; Hệ thống</span></div>
       <div class="list-card">
@@ -198,6 +242,31 @@
         <button class="list-row" onclick="location.href='/staff?stay=1'"><span class="row-main">📱 Chế độ nhân viên (/staff)</span><span class="row-sub">›</span></button>
         <button class="list-row" onclick="doLogout()"><span class="row-main" style="color:var(--accent)">Đăng xuất</span><span class="row-sub">›</span></button>
       </div>
+    </section>
+
+    <!-- SUB: KHO VẬT LIỆU -->
+    <section class="view" id="v-sub-inventory">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <button class="pill-btn" onclick="go('more', document.querySelectorAll('.tab-btn')[4])">‹ Thêm</button>
+        <button class="pill-btn" onclick="CNXMobInv.openToolSheet('debt')">🤝 Công nợ NCC</button>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi"><span class="kpi-lbl">⚠️ Sắp hết</span><span class="kpi-val" style="color:var(--amber)" id="inv-k-low">0</span><span class="kpi-sub" id="inv-k-low-sub">Đủ hàng</span></div>
+        <div class="kpi"><span class="kpi-lbl">📦 Tổng giá trị</span><span class="kpi-val" id="inv-k-val">0đ</span><span class="kpi-sub" id="inv-k-cnt">0 mặt hàng</span></div>
+      </div>
+      <div class="inv-act-grid">
+        <button type="button" class="inv-btn-main primary" onclick="CNXMobInv.openImportSheet('scan')">📷 Quét hóa đơn</button>
+        <button type="button" class="inv-btn-main" onclick="CNXMobInv.openImportSheet('review')">➕ Nhập tay</button>
+      </div>
+      <div class="inv-chips" id="inv-chips">
+        <button type="button" class="inv-chip active" onclick="CNXMobInv.setFilter('all', this)">Tất cả</button>
+        <button type="button" class="inv-chip" onclick="CNXMobInv.setFilter('low', this)">⚠️ Sắp hết</button>
+        <button type="button" class="inv-chip" onclick="CNXMobInv.openToolSheet('export')">📋 Kiểm kê</button>
+        <button type="button" class="inv-chip" onclick="CNXMobInv.openToolSheet('waste')">🗑 Xuất hủy</button>
+        <button type="button" class="inv-chip" onclick="CNXMobInv.openToolSheet('history')">🧾 Lịch sử</button>
+      </div>
+      <input class="search" placeholder="🔍 Tìm nguyên liệu, mã, nhóm…" oninput="CNXMobInv.onSearch(this.value)" />
+      <div class="inv-list" id="inv-mob-list"><div class="empty">Đang tải...</div></div>
     </section>
 
     <!-- SUB: BÀN & QR -->
@@ -235,8 +304,67 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="/assets/js/store_brand.js"></script>
+<!-- BOTTOM SHEET: NHẬP KHO & QUÉT HÓA ĐƠN -->
+<div class="inv-bd" id="inv-import-bd" onclick="if(event.target===this)CNXMobInv.closeImportSheet()">
+  <div class="inv-sheet">
+    <div class="inv-grab"></div>
+    <div class="inv-sh-hd">
+      <h3>📥 Nhập Kho</h3>
+      <button type="button" class="inv-sh-close" onclick="CNXMobInv.closeImportSheet()">&times;</button>
+    </div>
+    <div class="seg" style="grid-template-columns:1fr 1fr;">
+      <button type="button" id="inv-seg-scan" class="active" onclick="CNXMobInv.switchImportMode('scan')">📷 Quét hóa đơn</button>
+      <button type="button" id="inv-seg-review" onclick="CNXMobInv.switchImportMode('review')">✏️ Phiếu nhập (<span id="inv-seg-cnt">0</span>)</button>
+    </div>
+    <div id="inv-pane-scan">
+      <div class="inv-scan-box">
+        <div style="font-size:30px">🧾</div>
+        <div style="font-size:13px;font-weight:750">Chụp phiếu viết tay hoặc hóa đơn</div>
+        <div style="font-size:11.5px;color:var(--muted)" id="inv-scan-status">Tự động đọc tên hàng, số lượng, thành tiền</div>
+        <div id="inv-scan-preview" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;"></div>
+        <input type="file" id="inv-cam-input" accept="image/*" capture="environment" style="display:none" onchange="CNXMobInv.handleFiles(this.files)" />
+        <input type="file" id="inv-gal-input" accept="image/*" multiple style="display:none" onchange="CNXMobInv.handleFiles(this.files)" />
+        <div class="inv-scan-btns">
+          <button type="button" class="inv-scan-btn" onclick="document.getElementById('inv-cam-input').click()">📸 Chụp ảnh</button>
+          <button type="button" class="inv-scan-btn" onclick="document.getElementById('inv-gal-input').click()">🖼 Chọn ảnh</button>
+          <button type="button" class="inv-scan-btn go" id="inv-scan-go" disabled onclick="CNXMobInv.runScan()">⚡ Đọc hóa đơn ngay</button>
+        </div>
+      </div>
+    </div>
+    <div id="inv-pane-review" style="display:none;flex-direction:column;gap:9px;">
+      <div class="inv-ex-grid" style="grid-template-columns:1.2fr 1fr;">
+        <div><div class="inv-ex-lbl">Nhà cung cấp</div><input id="inv-rev-sup" class="inv-ex-inp" placeholder="Tên NCC" /></div>
+        <div><div class="inv-ex-lbl">Số hóa đơn</div><input id="inv-rev-no" class="inv-ex-inp" placeholder="HD-..." /></div>
+      </div>
+      <div id="inv-rev-cards" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <button type="button" class="inv-chip" style="text-align:center;" onclick="CNXMobInv.addManualRow()">➕ Thêm dòng</button>
+      <div class="inv-ex-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;"><span style="color:var(--muted)">Tổng tiền hàng</span><b id="inv-rev-total" style="font-size:16px;color:var(--green)">0 đ</b></div>
+        <div class="inv-ex-grid" style="grid-template-columns:1fr 1fr;">
+          <div><div class="inv-ex-lbl">Đã trả NCC</div><input id="inv-rev-paid" class="inv-ex-inp" type="number" min="0" value="0" oninput="this.dataset.touched='1'" /></div>
+          <div><div class="inv-ex-lbl">Hình thức</div><select id="inv-rev-pm" class="inv-ex-inp"><option value="cash">Tiền mặt</option><option value="banking">Chuyển khoản</option></select></div>
+        </div>
+      </div>
+      <button type="button" class="inv-submit-btn" id="inv-rev-submit" onclick="CNXMobInv.commitImport()">✅ Xác nhận nhập kho</button>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM SHEET: CÔNG NỢ / XUẤT HỦY / KIỂM KÊ / LỊCH SỬ -->
+<div class="inv-bd" id="inv-tool-bd" onclick="if(event.target===this)CNXMobInv.closeToolSheet()">
+  <div class="inv-sheet" style="min-height:48dvh;">
+    <div class="inv-grab"></div>
+    <div class="inv-sh-hd">
+      <h3 id="inv-tool-title">Kho</h3>
+      <button type="button" class="inv-sh-close" onclick="CNXMobInv.closeToolSheet()">&times;</button>
+    </div>
+    <div id="inv-tool-body" style="display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+</div>
+
+<script src="/assets/js/store_brand.js?v=20261220a"></script>
 <script src="/assets/js/jukebox_mobile_sheet.js?v=20261219z7"></script>
+<script src="/assets/js/admin_mobile_inventory.js?v=20261220b"></script>
 <script>
 const S = { orders: [], products: [], tables: [], users: [], ordRange: 'today', menuFilter: 'all' };
 const TITLES = {

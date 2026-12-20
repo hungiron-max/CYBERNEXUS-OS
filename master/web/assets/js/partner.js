@@ -1641,27 +1641,27 @@ const PartnerPortal = {
         cyber: {
             template_name: 'Cyber Default', radius: 16, blur: 16, font: 'system-ui, -apple-system, sans-serif', slogan: 'Hệ thống Bán Hàng & Vận Hành POS Thông Minh',
             dark:  { primary: '#38bdf8', accent: '#8b5cf6', bg_start: '#070d1b', bg_end: '#0f172a', text: '#f1f5f9', card_bg: 'rgba(15,23,42,0.82)', card_border: 'rgba(56,189,248,0.28)' },
-            light: { primary: '#0369a1', accent: '#6b21a8', bg_start: '#eef4fa', bg_end: '#f1f5f9', text: '#0f172a', card_bg: '#ffffff', card_border: 'rgba(15,23,42,0.12)' }
+            light: { primary: '#0071e3', accent: '#5856d6', bg_start: '#f5f5f7', bg_end: '#f5f5f7', text: '#1d1d1f', card_bg: 'rgba(255,255,255,0.94)', card_border: 'rgba(0,113,227,0.16)' }
         },
         espresso: {
             template_name: 'Warm Espresso', radius: 12, blur: 14, font: "'Times New Roman', serif", slogan: 'Đậm đà hương vị rang xay',
             dark:  { primary: '#d97706', accent: '#92400e', bg_start: '#1c120c', bg_end: '#2b1b12', text: '#fef3c7', card_bg: 'rgba(38,24,16,0.86)', card_border: 'rgba(217,119,6,0.35)' },
-            light: { primary: '#b45309', accent: '#78350f', bg_start: '#fef3c7', bg_end: '#fffbeb', text: '#451a03', card_bg: '#ffffff', card_border: 'rgba(180,83,9,0.22)' }
+            light: { primary: '#b45309', accent: '#9a3412', bg_start: '#fafaf9', bg_end: '#f5f5f4', text: '#1c1917', card_bg: 'rgba(255,255,255,0.96)', card_border: 'rgba(180,83,9,0.16)' }
         },
         boba: {
             template_name: 'Pastel Boba', radius: 22, blur: 16, font: "'Segoe UI', sans-serif", slogan: 'Tươi mát & Ngọt ngào mỗi ngày',
             dark:  { primary: '#ec4899', accent: '#a855f7', bg_start: '#251026', bg_end: '#1a1033', text: '#fdf2f8', card_bg: 'rgba(42,18,46,0.82)', card_border: 'rgba(236,72,153,0.35)' },
-            light: { primary: '#db2777', accent: '#7e22ce', bg_start: '#fce7f3', bg_end: '#fdf2f8', text: '#500724', card_bg: '#ffffff', card_border: 'rgba(219,39,119,0.22)' }
+            light: { primary: '#db2777', accent: '#7c3aed', bg_start: '#fafafa', bg_end: '#f8fafc', text: '#18181b', card_bg: 'rgba(255,255,255,0.95)', card_border: 'rgba(219,39,119,0.16)' }
         },
         bistro: {
             template_name: 'Midnight Bistro', radius: 8, blur: 12, font: "'Times New Roman', serif", slogan: 'Craft Kitchen & Lounge',
             dark:  { primary: '#eab308', accent: '#ca8a04', bg_start: '#09090b', bg_end: '#18181b', text: '#fafafa', card_bg: 'rgba(24,24,27,0.88)', card_border: 'rgba(234,179,8,0.35)' },
-            light: { primary: '#a16207', accent: '#854d0e', bg_start: '#f4f4f5', bg_end: '#fafaf9', text: '#18181b', card_bg: '#ffffff', card_border: 'rgba(161,98,7,0.22)' }
+            light: { primary: '#a16207', accent: '#334155', bg_start: '#f5f5f7', bg_end: '#f4f4f5', text: '#18181b', card_bg: 'rgba(255,255,255,0.96)', card_border: 'rgba(161,98,7,0.18)' }
         },
         matcha: {
             template_name: 'Matcha Zen', radius: 18, blur: 16, font: 'system-ui, -apple-system, sans-serif', slogan: 'Thanh khiết tự nhiên',
             dark:  { primary: '#10b981', accent: '#059669', bg_start: '#071a14', bg_end: '#0d261e', text: '#ecfdf5', card_bg: 'rgba(10,36,27,0.84)', card_border: 'rgba(16,185,129,0.32)' },
-            light: { primary: '#047857', accent: '#065f46', bg_start: '#d1fae5', bg_end: '#ecfdf5', text: '#064e3b', card_bg: '#ffffff', card_border: 'rgba(4,120,87,0.22)' }
+            light: { primary: '#059669', accent: '#0f766e', bg_start: '#f6f8f7', bg_end: '#f3f6f4', text: '#0f172a', card_bg: 'rgba(255,255,255,0.95)', card_border: 'rgba(5,150,105,0.16)' }
         }
     },
     _themeMode: 'dark',

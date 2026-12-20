@@ -1,18 +1,6 @@
 {
-  "version": "2026.12.19.04",
-  "title": "Sua loi hien thi chong tab tren /login",
-  "notes": "Sua loi CSS specificity .cn-pane vs .cn-pass-form gay chong tab va dong bo nut chuyen giao dien Sang/Toi tren /login.",
-  "release_notes": "Sua loi CSS specificity .cn-pane vs .cn-pass-form gay chong tab va dong bo nut chuyen giao dien Sang/Toi tren /login.",
-  "created_at": "2026-12-19 19:25:39",
-  "release_date": "2026-12-19 19:25:39",
-  "target_tenant": "",
-  "release_status": "published",
   "auto_publish": true,
-  "pushed_stores": [
-    "ALL"
-  ],
-  "sha256": "0c941e0176d620638e9790eb88c96d42b2f241e3bfab8198cd8ea8c3e6e587bb",
-  "size_bytes": 23315767,
+  "created_at": "2026-12-20 09:01:51",
   "files": [
     "CyberNexus_Control_Center.exe",
     "cybernexus_slave.exe",
@@ -143,6 +131,7 @@
     "web/assets/js/admin_finance_ecr.js",
     "web/assets/js/admin_inline_ext.js",
     "web/assets/js/admin_inventory.js",
+    "web/assets/js/admin_mobile_inventory.js",
     "web/assets/js/admin_ops_kpi.js",
     "web/assets/js/api_client.js",
     "web/assets/js/attendance_kiosk.js",
@@ -197,5 +186,17 @@
     "web/locales/vi.json",
     "locales/en.json",
     "locales/vi.json"
-  ]
+  ],
+  "notes": "Giao dien Kho & Nhap kho Mobile chuan Apple, chong trung ten/ma nguyen lieu va gop ma trung; dieu khien Jukebox tu xa tren mobile; sua goi them mon sau thanh toan len KDS Bep.",
+  "pushed_stores": [
+    "ALL"
+  ],
+  "release_date": "2026-12-20 09:01:51",
+  "release_notes": "Giao dien Kho & Nhap kho Mobile chuan Apple, chong trung ten/ma nguyen lieu va gop ma trung; dieu khien Jukebox tu xa tren mobile; sua goi them mon sau thanh toan len KDS Bep.",
+  "release_status": "published",
+  "sha256": "57f3c3709cae80c06d0b4c2f5c8e9f1059ebead663e14446f2e55ae6b84536b8",
+  "size_bytes": 23345272,
+  "target_tenant": "",
+  "title": "Mobile Inventory, Jukebox Remote & Anti-Duplicate Materials",
+  "version": "2026.12.20.01"
 }

@@ -41,6 +41,7 @@ master/backups/
 master/dr_backups/
 master/uploads/
 master/updates/archive/
+master/updates/patch_latest.zip
 master_lab/
 slave/backups/
 slave/uploads/

@@ -42,30 +42,39 @@
     window.applyStoreBrand = applyStoreBrand;
 
     function applyStoreTheme(theme) {
+        const r = document.documentElement;
+        const customProps = [
+            '--cn-primary', '--cn-accent', '--cn-bg-start', '--cn-bg-end', '--cn-card-bg', '--cn-card-border', '--cn-text',
+            '--cn-dark-primary', '--cn-dark-accent', '--cn-dark-bg-start', '--cn-dark-bg-end', '--cn-dark-card-bg', '--cn-dark-card-border', '--cn-dark-text',
+            '--cn-light-primary', '--cn-light-accent', '--cn-light-bg-start', '--cn-light-bg-end', '--cn-light-card-bg', '--cn-light-card-border', '--cn-light-text',
+            '--cn-radius', '--cn-blur', '--cn-font'
+        ];
         if (!theme || typeof theme !== 'object' || (!theme.dark && !theme.light && !theme.primary)) {
-            document.documentElement.removeAttribute('data-custom-theme');
-            document.documentElement.removeAttribute('data-theme-gradient');
+            r.removeAttribute('data-custom-theme');
+            r.removeAttribute('data-theme-gradient');
+            customProps.forEach(p => r.style.removeProperty(p));
             return;
         }
-        const r = document.documentElement;
         const d = theme.dark || theme;
         const l = theme.light || {};
         r.setAttribute('data-custom-theme', '1');
         r.setAttribute('data-theme-gradient', theme.use_gradient === false ? '0' : '1');
-        r.style.setProperty('--cn-primary', d.primary || '#38bdf8');
-        r.style.setProperty('--cn-accent', d.accent || '#8b5cf6');
-        r.style.setProperty('--cn-bg-start', d.bg_start || '#070d1b');
-        r.style.setProperty('--cn-bg-end', d.bg_end || '#0f172a');
-        r.style.setProperty('--cn-card-bg', d.card_bg || 'rgba(15, 23, 42, 0.78)');
-        r.style.setProperty('--cn-card-border', d.card_border || 'rgba(56, 189, 248, 0.25)');
-        r.style.setProperty('--cn-text', d.text || '#f1f5f9');
-        if (l.primary) r.style.setProperty('--cn-light-primary', l.primary);
-        if (l.accent) r.style.setProperty('--cn-light-accent', l.accent);
-        if (l.bg_start) r.style.setProperty('--cn-light-bg-start', l.bg_start);
-        if (l.bg_end) r.style.setProperty('--cn-light-bg-end', l.bg_end);
-        if (l.card_bg) r.style.setProperty('--cn-light-card-bg', l.card_bg);
-        if (l.card_border) r.style.setProperty('--cn-light-card-border', l.card_border);
-        if (l.text) r.style.setProperty('--cn-light-text', l.text);
+        // Clear legacy direct tokens so CSS [data-theme="light"] selector controls cascade cleanly
+        ['--cn-primary', '--cn-accent', '--cn-bg-start', '--cn-bg-end', '--cn-card-bg', '--cn-card-border', '--cn-text'].forEach(p => r.style.removeProperty(p));
+        r.style.setProperty('--cn-dark-primary', d.primary || '#38bdf8');
+        r.style.setProperty('--cn-dark-accent', d.accent || '#8b5cf6');
+        r.style.setProperty('--cn-dark-bg-start', d.bg_start || '#070d1b');
+        r.style.setProperty('--cn-dark-bg-end', d.bg_end || '#0f172a');
+        r.style.setProperty('--cn-dark-card-bg', d.card_bg || 'rgba(15, 23, 42, 0.78)');
+        r.style.setProperty('--cn-dark-card-border', d.card_border || 'rgba(56, 189, 248, 0.25)');
+        r.style.setProperty('--cn-dark-text', d.text || '#f1f5f9');
+        r.style.setProperty('--cn-light-primary', l.primary || '#0071e3');
+        r.style.setProperty('--cn-light-accent', l.accent || '#5856d6');
+        r.style.setProperty('--cn-light-bg-start', l.bg_start || '#f5f5f7');
+        r.style.setProperty('--cn-light-bg-end', l.bg_end || '#f5f5f7');
+        r.style.setProperty('--cn-light-card-bg', l.card_bg || 'rgba(255, 255, 255, 0.94)');
+        r.style.setProperty('--cn-light-card-border', l.card_border || 'rgba(15, 23, 42, 0.09)');
+        r.style.setProperty('--cn-light-text', l.text || '#1d1d1f');
         r.style.setProperty('--cn-radius', (Number(theme.radius) || 16) + 'px');
         r.style.setProperty('--cn-blur', (Number(theme.blur) || 16) + 'px');
         if (theme.font) r.style.setProperty('--cn-font', theme.font);
@@ -116,6 +125,11 @@
                     const tObj = typeof d.theme_json === 'string' ? JSON.parse(d.theme_json) : d.theme_json;
                     applyStoreTheme(tObj);
                     sessionStorage.setItem('cn_store_theme', JSON.stringify(tObj));
+                } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('store_brand.js', e) : console.debug('store_brand.js', e)); }
+            } else if (d && Object.prototype.hasOwnProperty.call(d, 'theme_json')) {
+                try {
+                    sessionStorage.removeItem('cn_store_theme');
+                    applyStoreTheme(null);
                 } catch (e) { (window.CyberSecurity ? CyberSecurity.logSilentError('store_brand.js', e) : console.debug('store_brand.js', e)); }
             } else {
                 try {

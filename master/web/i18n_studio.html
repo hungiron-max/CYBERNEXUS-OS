@@ -57,6 +57,19 @@
   .modal-bg.open { display:flex; }
   .modal-card { background:#1e293b; border:1px solid var(--accent); border-radius:12px; width:540px; max-width:94vw; padding:18px; }
   #toast { position:fixed; bottom:18px; right:18px; padding:10px 16px; border-radius:8px; font-size:13px; font-weight:600; display:none; z-index:60; box-shadow:0 10px 25px rgba(0,0,0,.45); }
+  @media (max-width: 768px) {
+    .wrap { padding: 12px 10px; }
+    header { gap: 8px; padding-bottom: 10px; }
+    h1 { font-size: 16px; }
+    .sub { display: none; }
+    .kpis { grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+    .kpi { padding: 8px 10px; }
+    .kpi .num { font-size: 18px; }
+    .panel { padding: 9px 10px; gap: 7px; }
+    .panel input[type=text], .panel input[type=password], .panel select { width: 100% !important; min-width: 0 !important; font-size: 14px; }
+    .table-box { max-height: 55vh; }
+    th, td { padding: 7px 8px; font-size: 12px; min-width: 140px; }
+  }
 </style>
   <link rel="icon" type="image/png" href="favicon.png?v=20261206" />
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261206" />
