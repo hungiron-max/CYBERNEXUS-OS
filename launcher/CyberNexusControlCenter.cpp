@@ -71,6 +71,27 @@ std::deque<LogLine> g_logs;
 ServiceState g_master{"master", "CyberNexus Master SaaS", 8500};
 ServiceState g_slave{"slave", "CyberNexus Slave Store", 8501};
 std::atomic<bool> g_running{true};
+
+struct OtaProgressState {
+    std::mutex mu;
+    bool running = false;
+    bool done = false;
+    bool success = false;
+    int pct = 0;
+    std::string step = "Đang chuẩn bị...";
+    std::string message;
+};
+OtaProgressState g_ota;
+
+static void setOtaProgress(int pct, const std::string& step, bool done = false, bool success = false, const std::string& msg = "") {
+    std::lock_guard<std::mutex> lk(g_ota.mu);
+    g_ota.pct = pct;
+    g_ota.step = step;
+    g_ota.done = done;
+    g_ota.success = success;
+    if (!msg.empty()) g_ota.message = msg;
+    if (done) g_ota.running = false;
+}
 HWND g_hwnd = nullptr;
 NOTIFYICONDATAW g_nid{};
 httplib::Server* g_svr = nullptr;
@@ -850,7 +871,15 @@ async function api(url, method='GET', body=null){
     await checkCcAuth();
     return { success: false, locked: true };
   }
-  return r.json();
+  const txt = await r.text();
+  if (!txt || !txt.trim()) {
+    throw new Error(`HTTP ${r.status} (empty response)`);
+  }
+  try {
+    return JSON.parse(txt);
+  } catch (e) {
+    throw new Error(`HTTP ${r.status}: ${txt.slice(0, 160)}`);
+  }
 }
 async function act(url, body){
   const res = await api(url, 'POST', body);
@@ -973,26 +1002,41 @@ async function runOtaApplyWithProgress(ver) {
       </div>
     </div>`;
   document.body.appendChild(pm);
-  const steps = [
-    [32, '2/5 Đang kiểm tra chữ ký toàn vẹn SHA-256...'],
-    [55, '3/5 Đang sao lưu dự phòng (Rollback Snapshot)...'],
-    [76, '4/5 Đang dừng Slave an toàn & cài đặt bản mới...'],
-    [92, '5/5 Đang khởi động lại & kiểm tra Healthcheck...']
-  ];
-  let si = 0;
-  const stTimer = setInterval(() => {
-    if (si < steps.length) {
-      const bar = document.getElementById('cc-prog-bar');
-      const lbl = document.getElementById('cc-prog-step');
-      if (bar) bar.style.width = steps[si][0] + '%';
-      if (lbl) lbl.textContent = steps[si][1];
-      si++;
-    }
-  }, 1200);
   document.getElementById('diag-status').textContent = 'Đang tải & cập nhật OTA ' + (ver || '') + '...';
-  const ap = await api('/api/control/apply-update','POST');
-  clearInterval(stTimer);
-  pm.remove();
+  let ap = { success: false, message: 'Lỗi kết nối khi áp dụng OTA.' };
+  try {
+    const startRes = await api('/api/control/apply-update', 'POST');
+    if (!startRes || (!startRes.started && !startRes.already_running && !startRes.success)) {
+      ap = startRes || ap;
+    } else {
+      let errStreak = 0;
+      while (true) {
+        await new Promise(r => setTimeout(r, 600));
+        try {
+          const p = await api('/api/control/ota-progress');
+          errStreak = 0;
+          const bar = document.getElementById('cc-prog-bar');
+          const lbl = document.getElementById('cc-prog-step');
+          if (bar && typeof p.pct === 'number') bar.style.width = Math.max(8, p.pct) + '%';
+          if (lbl && p.step) lbl.textContent = p.step;
+          if (p.done) {
+            ap = { success: Boolean(p.success), message: p.message || 'Hoàn tất cập nhật' };
+            break;
+          }
+        } catch (_) {
+          errStreak++;
+          if (errStreak >= 20) {
+            ap = { success: false, message: 'Mất kết nối tới Control Center khi đang kiểm tra tiến độ OTA.' };
+            break;
+          }
+        }
+      }
+    }
+  } catch (e) {
+    ap = { success: false, message: 'Lỗi kết nối khi áp dụng OTA: ' + (e && e.message ? e.message : 'Timeout') };
+  } finally {
+    pm.remove();
+  }
   document.getElementById('diag-status').textContent = ap.message || 'Hoàn tất cập nhật';
   const dot = document.getElementById('cc-upd-dot');
   if (dot && ap.success) dot.style.display = 'none';
@@ -1015,23 +1059,31 @@ async function pollUpdateBadge(isStartup = false) {
   } catch (e) { console.debug('pollUpdateBadge', e); }
 }
 async function checkUpdates(){
-  const r = await api('/api/control/updates');
-  const dot = document.getElementById('cc-upd-dot');
-  if (dot) dot.style.display = r.has_update ? 'block' : 'none';
-  if(r.has_update){
-    const warnOrders = (r.active_orders_count > 0)
-      ? `\n\n⚠️ CẢNH BÁO: Quán đang có ${r.active_orders_count} đơn hàng chưa hoàn tất! Khuyên đợi thanh toán xong hãy cập nhật.`
-      : '\n\n✅ Không có đơn hàng đang mở — An toàn để cập nhật.';
-    showCcModal({
-      title: ccT('cc.ota_title', 'Cập nhật OTA mới'),
-      message: (r.summary || '') + warnOrders + '\n\nBạn có muốn tải và cập nhật OTA ngay không?',
-      confirmText: 'Tải & Cập nhật ngay',
-      cancelText: ccT('common.cancel', 'Để sau'),
-      onConfirm: () => runOtaApplyWithProgress(r.latest_version)
-    });
-    return;
+  const diag = document.getElementById('diag-status');
+  if (diag) diag.textContent = 'Đang kiểm tra bản cập nhật OTA...';
+  try {
+    const r = await api('/api/control/updates');
+    const dot = document.getElementById('cc-upd-dot');
+    if (dot) dot.style.display = r.has_update ? 'block' : 'none';
+    if (diag) diag.textContent = r.has_update ? `Có bản OTA mới v${r.latest_version || ''}` : (r.summary || 'Đã kiểm tra OTA');
+    if(r.has_update){
+      const warnOrders = (r.active_orders_count > 0)
+        ? `\n\n⚠️ CẢNH BÁO: Quán đang có ${r.active_orders_count} đơn hàng chưa hoàn tất! Khuyên đợi thanh toán xong hãy cập nhật.`
+        : '\n\n✅ Không có đơn hàng đang mở — An toàn để cập nhật.';
+      showCcModal({
+        title: ccT('cc.ota_title', 'Cập nhật OTA mới'),
+        message: (r.summary || '') + warnOrders + '\n\nBạn có muốn tải và cập nhật OTA ngay không?',
+        confirmText: 'Tải & Cập nhật ngay',
+        cancelText: ccT('common.cancel', 'Để sau'),
+        onConfirm: () => runOtaApplyWithProgress(r.latest_version)
+      });
+      return;
+    }
+    showCcModal({ title: ccT('cc.ota_check_title', 'Kiểm tra phiên bản OTA'), message: r.summary || 'Hệ thống đang ở phiên bản mới nhất.' });
+  } catch (e) {
+    if (diag) diag.textContent = 'Không kiểm tra được bản cập nhật OTA';
+    showCcModal({ title: ccT('cc.ota_check_title', 'Kiểm tra phiên bản OTA'), message: 'Lỗi kiểm tra cập nhật: ' + (e && e.message ? e.message : 'Không kết nối được Control Center') });
   }
-  showCcModal({ title: ccT('cc.ota_check_title', 'Kiểm tra phiên bản OTA'), message: r.summary || 'Hệ thống đang ở phiên bản mới nhất.' });
 }
 async function openCcSettingsModal(){
   try {
@@ -1116,6 +1168,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
 
     httplib::Server svr;
     g_svr = &svr;
+
+    svr.set_exception_handler([](const httplib::Request&, httplib::Response& res, std::exception_ptr ep) {
+        std::string errMsg = "Internal Server Error";
+        try {
+            if (ep) std::rethrow_exception(ep);
+        } catch (const std::exception& e) {
+            errMsg = e.what();
+        } catch (...) {}
+        res.status = 500;
+        res.set_content(json({{"success", false}, {"message", errMsg}}).dump(-1, ' ', false, json::error_handler_t::replace), "application/json; charset=utf-8");
+    });
 
     svr.Get("/", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(buildControlCenterHtml(), "text/html; charset=utf-8");
@@ -1420,7 +1483,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             }
         } else if (g_slave.available) {
             fs::path vp = g_slave.workDir / "version.txt";
-            if (fs::exists(vp)) { std::ifstream ifs(vp); std::getline(ifs, curVer); }
+            if (fs::exists(vp)) {
+                std::ifstream ifs(vp);
+                std::getline(ifs, curVer);
+                while (!curVer.empty() && (curVer.back() == '\r' || curVer.back() == '\n' || curVer.back() == ' ')) curVer.pop_back();
+            }
             std::string masterUrl = "http://127.0.0.1:8500";
             fs::path cfgPath = g_slave.workDir / "config.json";
             if (fs::exists(cfgPath)) {
@@ -1472,34 +1539,51 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             // 2. Nếu chưa có lệnh đẩy riêng, kiểm tra bản vá đại trà đã duyệt trên Master (/api/updates/latest)
             if (!hasUpdate) {
                 while (!masterUrl.empty() && masterUrl.back() == '/') masterUrl.pop_back();
-                httplib::Client cli(masterUrl);
-                cli.set_connection_timeout(4, 0);
-                cli.set_read_timeout(6, 0);
-                if (auto r = cli.Get("/api/updates/latest")) {
-                    if (r->status == 200) {
-                        json resJ = json::parse(r->body, nullptr, false);
-                        if (resJ.value("has_patch", false) && resJ.contains("manifest") && resJ["manifest"].is_object()) {
-                            json m = resJ["manifest"];
-                            latestVer = m.value("version", "");
-                            std::string title = m.value("title", "");
-                            if (!latestVer.empty() && curVer != latestVer && curVer != ("v" + latestVer)) {
-                                hasUpdate = true;
-                                summary = "Có bản cập nhật OTA mới: v" + latestVer + " (Hiện tại: " + curVer + ")\n" + title;
+                try {
+                    httplib::Client cli(masterUrl);
+                    cli.set_connection_timeout(4, 0);
+                    cli.set_read_timeout(6, 0);
+                    if (auto r = cli.Get("/api/updates/latest")) {
+                        if (r->status == 200) {
+                            json resJ = json::parse(r->body, nullptr, false);
+                            if (resJ.value("has_patch", false) && resJ.contains("manifest") && resJ["manifest"].is_object()) {
+                                json m = resJ["manifest"];
+                                latestVer = m.value("version", "");
+                                std::string title = m.value("title", "");
+                                if (!latestVer.empty() && curVer != latestVer && curVer != ("v" + latestVer)) {
+                                    hasUpdate = true;
+                                    summary = "Có bản cập nhật OTA mới: v" + latestVer + " (Hiện tại: " + curVer + ")\n" + title;
+                                } else {
+                                    summary = "Máy quán đang ở bản mới nhất (" + curVer + ").";
+                                }
                             } else {
-                                summary = "Máy quán đang ở bản mới nhất (" + curVer + ").";
+                                summary = "Máy quán đang ở bản mới nhất (" + curVer + "). Chưa có bản OTA đại trà mới.";
                             }
                         } else {
-                            summary = "Máy quán đang ở bản mới nhất (" + curVer + "). Chưa có bản OTA đại trà mới.";
+                            summary = "Master trả HTTP " + std::to_string(r->status) + " khi kiểm tra OTA tại " + masterUrl;
                         }
                     } else {
-                        summary = "Master trả HTTP " + std::to_string(r->status) + " khi kiểm tra OTA tại " + masterUrl;
+                        summary = "Không kết nối được Master tại " + masterUrl + " để kiểm tra OTA (Hiện tại: " + curVer + ").";
                     }
-                } else {
-                    summary = "Không kết nối được Master tại " + masterUrl + " để kiểm tra OTA (Hiện tại: " + curVer + ").";
+                } catch (const std::exception& e) {
+                    summary = std::string("Lỗi kết nối Master (") + masterUrl + "): " + e.what();
                 }
             }
         }
-        res.set_content(json({{"success", true}, {"has_update", hasUpdate}, {"active_orders_count", activeOrdersCount}, {"current_version", curVer}, {"latest_version", latestVer}, {"summary", summary}}).dump(), "application/json; charset=utf-8");
+        res.set_content(json({{"success", true}, {"has_update", hasUpdate}, {"active_orders_count", activeOrdersCount}, {"current_version", curVer}, {"latest_version", latestVer}, {"summary", summary}}).dump(-1, ' ', false, json::error_handler_t::replace), "application/json; charset=utf-8");
+    });
+
+    svr.Get("/api/control/ota-progress", [](const httplib::Request& req, httplib::Response& res) {
+        if (!requireCcAuth(req, res)) return;
+        std::lock_guard<std::mutex> lk(g_ota.mu);
+        res.set_content(json({
+            {"running", g_ota.running},
+            {"done", g_ota.done},
+            {"success", g_ota.success},
+            {"pct", g_ota.pct},
+            {"step", g_ota.step},
+            {"message", g_ota.message}
+        }).dump(), "application/json; charset=utf-8");
     });
 
     svr.Post("/api/control/apply-update", [](const httplib::Request& req, httplib::Response& res) {
@@ -1508,204 +1592,217 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
             res.set_content("{\"success\":false,\"message\":\"Chỉ áp dụng cho máy Store\"}", "application/json; charset=utf-8");
             return;
         }
-        std::string masterUrl = "http://127.0.0.1:8500";
-        fs::path cfgPath = g_slave.workDir / "config.json";
-        if (fs::exists(cfgPath)) {
-            std::ifstream cfs(cfgPath);
-            json cfg = json::parse(cfs, nullptr, false);
-            if (cfg.is_object() && !cfg.value("master_server_url", "").empty()) masterUrl = cfg.value("master_server_url", masterUrl);
-        }
-        fs::path dbPath = g_slave.workDir / "database" / "store_local.db";
-        if (fs::exists(dbPath)) {
-            sqlite3* db = nullptr;
-            if (sqlite3_open_v2(dbPath.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK) {
-                sqlite3_stmt* stmt = nullptr;
-                if (sqlite3_prepare_v2(db, "SELECT setting_value FROM store_settings WHERE setting_key='master_url' LIMIT 1", -1, &stmt, nullptr) == SQLITE_OK) {
-                    if (sqlite3_step(stmt) == SQLITE_ROW) {
-                        const unsigned char* u = sqlite3_column_text(stmt, 0);
-                        if (u && u[0]) masterUrl = reinterpret_cast<const char*>(u);
-                    }
-                    sqlite3_finalize(stmt);
-                }
-                sqlite3_close(db);
-            }
-        }
-        std::string dlPath = "/api/updates/download";
-        std::string latestVer = "";
         {
-            httplib::Client localSlave("127.0.0.1", g_slave.port > 0 ? g_slave.port : 8501);
-            localSlave.set_connection_timeout(2, 0);
-            localSlave.set_read_timeout(3, 0);
-            if (auto sr = localSlave.Get("/api/system/updates")) {
-                if (sr->status == 200) {
-                    json sj = json::parse(sr->body, nullptr, false);
-                    if (sj.is_object() && sj.value("has_update", false)) {
-                        if (!sj.value("download_path", "").empty()) dlPath = sj.value("download_path", dlPath);
-                        latestVer = sj.value("latest_version", "");
-                    }
-                }
-            }
-        }
-        while (!masterUrl.empty() && masterUrl.back() == '/') masterUrl.pop_back();
-        httplib::Client cli(masterUrl);
-        cli.set_connection_timeout(5, 0);
-        cli.set_read_timeout(60, 0);
-        if (latestVer.empty()) {
-            auto mr = cli.Get("/api/updates/latest");
-            if (mr && mr->status == 200) {
-                json rj = json::parse(mr->body, nullptr, false);
-                if (rj.contains("manifest") && rj["manifest"].is_object()) {
-                    latestVer = rj["manifest"].value("version", "");
-                }
-            }
-        }
-        auto zr = cli.Get(dlPath);
-        if (!zr || zr->status != 200 || zr->body.size() < 512) {
-            res.set_content(json({{"success", false}, {"message", "Không tải được gói OTA từ " + masterUrl}}).dump(), "application/json; charset=utf-8");
-            return;
-        }
-        // Kiểm tra toàn vẹn SHA-256 trước khi dừng Slave
-        if (zr->has_header("X-Package-SHA256")) {
-            std::string expectedHash = zr->get_header_value("X-Package-SHA256");
-            std::string actualHash = SaleApp::Backend::AuthService::sha256(zr->body);
-            if (!expectedHash.empty() && expectedHash != actualHash) {
-                res.set_content(json({{"success", false}, {"message", "Gói OTA bị hỏng hoặc sai chữ ký SHA-256! Đã hủy để bảo vệ POS."}}).dump(), "application/json; charset=utf-8");
+            std::lock_guard<std::mutex> lk(g_ota.mu);
+            if (g_ota.running) {
+                res.set_content(json({{"success", true}, {"already_running", true}, {"started", true}}).dump(), "application/json; charset=utf-8");
                 return;
             }
+            g_ota.running = true;
+            g_ota.done = false;
+            g_ota.success = false;
+            g_ota.pct = 8;
+            g_ota.step = "1/5 Đang chuẩn bị tải gói cập nhật OTA...";
+            g_ota.message = "";
         }
-        wchar_t tmpBuf[MAX_PATH] = {0};
-        GetTempPathW(MAX_PATH, tmpBuf);
-        fs::path tmpZip = fs::path(tmpBuf) / L"cnx_ota_patch.zip";
-        fs::path stageDir = fs::path(tmpBuf) / L"cnx_ota_stage";
-        std::error_code ecode;
-        fs::remove_all(stageDir, ecode);
-        fs::create_directories(stageDir, ecode);
-        {
-            std::ofstream ofs(tmpZip, std::ios::binary | std::ios::trunc);
-            ofs.write(zr->body.data(), zr->body.size());
-        }
-        // Giải nén vào thư mục tạm trực tiếp qua tar.exe (CreateProcessW — 0% PowerShell, 0% CMD)
-        std::wstring tarCmd = L"tar.exe -xf \"" + tmpZip.wstring() + L"\" -C \"" + stageDir.wstring() + L"\"";
-        STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
-        PROCESS_INFORMATION pi{};
-        BOOL ok = CreateProcessW(nullptr, tarCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
-        DWORD ec = 1;
-        if (ok) {
-            WaitForSingleObject(pi.hProcess, 120000);
-            GetExitCodeProcess(pi.hProcess, &ec);
-            CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
-        }
-        fs::remove(tmpZip, ecode);
-        if (ec != 0) {
-            fs::remove_all(stageDir, ecode);
-            res.set_content(json({{"success", false}, {"message", "Giải nén gói OTA thất bại! POS vẫn đang hoạt động bình thường."}}).dump(), "application/json; charset=utf-8");
-            return;
-        }
-        // Sao lưu dự phòng (Rollback Snapshot)
-        fs::path backupDir = g_slave.workDir / "backup_prev";
-        fs::remove_all(backupDir, ecode);
-        fs::create_directories(backupDir, ecode);
-        for (const auto& item : {"cybernexus_slave.exe", "CyberNexus_Control_Center.exe", "version.txt"}) {
-            if (fs::exists(g_slave.workDir / item)) {
-                fs::copy_file(g_slave.workDir / item, backupDir / item, fs::copy_options::overwrite_existing, ecode);
+        res.set_content(json({{"success", true}, {"started", true}}).dump(), "application/json; charset=utf-8");
+
+        std::thread([]() {
+            auto failOta = [](const std::string& msg) {
+                pushLog("slave", msg, "ERROR");
+                setOtaProgress(100, "Cập nhật thất bại", true, false, msg);
+            };
+            std::string masterUrl = "http://127.0.0.1:8500";
+            fs::path cfgPath = g_slave.workDir / "config.json";
+            if (fs::exists(cfgPath)) {
+                std::ifstream cfs(cfgPath);
+                json cfg = json::parse(cfs, nullptr, false);
+                if (cfg.is_object() && !cfg.value("master_server_url", "").empty()) masterUrl = cfg.value("master_server_url", masterUrl);
             }
-        }
-        if (fs::exists(g_slave.workDir / "web")) {
-            fs::copy(g_slave.workDir / "web", backupDir / "web", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
-        }
-        if (fs::exists(g_slave.workDir / "modules")) {
-            fs::copy(g_slave.workDir / "modules", backupDir / "modules", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
-        }
-        // Dừng Slave có kiểm soát & chép file an toàn
-        stopService(g_slave);
-        Sleep(700);
-        for (const auto& entry : fs::recursive_directory_iterator(stageDir, ecode)) {
-            if (!entry.is_regular_file()) continue;
-            fs::path rel = fs::relative(entry.path(), stageDir, ecode);
-            std::string relStr = rel.generic_string();
-            fs::path dest = g_slave.workDir / rel;
-            // Always deploy official signed DLLs + .sig from OTA (LicenseService enforces ON/OFF/BLOCK dynamically)
-            if (dest.has_parent_path()) fs::create_directories(dest.parent_path(), ecode);
-            if (relStr == "CyberNexus_Control_Center.exe" && fs::exists(dest)) {
-                fs::path oldCc = g_slave.workDir / "CyberNexus_Control_Center.exe.old";
-                fs::remove(oldCc, ecode);
-                MoveFileExW(dest.wstring().c_str(), oldCc.wstring().c_str(), MOVEFILE_REPLACE_EXISTING);
-            }
-            fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing, ecode);
-        }
-        fs::remove_all(stageDir, ecode);
-        if (!latestVer.empty()) {
-            std::ofstream vfs(g_slave.workDir / "version.txt", std::ios::trunc);
-            vfs << latestVer;
+            fs::path dbPath = g_slave.workDir / "database" / "store_local.db";
             if (fs::exists(dbPath)) {
                 sqlite3* db = nullptr;
-                if (sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK) {
-                    sqlite3_stmt* ust = nullptr;
-                    if (sqlite3_prepare_v2(db,
-                        "INSERT INTO store_settings (setting_key, setting_value) VALUES ('ota_applied_version', ?) "
-                        "ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
-                        -1, &ust, nullptr) == SQLITE_OK) {
-                        sqlite3_bind_text(ust, 1, latestVer.c_str(), -1, SQLITE_TRANSIENT);
-                        sqlite3_step(ust);
-                        sqlite3_finalize(ust);
+                if (sqlite3_open_v2(dbPath.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK) {
+                    sqlite3_stmt* stmt = nullptr;
+                    if (sqlite3_prepare_v2(db, "SELECT setting_value FROM store_settings WHERE setting_key='master_url' LIMIT 1", -1, &stmt, nullptr) == SQLITE_OK) {
+                        if (sqlite3_step(stmt) == SQLITE_ROW) {
+                            const unsigned char* u = sqlite3_column_text(stmt, 0);
+                            if (u && u[0]) masterUrl = reinterpret_cast<const char*>(u);
+                        }
+                        sqlite3_finalize(stmt);
                     }
-                    sqlite3_exec(db, "UPDATE app_notifications SET is_read_cashier = 1, is_read_waiter = 1 WHERE type = 'SYSTEM_UPDATE';", nullptr, nullptr, nullptr);
                     sqlite3_close(db);
                 }
             }
-        }
-        std::string startErr;
-        bool started = startService(g_slave, startErr);
-        bool healthy = false;
-        if (started) {
-            httplib::Client hc("127.0.0.1", g_slave.port > 0 ? g_slave.port : 8501);
-            hc.set_connection_timeout(1, 0);
-            hc.set_read_timeout(2, 0);
-            for (int i = 0; i < 20; ++i) {
-                if (auto hr = hc.Get("/api/settings.php")) {
-                    if (hr->status == 200) { healthy = true; break; }
-                }
-                Sleep(500);
-            }
-        }
-        if (!healthy) {
-            // Auto-Rollback từ backup_prev/
-            stopService(g_slave);
-            Sleep(500);
-            if (fs::exists(backupDir / "cybernexus_slave.exe")) {
-                fs::copy_file(backupDir / "cybernexus_slave.exe", g_slave.workDir / "cybernexus_slave.exe", fs::copy_options::overwrite_existing, ecode);
-            }
-            if (fs::exists(backupDir / "web")) {
-                fs::copy(backupDir / "web", g_slave.workDir / "web", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
-            }
-            if (fs::exists(backupDir / "modules")) {
-                fs::copy(backupDir / "modules", g_slave.workDir / "modules", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
-            }
-            if (fs::exists(backupDir / "version.txt")) {
-                fs::copy_file(backupDir / "version.txt", g_slave.workDir / "version.txt", fs::copy_options::overwrite_existing, ecode);
-                std::ifstream oldVfs(backupDir / "version.txt");
-                std::string oldVer;
-                if (std::getline(oldVfs, oldVer) && !oldVer.empty() && fs::exists(dbPath)) {
-                    sqlite3* rdb = nullptr;
-                    if (sqlite3_open(dbPath.string().c_str(), &rdb) == SQLITE_OK) {
-                        sqlite3_stmt* ust = nullptr;
-                        if (sqlite3_prepare_v2(rdb,
-                            "INSERT INTO store_settings (setting_key, setting_value) VALUES ('ota_applied_version', ?) "
-                            "ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
-                            -1, &ust, nullptr) == SQLITE_OK) {
-                            sqlite3_bind_text(ust, 1, oldVer.c_str(), -1, SQLITE_TRANSIENT);
-                            sqlite3_step(ust);
-                            sqlite3_finalize(ust);
+            std::string dlPath = "/api/updates/download";
+            std::string latestVer = "";
+            {
+                httplib::Client localSlave("127.0.0.1", g_slave.port > 0 ? g_slave.port : 8501);
+                localSlave.set_connection_timeout(2, 0);
+                localSlave.set_read_timeout(3, 0);
+                if (auto sr = localSlave.Get("/api/system/updates")) {
+                    if (sr->status == 200) {
+                        json sj = json::parse(sr->body, nullptr, false);
+                        if (sj.is_object() && sj.value("has_update", false)) {
+                            if (!sj.value("download_path", "").empty()) dlPath = sj.value("download_path", dlPath);
+                            latestVer = sj.value("latest_version", "");
                         }
-                        sqlite3_close(rdb);
                     }
                 }
             }
-            startService(g_slave, startErr);
-            res.set_content(json({{"success", false}, {"message", "Bản mới khởi động lỗi! Hệ thống đã tự động Rollback về bản cũ an toàn."}}).dump(), "application/json; charset=utf-8");
-            return;
-        }
-        res.set_content(json({{"success", true}, {"message", "Đã cập nhật OTA " + latestVer + ", xác thực Healthcheck OK và khởi động lại Slave thành công!"}}).dump(), "application/json; charset=utf-8");
+            while (!masterUrl.empty() && masterUrl.back() == '/') masterUrl.pop_back();
+            setOtaProgress(18, "1/5 Đang tải gói OTA từ " + masterUrl + "...");
+            pushLog("slave", "Bắt đầu tải gói OTA " + latestVer + " từ " + masterUrl, "INFO");
+
+            httplib::Client cli(masterUrl);
+            cli.set_connection_timeout(5, 0);
+            cli.set_read_timeout(90, 0);
+            if (latestVer.empty()) {
+                auto mr = cli.Get("/api/updates/latest");
+                if (mr && mr->status == 200) {
+                    json rj = json::parse(mr->body, nullptr, false);
+                    if (rj.contains("manifest") && rj["manifest"].is_object()) {
+                        latestVer = rj["manifest"].value("version", "");
+                    }
+                }
+            }
+            auto zr = cli.Get(dlPath);
+            if (!zr || zr->status != 200 || zr->body.size() < 512) {
+                failOta("Không tải được gói OTA từ " + masterUrl);
+                return;
+            }
+            setOtaProgress(34, "2/5 Đang kiểm tra chữ ký toàn vẹn SHA-256...");
+            if (zr->has_header("X-Package-SHA256")) {
+                std::string expectedHash = zr->get_header_value("X-Package-SHA256");
+                std::string actualHash = SaleApp::Backend::AuthService::sha256(zr->body);
+                if (!expectedHash.empty() && expectedHash != actualHash) {
+                    failOta("Gói OTA bị hỏng hoặc sai chữ ký SHA-256! Đã hủy để bảo vệ POS.");
+                    return;
+                }
+            }
+            setOtaProgress(44, "2/5 Đang giải nén gói cập nhật...");
+            wchar_t tmpBuf[MAX_PATH] = {0};
+            GetTempPathW(MAX_PATH, tmpBuf);
+            fs::path tmpZip = fs::path(tmpBuf) / L"cnx_ota_patch.zip";
+            fs::path stageDir = fs::path(tmpBuf) / L"cnx_ota_stage";
+            std::error_code ecode;
+            fs::remove_all(stageDir, ecode);
+            fs::create_directories(stageDir, ecode);
+            {
+                std::ofstream ofs(tmpZip, std::ios::binary | std::ios::trunc);
+                ofs.write(zr->body.data(), zr->body.size());
+            }
+            std::wstring tarCmd = L"tar.exe -xf \"" + tmpZip.wstring() + L"\" -C \"" + stageDir.wstring() + L"\"";
+            STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+            PROCESS_INFORMATION pi{};
+            BOOL ok = CreateProcessW(nullptr, tarCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+            DWORD ec = 1;
+            if (ok) {
+                WaitForSingleObject(pi.hProcess, 120000);
+                GetExitCodeProcess(pi.hProcess, &ec);
+                CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+            }
+            fs::remove(tmpZip, ecode);
+            if (ec != 0) {
+                fs::remove_all(stageDir, ecode);
+                failOta("Giải nén gói OTA thất bại! POS vẫn đang hoạt động bình thường.");
+                return;
+            }
+            setOtaProgress(58, "3/5 Đang sao lưu dự phòng (Rollback Snapshot)...");
+            fs::path backupDir = g_slave.workDir / "backup_prev";
+            fs::remove_all(backupDir, ecode);
+            fs::create_directories(backupDir, ecode);
+            for (const auto& item : {"cybernexus_slave.exe", "CyberNexus_Control_Center.exe", "version.txt"}) {
+                if (fs::exists(g_slave.workDir / item)) {
+                    fs::copy_file(g_slave.workDir / item, backupDir / item, fs::copy_options::overwrite_existing, ecode);
+                }
+            }
+            if (fs::exists(g_slave.workDir / "web")) {
+                fs::copy(g_slave.workDir / "web", backupDir / "web", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
+            }
+            if (fs::exists(g_slave.workDir / "modules")) {
+                fs::copy(g_slave.workDir / "modules", backupDir / "modules", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
+            }
+            setOtaProgress(72, "4/5 Đang dừng Slave an toàn & cài đặt bản mới...");
+            stopService(g_slave);
+            Sleep(700);
+            for (const auto& entry : fs::recursive_directory_iterator(stageDir, ecode)) {
+                if (!entry.is_regular_file()) continue;
+                fs::path rel = fs::relative(entry.path(), stageDir, ecode);
+                std::string relStr = rel.generic_string();
+                fs::path dest = g_slave.workDir / rel;
+                if (dest.has_parent_path()) fs::create_directories(dest.parent_path(), ecode);
+                if (relStr == "CyberNexus_Control_Center.exe" && fs::exists(dest)) {
+                    fs::path oldCc = g_slave.workDir / "CyberNexus_Control_Center.exe.old";
+                    fs::remove(oldCc, ecode);
+                    MoveFileExW(dest.wstring().c_str(), oldCc.wstring().c_str(), MOVEFILE_REPLACE_EXISTING);
+                }
+                fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing, ecode);
+            }
+            fs::remove_all(stageDir, ecode);
+
+            setOtaProgress(88, "5/5 Đang khởi động lại & kiểm tra Healthcheck...");
+            std::string startErr;
+            bool started = startService(g_slave, startErr);
+            bool healthy = false;
+            if (started) {
+                httplib::Client hc("127.0.0.1", g_slave.port > 0 ? g_slave.port : 8501);
+                hc.set_connection_timeout(1, 0);
+                hc.set_read_timeout(2, 0);
+                for (int i = 0; i < 20; ++i) {
+                    for (const char* ep : {"/api/health", "/api/settings", "/api/settings.php"}) {
+                        if (auto hr = hc.Get(ep)) {
+                            if (hr->status == 200) { healthy = true; break; }
+                        }
+                    }
+                    if (healthy) break;
+                    Sleep(500);
+                }
+            }
+            if (!healthy) {
+                setOtaProgress(94, "5/5 Healthcheck lỗi — Đang tự động Rollback bản cũ...");
+                stopService(g_slave);
+                Sleep(500);
+                if (fs::exists(backupDir / "cybernexus_slave.exe")) {
+                    fs::copy_file(backupDir / "cybernexus_slave.exe", g_slave.workDir / "cybernexus_slave.exe", fs::copy_options::overwrite_existing, ecode);
+                }
+                if (fs::exists(backupDir / "web")) {
+                    fs::copy(backupDir / "web", g_slave.workDir / "web", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
+                }
+                if (fs::exists(backupDir / "modules")) {
+                    fs::copy(backupDir / "modules", g_slave.workDir / "modules", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ecode);
+                }
+                if (fs::exists(backupDir / "version.txt")) {
+                    fs::copy_file(backupDir / "version.txt", g_slave.workDir / "version.txt", fs::copy_options::overwrite_existing, ecode);
+                }
+                startService(g_slave, startErr);
+                failOta("Bản mới khởi động lỗi! Hệ thống đã tự động Rollback về bản cũ an toàn.");
+                return;
+            }
+            if (!latestVer.empty()) {
+                std::ofstream vfs(g_slave.workDir / "version.txt", std::ios::trunc);
+                vfs << latestVer;
+                if (fs::exists(dbPath)) {
+                    sqlite3* db = nullptr;
+                    if (sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK) {
+                        sqlite3_stmt* ust = nullptr;
+                        if (sqlite3_prepare_v2(db,
+                            "INSERT INTO store_settings (setting_key, setting_value) VALUES ('ota_applied_version', ?) "
+                            "ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
+                            -1, &ust, nullptr) == SQLITE_OK) {
+                            sqlite3_bind_text(ust, 1, latestVer.c_str(), -1, SQLITE_TRANSIENT);
+                            sqlite3_step(ust);
+                            sqlite3_finalize(ust);
+                        }
+                        sqlite3_exec(db, "UPDATE app_notifications SET is_read_cashier = 1, is_read_waiter = 1 WHERE type = 'SYSTEM_UPDATE';", nullptr, nullptr, nullptr);
+                        sqlite3_close(db);
+                    }
+                }
+            }
+            std::string okMsg = "Đã cập nhật OTA " + latestVer + ", xác thực Healthcheck OK và khởi động lại Slave thành công!";
+            pushLog("slave", okMsg, "INFO");
+            setOtaProgress(100, "5/5 Hoàn tất cập nhật!", true, true, okMsg);
+        }).detach();
     });
 
     svr.Post("/api/control/clear-logs", [](const httplib::Request& req, httplib::Response& res) {

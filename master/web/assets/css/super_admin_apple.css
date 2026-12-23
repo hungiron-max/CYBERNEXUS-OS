@@ -316,7 +316,23 @@ html[data-theme="light"] header.sa-apple-header #saleapp-theme-toggle::before {
   color: var(--sa-text);
 }
 
-/* Header Action Buttons (2FA, Logout, Role Switcher) */
+/* Header Action Buttons (SSL QR, 2FA, Logout, Role Switcher) */
+header.sa-apple-header #btn-sa-ssl-ca {
+  background: var(--sa-surface-2) !important;
+  color: var(--sa-text) !important;
+  border: 1px solid var(--sa-border) !important;
+  border-radius: 9px !important;
+  padding: 5px 10px !important;
+  height: 30px !important;
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+header.sa-apple-header #btn-sa-ssl-ca:hover {
+  background: var(--sa-border) !important;
+}
 header.sa-apple-header #btn-sa-2fa {
   background: var(--sa-green-soft) !important;
   color: var(--sa-green) !important;

@@ -19,16 +19,24 @@ const SuperAdmin = {
         if (!document.getElementById('tab-content-dashboard')) return;
         let user = null;
         try {
-            const auth = await fetch('/api/super_admin?action=check_auth').then(r => r.json());
+            const auth = await fetch('/api/super_admin?action=check_auth', { cache: 'no-store' }).then(r => r.json());
             if (auth && auth.authenticated === false) {
                 sessionStorage.removeItem('sa_logged_in');
                 sessionStorage.removeItem('sa_user');
+                document.body.classList.add('sa-unauth');
                 const wrap = document.querySelector('.sa-login-wrap');
                 if (wrap) wrap.style.display = 'flex';
+                document.documentElement.classList.remove('sa-boot-auth');
                 return;
             }
             if (auth && auth.user) user = auth.user;
-        } catch (_) {}
+            document.body.classList.remove('sa-unauth');
+            const wrap = document.querySelector('.sa-login-wrap');
+            if (wrap) wrap.style.display = 'none';
+            document.documentElement.classList.remove('sa-boot-auth');
+        } catch (_) {
+            document.documentElement.classList.remove('sa-boot-auth');
+        }
         if (!user) {
             try { user = JSON.parse(sessionStorage.getItem('sa_user') || 'null'); } catch (_) {}
         }
@@ -117,6 +125,7 @@ const SuperAdmin = {
         } else if (tabId === 'settings') {
             this.loadSaasSettings();
             this.loadOtaPatchArchive();
+            this.initSecurityPanel();
         } else if (tabId === 'templates') {
             this.loadLegalTemplates();
         } else if (tabId === 'haas') {
@@ -2474,31 +2483,176 @@ const SuperAdmin = {
         }
     },
 
+    _security2faEnabled: false,
+    async initSecurityPanel() {
+        const pill = document.getElementById('cfg-2fa-pill');
+        const pillTxt = document.getElementById('cfg-2fa-pill-text');
+        const wrap2fa = document.getElementById('cfg-pwd-2fa-wrap');
+        const resetWrap = document.getElementById('cfg-2fa-reset-wrap');
+        try {
+            const r = await fetch('/api/super_admin?action=get_2fa_status', { cache: 'no-store' });
+            const d = await r.json();
+            this._security2faEnabled = Boolean(d && d.success && d.enabled);
+            if (pill) pill.classList.toggle('on', this._security2faEnabled);
+            if (pillTxt) pillTxt.textContent = this._security2faEnabled ? '2FA: Đang BẬT' : '2FA: Chưa bật';
+            if (wrap2fa) wrap2fa.classList.toggle('hidden', !this._security2faEnabled);
+            if (resetWrap) resetWrap.classList.toggle('hidden', !this._security2faEnabled);
+        } catch (_) {
+            if (pillTxt) pillTxt.textContent = '2FA: Không rõ';
+        }
+    },
+
+    toggle2faResetMode(enabled) {
+        const curWrap = document.getElementById('cfg-cur-pass-wrap');
+        const curInp = document.getElementById('cfg-cur-password');
+        const totpInp = document.getElementById('cfg-pwd-2fa');
+        if (curWrap) curWrap.classList.toggle('hidden', Boolean(enabled));
+        if (curInp) {
+            curInp.required = !enabled;
+            if (enabled) curInp.value = '';
+        }
+        if (totpInp) {
+            totpInp.required = Boolean(enabled || this._security2faEnabled);
+            if (enabled) totpInp.focus();
+        }
+    },
+
+    updatePasswordStrength() {
+        const p = document.getElementById('cfg-new-password')?.value || '';
+        const c = document.getElementById('cfg-confirm-password')?.value || '';
+        const fill = document.getElementById('cfg-pwd-bar-fill');
+        const txt = document.getElementById('cfg-pwd-strength-txt');
+        const matchTxt = document.getElementById('cfg-pwd-match-txt');
+
+        let score = 0;
+        if (p.length >= 8) score++;
+        if (p.length >= 12) score++;
+        if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score++;
+        if (/[0-9]/.test(p) && /[^A-Za-z0-9]/.test(p)) score++;
+
+        if (fill && txt) {
+            if (!p.length) {
+                fill.style.width = '0%';
+                fill.style.backgroundColor = 'transparent';
+                txt.textContent = 'Chưa nhập';
+                txt.className = 'text-[11px] font-semibold text-slate-400';
+            } else if (p.length < 8 || score <= 1) {
+                fill.style.width = '33%';
+                fill.style.backgroundColor = '#f43f5e';
+                txt.textContent = 'Yếu';
+                txt.className = 'text-[11px] font-semibold text-rose-400';
+            } else if (score === 2 || score === 3) {
+                fill.style.width = '68%';
+                fill.style.backgroundColor = '#f59e0b';
+                txt.textContent = 'Trung bình';
+                txt.className = 'text-[11px] font-semibold text-amber-400';
+            } else {
+                fill.style.width = '100%';
+                fill.style.backgroundColor = '#10b981';
+                txt.textContent = 'Mạnh';
+                txt.className = 'text-[11px] font-semibold text-emerald-400';
+            }
+        }
+        if (matchTxt) {
+            if (!c.length) {
+                matchTxt.textContent = '';
+            } else if (p === c) {
+                matchTxt.textContent = '✓ Mật khẩu xác nhận khớp';
+                matchTxt.className = 'text-[11px] font-semibold text-emerald-400';
+            } else {
+                matchTxt.textContent = '✕ Mật khẩu xác nhận chưa khớp';
+                matchTxt.className = 'text-[11px] font-semibold text-rose-400';
+            }
+        }
+    },
+
     async changePassword(e) {
         e.preventDefault();
-        const newPass = document.getElementById('cfg-new-password').value.trim();
-        if (newPass.length < 6) {
-            alert((window.cnxT?window.cnxT('js.m_sa.987a5b7e','Mật khẩu mới phải có ít nhất 6 ký tự!'):'Mật khẩu mới phải có ít nhất 6 ký tự!'));
+        const use2faReset = Boolean(document.getElementById('cfg-pwd-2fa-reset')?.checked);
+        const curPass = document.getElementById('cfg-cur-password')?.value || '';
+        const newPass = document.getElementById('cfg-new-password')?.value || '';
+        const confirmPass = document.getElementById('cfg-confirm-password')?.value || '';
+        const totpCode = document.getElementById('cfg-pwd-2fa')?.value.trim() || '';
+        const btn = document.getElementById('btn-change-pwd');
+
+        if (!use2faReset && !curPass) {
+            this.showToast('Vui lòng nhập mật khẩu hiện tại!', 'error');
+            return;
+        }
+        if (newPass.length < 8) {
+            this.showToast('Mật khẩu mới phải có ít nhất 8 ký tự!', 'error');
+            return;
+        }
+        if (newPass !== confirmPass) {
+            this.showToast('Xác nhận mật khẩu mới không khớp!', 'error');
+            return;
+        }
+        if ((use2faReset || this._security2faEnabled) && !totpCode) {
+            this.showToast('Vui lòng nhập mã xác thực 2FA!', 'error');
             return;
         }
 
+        if (btn) btn.disabled = true;
         try {
             const res = await fetch('/api/super_admin?action=change_password', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ new_password: newPass })
+                body: JSON.stringify({
+                    current_password: curPass,
+                    new_password: newPass,
+                    confirm_password: confirmPass,
+                    totp_code: totpCode,
+                    use_2fa_reset: use2faReset
+                })
             });
             const data = await res.json();
-            alert(data.message);
+            this.showToast(data.message || (data.success ? 'Đã cập nhật mật khẩu!' : 'Lỗi đổi mật khẩu'), data.success ? 'success' : 'error');
             if (data.success) {
-                document.getElementById('cfg-new-password').value = '';
+                ['cfg-cur-password', 'cfg-new-password', 'cfg-confirm-password', 'cfg-pwd-2fa'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                const chk = document.getElementById('cfg-pwd-2fa-reset');
+                if (chk && chk.checked) {
+                    chk.checked = false;
+                    this.toggle2faResetMode(false);
+                }
+                this.updatePasswordStrength();
             }
         } catch (err) {
-            alert((window.cnxT?window.cnxT('js.m_sa.b30e5784','Lỗi máy chủ'):'Lỗi máy chủ'));
+            this.showToast((window.cnxT?window.cnxT('js.m_sa.b30e5784','Lỗi máy chủ'):'Lỗi máy chủ'), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
         }
     },
 
     // --- 9. AUTHENTICATION & UI HELPERS ---
+    _loginMode: 'password',
+    switchLoginMode(mode) {
+        this._loginMode = mode === 'totp_only' ? 'totp_only' : 'password';
+        const is2fa = this._loginMode === 'totp_only';
+        document.getElementById('login-tab-pwd')?.classList.toggle('active', !is2fa);
+        document.getElementById('login-tab-2fa')?.classList.toggle('active', is2fa);
+        const pwdWrap = document.getElementById('login-password-wrap');
+        const pwdInp = document.getElementById('login-password');
+        const wrap2fa = document.getElementById('login-2fa-wrap');
+        const inp2fa = document.getElementById('login-totp-code');
+        const hint2fa = document.getElementById('login-2fa-hint');
+        const errBox = document.getElementById('login-error-alert');
+        if (errBox) errBox.classList.add('hidden');
+        if (pwdWrap) pwdWrap.classList.toggle('hidden', is2fa);
+        if (pwdInp) {
+            pwdInp.required = !is2fa;
+            if (is2fa) pwdInp.value = '';
+        }
+        if (wrap2fa) wrap2fa.classList.toggle('hidden', !is2fa);
+        if (hint2fa) hint2fa.classList.toggle('hidden', !is2fa);
+        if (inp2fa) {
+            inp2fa.required = is2fa;
+            if (is2fa) inp2fa.focus();
+            else inp2fa.value = '';
+        }
+    },
     async handleLogin(e) {
         e.preventDefault();
         const username = document.getElementById('login-username').value.trim();

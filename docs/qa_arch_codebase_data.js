@@ -1,5 +1,5 @@
 window.QA_ARCH_CODEBASE = {
- "generated": "20/12/2026 09:01",
+ "generated": "21/12/2026 19:29",
  "arch": {
   "overview": {
    "version": "v2.5.0",
@@ -396,8 +396,8 @@ window.QA_ARCH_CODEBASE = {
  },
  "codebase": {
   "stats": {
-   "files": 232,
-   "total_lines": 184018,
+   "files": 233,
+   "total_lines": 186231,
    "folders": 11,
    "targets": 9
   },
@@ -581,8 +581,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "CMakeLists.txt",
     "folder": "(root)",
     "lang": "CMake",
-    "lines": 176,
-    "bytes": 7693,
+    "lines": 178,
+    "bytes": 7912,
     "role": "Cấu hình build CMake trung tâm: biên dịch 2 Host Core (Master/Slave), 3 Plugin DLL động và 4 ứng dụng Windows Launcher/Admin.",
     "symbols": [
      "cybernexus_master",
@@ -608,8 +608,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "launcher/CyberNexusControlCenter.cpp",
     "folder": "launcher/",
     "lang": "C++",
-    "lines": 1916,
-    "bytes": 95411,
+    "lines": 2013,
+    "bytes": 99728,
     "role": "Ứng dụng Desktop Windows GUI (System Tray): bật/tắt an toàn Master/Slave, kiểm tra Port/Code/DLL/SQLite, cập nhật OTA 6 bước, Live Console.",
     "symbols": [
      "array",
@@ -646,12 +646,11 @@ window.QA_ARCH_CODEBASE = {
      "/api/control/login",
      "/api/control/open-kiosk",
      "/api/control/open-pin-file",
+     "/api/control/ota-progress",
      "/api/control/ports",
-     "/api/control/quit",
-     "/api/control/restart"
+     "/api/control/quit"
     ],
     "tables": [
-     "OTA",
      "SET",
      "app_notifications",
      "orders",
@@ -664,8 +663,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "launcher/CyberNexusSetupStub.cpp",
     "folder": "launcher/",
     "lang": "C++",
-    "lines": 608,
-    "bytes": 24990,
+    "lines": 735,
+    "bytes": 31568,
     "role": "Trình cài đặt 1-Click tự giải nén (Self-Extracting Setup Stub) dùng cho bộ cài SOP-09 bàn giao từng quán.",
     "symbols": [
      "copy_file",
@@ -673,13 +672,13 @@ window.QA_ARCH_CODEBASE = {
      "directory_iterator",
      "exists",
      "file_size",
+     "getline",
      "memcmp",
      "path",
      "remove",
      "remove_all",
      "to_wstring",
-     "towlower",
-     "transform"
+     "towlower"
     ],
     "deps": [],
     "apis": [],
@@ -774,8 +773,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/src/main_master.cpp",
     "folder": "master/",
     "lang": "C++",
-    "lines": 593,
-    "bytes": 30607,
+    "lines": 595,
+    "bytes": 30805,
     "role": "Điểm khởi chạy Master Server (:8500), chế độ ký số DLL ngoại tuyến (--sign-dll ECDSA P-256), khởi tạo CSDL & route tĩnh.",
     "symbols": [
      "ThreadPool",
@@ -918,7 +917,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "master/",
     "lang": "C++",
     "lines": 669,
-    "bytes": 43907,
+    "bytes": 43956,
     "role": "Mã nguồn C++ thuộc phân hệ master/",
     "symbols": [
      "array",
@@ -961,7 +960,7 @@ window.QA_ARCH_CODEBASE = {
      "saas_haas_quotes",
      "saas_plans",
      "saas_resellers",
-     "staff_accounts"
+     "saas_staff_users"
     ]
    },
    {
@@ -982,8 +981,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/src/master_handlers.cpp",
     "folder": "master/",
     "lang": "C++",
-    "lines": 8238,
-    "bytes": 499476,
+    "lines": 8426,
+    "bytes": 512863,
     "role": "Toàn bộ 33 HTTP route & 79 action quản trị Super Admin (Tenant, License, SOP-09, Đại lý, AI Vault, Billing, OTA, I18N, Backup).",
     "symbols": [
      "array",
@@ -1238,22 +1237,23 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/assets/css/super_admin_apple.css",
     "folder": "master/",
     "lang": "CSS",
-    "lines": 898,
-    "bytes": 30423,
+    "lines": 1044,
+    "bytes": 33788,
     "role": "Mã nguồn CSS thuộc phân hệ master/",
     "symbols": [],
     "deps": [],
     "apis": [],
     "tables": [
-     "pills"
+     "pills",
+     "removed"
     ]
    },
    {
     "path": "master/web/assets/css/super_admin_mobile.css",
     "folder": "master/",
     "lang": "CSS",
-    "lines": 705,
-    "bytes": 19631,
+    "lines": 1138,
+    "bytes": 31481,
     "role": "Mã nguồn CSS thuộc phân hệ master/",
     "symbols": [],
     "deps": [],
@@ -1364,7 +1364,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "master/",
     "lang": "JavaScript",
     "lines": 1802,
-    "bytes": 102701,
+    "bytes": 102778,
     "role": "Mã nguồn JavaScript thuộc phân hệ master/",
     "symbols": [
      "_clearToken",
@@ -1418,8 +1418,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/assets/js/super_admin.js",
     "folder": "master/",
     "lang": "JavaScript",
-    "lines": 4089,
-    "bytes": 268782,
+    "lines": 4342,
+    "bytes": 284145,
     "role": "Logic chính Super Admin: Dashboard, Cửa hàng, 18 Modules, Gia hạn, License, Gói cước, Thu phí, Cài đặt SaaS/VietQR.",
     "symbols": [
      "_extractStoreInitials",
@@ -1601,8 +1601,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/assets/partner-manifest.json",
     "folder": "master/",
     "lang": "JSON",
-    "lines": 22,
-    "bytes": 522,
+    "lines": 30,
+    "bytes": 714,
     "role": "Mã nguồn JSON thuộc phân hệ master/",
     "symbols": [],
     "deps": [],
@@ -1629,8 +1629,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/i18n_studio.html",
     "folder": "master/",
     "lang": "HTML",
-    "lines": 1001,
-    "bytes": 51800,
+    "lines": 1014,
+    "bytes": 52421,
     "role": "Ứng dụng Quản trị Ngôn ngữ & AI Translation Studio phía Master.",
     "symbols": [
      "modal-body",
@@ -1695,7 +1695,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "master/",
     "lang": "HTML",
     "lines": 794,
-    "bytes": 58575,
+    "bytes": 58598,
     "role": "Mã nguồn HTML thuộc phân hệ master/",
     "symbols": [],
     "deps": [],
@@ -1706,8 +1706,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/super_admin.html",
     "folder": "master/",
     "lang": "HTML",
-    "lines": 3269,
-    "bytes": 283984,
+    "lines": 3354,
+    "bytes": 291245,
     "role": "Giao diện Trung Tâm Chỉ Huy Super Admin SaaS (10 tab quản trị, 5 vai trò bộ phận, 17 modal nghiệp vụ).",
     "symbols": [
      "modal-deposit-reseller-wallet",
@@ -1742,8 +1742,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "master/web/theme_studio.html",
     "folder": "master/",
     "lang": "HTML",
-    "lines": 532,
-    "bytes": 34606,
+    "lines": 545,
+    "bytes": 35556,
     "role": "Ứng dụng Theme & Brand Studio tùy biến màu nhận diện Dual-Mode riêng cho từng quán.",
     "symbols": [],
     "deps": [
@@ -2441,7 +2441,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "shared/",
     "lang": "C++ Header",
     "lines": 288,
-    "bytes": 12372,
+    "bytes": 12373,
     "role": "Header thư viện lõi dùng chung cho cả Master & Slave.",
     "symbols": [
      "create_directories",
@@ -2885,8 +2885,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/src/slave_handlers.cpp",
     "folder": "slave/",
     "lang": "C++",
-    "lines": 5483,
-    "bytes": 276799,
+    "lines": 5739,
+    "bytes": 290882,
     "role": "Các API nghiệp vụ cốt lõi Slave: Auth/Login/Owner QR, Đơn hàng, POS, Bàn, Thực đơn, Kho, Chấm công, Ca/Quỹ, Báo cáo, Cài đặt.",
     "symbols": [
      "all_of",
@@ -2945,10 +2945,10 @@ window.QA_ARCH_CODEBASE = {
      "categories",
      "customers",
      "finance_expenses",
+     "first",
      "kitchen_service_logs",
      "kpi_logs",
-     "kpi_sla_settings",
-     "local_license_cache"
+     "kpi_sla_settings"
     ]
    },
    {
@@ -3284,11 +3284,23 @@ window.QA_ARCH_CODEBASE = {
     ]
    },
    {
+    "path": "slave/web/admin-manifest.json",
+    "folder": "slave/",
+    "lang": "JSON",
+    "lines": 32,
+    "bytes": 799,
+    "role": "Mã nguồn JSON thuộc phân hệ slave/",
+    "symbols": [],
+    "deps": [],
+    "apis": [],
+    "tables": []
+   },
+   {
     "path": "slave/web/admin.html",
     "folder": "slave/",
     "lang": "HTML",
-    "lines": 5940,
-    "bytes": 550707,
+    "lines": 5933,
+    "bytes": 549772,
     "role": "Màn hình Quản trị Chủ quán: 4 nhóm / 11 tab (Dashboard, Bàn, Hóa đơn, Mặt hàng, Nhóm, Kho/Công/Lương/KPI, Nhân sự, Hiệu suất, Kế toán, Media, Cài đặt).",
     "symbols": [
      "modal-cat-icon",
@@ -3334,7 +3346,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 580,
-    "bytes": 43002,
+    "bytes": 42996,
     "role": "Mã nguồn HTML thuộc phân hệ slave/",
     "symbols": [],
     "deps": [],
@@ -3439,8 +3451,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/css/theme.css",
     "folder": "slave/",
     "lang": "CSS",
-    "lines": 296,
-    "bytes": 13893,
+    "lines": 310,
+    "bytes": 14668,
     "role": "Mã nguồn CSS thuộc phân hệ slave/",
     "symbols": [],
     "deps": [],
@@ -3626,8 +3638,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/admin_media_dsp.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 1796,
-    "bytes": 100464,
+    "lines": 1851,
+    "bytes": 102988,
     "role": "Studio Âm thanh 10-Band DSP Equalizer, Audio Ducking, Kho nhạc, YouTube Offline/yt-dlp & Lịch phát tự động.",
     "symbols": [
      "addMediaSchedule",
@@ -3640,8 +3652,8 @@ window.QA_ARCH_CODEBASE = {
      "closeYoutubeImportModal",
      "deleteMediaSchedule",
      "deleteMediaTrack",
-     "editYoutubeTrack",
-     "filterMediaCatalog"
+     "editMediaTrack",
+     "editYoutubeTrack"
     ],
     "deps": [],
     "apis": [
@@ -3659,7 +3671,7 @@ window.QA_ARCH_CODEBASE = {
      "/api/media/tracks",
      "/api/media/tracks/auto_classify",
      "/api/media/tracks/rescan",
-     "/api/media/tracks/upload"
+     "/api/media/tracks/save"
     ],
     "tables": [
      "admin"
@@ -4068,8 +4080,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/login_unified.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 437,
-    "bytes": 17010,
+    "lines": 439,
+    "bytes": 17244,
     "role": "Mã nguồn JavaScript thuộc phân hệ slave/",
     "symbols": [
      "addEventListener",
@@ -4402,8 +4414,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/js/store_brand.js",
     "folder": "slave/",
     "lang": "JavaScript",
-    "lines": 296,
-    "bytes": 17076,
+    "lines": 310,
+    "bytes": 18313,
     "role": "Module JavaScript giao diện Slave (store_brand.js).",
     "symbols": [
      "applyStoreBrand",
@@ -4509,8 +4521,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/assets/waiter-manifest.json",
     "folder": "slave/",
     "lang": "JSON",
-    "lines": 19,
-    "bytes": 514,
+    "lines": 31,
+    "bytes": 815,
     "role": "Mã nguồn JSON thuộc phân hệ slave/",
     "symbols": [],
     "deps": [],
@@ -4522,7 +4534,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 203,
-    "bytes": 16830,
+    "bytes": 16842,
     "role": "Cổng Chấm công & Theo dõi Ca Real-time (HR-11): 8 trạng thái trực, chấm công Web cá nhân, Kiosk PIN 6 số + Selfie.",
     "symbols": [],
     "deps": [
@@ -4555,7 +4567,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 799,
-    "bytes": 69367,
+    "bytes": 69379,
     "role": "Màn hình Khách hàng quét QR: thực đơn điện tử, đặt món, VietQR động, theo dõi tiến độ, đánh giá sao, Jukebox chọn bài.",
     "symbols": [
      "tab-btn-juke-queue",
@@ -4620,7 +4632,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 953,
-    "bytes": 71968,
+    "bytes": 71980,
     "role": "Màn hình POS Thu ngân: bán hàng, tách/gộp bàn, thanh toán 3 yếu tố, giao ca/sổ quỹ, Jukebox mini.",
     "symbols": [],
     "deps": [
@@ -4640,7 +4652,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 332,
-    "bytes": 24631,
+    "bytes": 24643,
     "role": "Màn hình Bếp & Pha chế (KDS): phiếu chế biến real-time, báo xong, báo hết món (86), nhắc phục vụ.",
     "symbols": [
      "modal-manage-locked-dishes",
@@ -4704,8 +4716,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "slave/web/login.html",
     "folder": "slave/",
     "lang": "HTML",
-    "lines": 141,
-    "bytes": 7933,
+    "lines": 135,
+    "bytes": 7712,
     "role": "Cổng Đăng nhập duy nhất (Tài khoản/Mật khẩu, PIN, Owner QR) & Host Control.",
     "symbols": [
      "tab-btn-pass",
@@ -4728,7 +4740,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 580,
-    "bytes": 41465,
+    "bytes": 41474,
     "role": "Màn hình Order Phục vụ (Mobile/Tablet): gọi món tại bàn, duyệt đơn QR, hối bếp, xác nhận đã bưng.",
     "symbols": [],
     "deps": [
@@ -4748,7 +4760,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "JSON",
     "lines": 33,
-    "bytes": 844,
+    "bytes": 868,
     "role": "Mã nguồn JSON thuộc phân hệ slave/",
     "symbols": [],
     "deps": [],
@@ -4772,7 +4784,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 548,
-    "bytes": 33594,
+    "bytes": 33612,
     "role": "Mã nguồn HTML thuộc phân hệ slave/",
     "symbols": [],
     "deps": [],
@@ -4813,7 +4825,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "slave/",
     "lang": "HTML",
     "lines": 83,
-    "bytes": 4609,
+    "bytes": 4621,
     "role": "Trang chào WiFi Marketing Captive Portal (tốc độ tối đa: Dùng thử giới hạn phiên & WiFi VIP theo mã hóa đơn).",
     "symbols": [
      "tab-free-min",
@@ -5240,8 +5252,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "vps_dashboard/src/dashboard_ui.hpp",
     "folder": "vps_dashboard/",
     "lang": "C++ Header",
-    "lines": 778,
-    "bytes": 41585,
+    "lines": 948,
+    "bytes": 50331,
     "role": "Giao diện Web Dashboard điều khiển VPS (:8900) nhúng trực tiếp trong VPS_Control_Center.exe.",
     "symbols": [],
     "deps": [],
@@ -5258,8 +5270,9 @@ window.QA_ARCH_CODEBASE = {
      "/api/ssh/status",
      "/api/ssh/test",
      "/api/vps/action",
-     "/api/vps/metrics",
-     "/api/vps/tunnel"
+     "/api/vps/connections",
+     "/api/vps/ip/ban",
+     "/api/vps/ip/unban"
     ],
     "tables": []
    },
@@ -5267,13 +5280,14 @@ window.QA_ARCH_CODEBASE = {
     "path": "vps_dashboard/src/main.cpp",
     "folder": "vps_dashboard/",
     "lang": "C++",
-    "lines": 876,
-    "bytes": 41686,
+    "lines": 991,
+    "bytes": 51263,
     "role": "VPS Command & Monitor Center (:8900): giám sát CPU/RAM/Disk VPS 162.4.176.78, quản lý systemd Start/Stop/Restart & đồng bộ 1-Click từ nguồn duy nhất cybernexus-os & webroot.",
     "symbols": [
      "build_html",
      "create_directories",
      "exists",
+     "find",
      "getenv",
      "getline",
      "max",
@@ -5281,8 +5295,7 @@ window.QA_ARCH_CODEBASE = {
      "now",
      "parse",
      "path",
-     "regex_search",
-     "sleep_for"
+     "regex_match"
     ],
     "deps": [],
     "apis": [
@@ -5299,17 +5312,19 @@ window.QA_ARCH_CODEBASE = {
      "/api/ssh/status",
      "/api/ssh/test",
      "/api/vps/action",
-     "/api/vps/metrics",
-     "/api/vps/tunnel"
+     "/api/vps/connections",
+     "/api/vps/ip/ban"
     ],
-    "tables": []
+    "tables": [
+     "auto"
+    ]
    },
    {
     "path": "vps_dashboard/tools/backup_time_machine.py",
     "folder": "vps_dashboard/",
     "lang": "Python",
     "lines": 615,
-    "bytes": 26241,
+    "bytes": 26259,
     "role": "Mã nguồn Python thuộc phân hệ vps_dashboard/",
     "symbols": [
      "_health_for_latest",
@@ -5428,7 +5443,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "webroot/",
     "lang": "JavaScript",
     "lines": 620,
-    "bytes": 24531,
+    "bytes": 24532,
     "role": "Dữ liệu nội dung động, bảng giá & danh mục thiết bị cho thuê (POS 2 màn hình, KDS, WiFi VIP) của cybernexus.cloud.",
     "symbols": [],
     "deps": [],
@@ -5441,8 +5456,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "webroot/cybernexus.cloud/cs-manifest.json",
     "folder": "webroot/",
     "lang": "JSON",
-    "lines": 24,
-    "bytes": 497,
+    "lines": 30,
+    "bytes": 627,
     "role": "Mã nguồn JSON thuộc phân hệ webroot/",
     "symbols": [],
     "deps": [],
@@ -5454,7 +5469,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "webroot/",
     "lang": "HTML",
     "lines": 1075,
-    "bytes": 50673,
+    "bytes": 50678,
     "role": "Mã nguồn HTML thuộc phân hệ webroot/",
     "symbols": [],
     "deps": [],
@@ -5481,8 +5496,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "webroot/cybernexus.cloud/guides.html",
     "folder": "webroot/",
     "lang": "HTML",
-    "lines": 1128,
-    "bytes": 3803666,
+    "lines": 1129,
+    "bytes": 3803834,
     "role": "Mã nguồn HTML thuộc phân hệ webroot/",
     "symbols": [],
     "deps": [],
@@ -5497,8 +5512,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "webroot/cybernexus.cloud/index.html",
     "folder": "webroot/",
     "lang": "HTML",
-    "lines": 2236,
-    "bytes": 125237,
+    "lines": 2359,
+    "bytes": 133528,
     "role": "Trang chủ Landing & giới thiệu hệ sinh thái CyberNexus OS (cybernexus.cloud).",
     "symbols": [],
     "deps": [],
@@ -5515,8 +5530,8 @@ window.QA_ARCH_CODEBASE = {
     "path": "webroot/cybernexus.cloud/posters.html",
     "folder": "webroot/",
     "lang": "HTML",
-    "lines": 1268,
-    "bytes": 3794620,
+    "lines": 1327,
+    "bytes": 3797724,
     "role": "Mã nguồn HTML thuộc phân hệ webroot/",
     "symbols": [],
     "deps": [],
@@ -5904,7 +5919,7 @@ window.QA_ARCH_CODEBASE = {
     "folder": "webroot/",
     "lang": "C++",
     "lines": 5675,
-    "bytes": 304351,
+    "bytes": 304416,
     "role": "Máy chủ Reverse Proxy HTTPS SNI + WAF C++ phục vụ đồng thời cybernexus.cloud & hungtien.net trên VPS Linux.",
     "symbols": [
      "atoi",

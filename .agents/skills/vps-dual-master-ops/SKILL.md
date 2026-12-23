@@ -22,6 +22,7 @@ description: >-
 - **SSH Client Invariant:** Always use `-o StrictHostKeyChecking=accept-new` (never `no`).
 - **Time Machine Backup/Restore:** Dual-Format (`sqlite/*.db` + `mysql/*.sql` `utf8mb4` + `manifest.json`), 3-2-1 retention (7 daily / 4 weekly / 3 monthly; keep `pinned`, `pre_deploy`, `pre_restore`). Mode A (SQLite) & Mode B (MySQL -> `candidate.db`) both require `Pre-Restore Snapshot` + `PRAGMA integrity_check` + Atomic Swap.
 - **Deploy Invariant:** `deploy_vps_binary.py` compiles in `/tmp/_cn_*_build` and deletes source via `trap ... EXIT` so zero `.cpp`/`.hpp` source remains on VPS.
+- **No Auto-Start Invariant:** `VPS_Control_Center.exe` must NOT be registered in Windows Startup or auto-restarted by Windows Restart Manager (`UnregisterApplicationRestart()`). Agents must not leave `VPS_Control_Center.exe` running as a persistent background daemon unless testing/debugging or explicitly requested by the user.
 
 ## 3. VPS Hardening & Anti-Lockout Checklist
 - **SSH (`24700/tcp`):** Key-only (`Ed25519` in `/root/.ssh/authorized_keys`). Override config MUST be named `/etc/ssh/sshd_config.d/00-cybernexus-hardening.conf` (`00-` beats `50-cloud-init.conf` under OpenSSH *first-match-wins*). Always run `sshd -t`, reload `ssh`, and verify a new `BatchMode=yes` session before closing the active session.

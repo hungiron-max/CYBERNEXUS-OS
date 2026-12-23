@@ -34,7 +34,7 @@ class UploadGuard {
 public:
     static constexpr size_t MAX_IMAGE_BYTES    = 10ULL * 1024ULL * 1024ULL;   // 10 MB
     static constexpr size_t MAX_DOC_BYTES      = 15ULL * 1024ULL * 1024ULL;   // 15 MB
-    static constexpr size_t MAX_AUDIO_BYTES    = 30ULL * 1024ULL * 1024ULL;   // 30 MB
+    static constexpr size_t MAX_AUDIO_BYTES    = 100ULL * 1024ULL * 1024ULL;  // 100 MB
     static constexpr size_t MAX_VIDEO_BYTES    = 100ULL * 1024ULL * 1024ULL;  // 100 MB
 
     static std::string extractLowerExt(const std::string& filename) {

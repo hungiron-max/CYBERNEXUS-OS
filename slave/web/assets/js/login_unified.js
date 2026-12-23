@@ -65,8 +65,10 @@
 
     function resolveTarget(user) {
         const reqPath = getSafeRedirectParam();
-        if (reqPath) return reqPath;
         const role = (user && user.role ? String(user.role) : '').toLowerCase();
+        const reqClean = reqPath.toLowerCase().split('?')[0];
+        const isDefaultRootLanding = ['/', '/index', '/index.html', '/index.php', '/pos', '/pos.html'].includes(reqClean);
+        if (reqPath && !(isDefaultRootLanding && role !== 'cashier')) return reqPath;
         const isMob = global.innerWidth <= 768;
         if (isMob) {
             if (role === 'admin' || (user && user.is_super_admin)) return '/admin_mobile';

@@ -983,3 +983,156 @@ body.sa-unauth #cnx-env-guard-bar {
     color: #0f172a !important;
   }
 }
+
+/* Apple Segmented Control for 2-Mode SuperAdmin Login */
+.sa-login-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  margin-bottom: 18px;
+}
+.sa-login-seg-btn {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.sa-login-seg-btn.active {
+  background: rgba(14, 165, 233, 0.22);
+  color: #f8fafc;
+}
+html[data-theme="light"] .sa-login-seg {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+html[data-theme="light"] .sa-login-seg-btn {
+  color: #64748b !important;
+}
+html[data-theme="light"] .sa-login-seg-btn.active {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+
+/* Apple Security & Password Change Card (Desktop + Mobile) */
+.sa-pwd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sa-pwd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sa-pwd-2fa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.6);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+.sa-pwd-2fa-pill.on {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+html[data-theme="light"] .sa-pwd-2fa-pill {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #334155 !important;
+}
+html[data-theme="light"] .sa-pwd-2fa-pill.on {
+  background: #ecfdf5 !important;
+  border-color: rgba(5, 150, 105, 0.35) !important;
+  color: #047857 !important;
+}
+.sa-pwd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 768px) {
+  .sa-pwd-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+.sa-pwd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sa-pwd-field label {
+  font-size: 12px;
+  font-weight: 650;
+  color: #cbd5e1;
+}
+html[data-theme="light"] .sa-pwd-field label {
+  color: #334155 !important;
+}
+.sa-pwd-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.sa-pwd-input-wrap input {
+  width: 100%;
+  padding-right: 40px !important;
+  height: 44px;
+}
+.sa-pwd-eye {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 6px;
+  font-size: 13px;
+}
+.sa-pwd-strength {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.sa-pwd-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+.sa-pwd-bar > span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.sa-pwd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}

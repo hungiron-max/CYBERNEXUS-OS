@@ -171,6 +171,51 @@ std::wstring readAppVersionFromManifest(const fs::path& installDir) {
     return ver.empty() ? L"2.9.4" : ver;
 }
 
+std::wstring readRegString(HKEY root, const wchar_t* subKey, const wchar_t* name) {
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(root, subKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS) return L"";
+    DWORD type = 0;
+    DWORD cb = 0;
+    std::wstring out;
+    if (RegQueryValueExW(hKey, name, nullptr, &type, nullptr, &cb) == ERROR_SUCCESS &&
+        (type == REG_SZ || type == REG_EXPAND_SZ) && cb >= sizeof(wchar_t)) {
+        std::wstring buf(cb / sizeof(wchar_t), L'\0');
+        if (RegQueryValueExW(hKey, name, nullptr, &type, reinterpret_cast<BYTE*>(buf.data()), &cb) == ERROR_SUCCESS) {
+            while (!buf.empty() && buf.back() == L'\0') buf.pop_back();
+            out = buf;
+        }
+    }
+    RegCloseKey(hKey);
+    return out;
+}
+
+bool detectExistingInstall(const fs::path& dir, const fs::path& regDir, const std::wstring& regVer, std::wstring& outVer) {
+    std::error_code ec;
+    if (!fs::exists(dir, ec)) return false;
+    bool hasFiles =
+        fs::exists(dir / L"database" / L"store_local.db", ec) ||
+        fs::exists(dir / L"cybernexus_slave.exe", ec) ||
+        fs::exists(dir / L"CyberNexus_Control_Center.exe", ec) ||
+        fs::exists(dir / L"cybernexus_master.exe", ec);
+    bool matchesReg = (!regDir.empty() && toLowerW(dir.lexically_normal().wstring()) == toLowerW(regDir.lexically_normal().wstring()));
+    if (!hasFiles && !matchesReg) return false;
+
+    outVer.clear();
+    if (fs::exists(dir / L"build_manifest.json", ec)) {
+        outVer = readAppVersionFromManifest(dir);
+    }
+    if (outVer.empty() && fs::exists(dir / L"version.txt", ec)) {
+        std::ifstream vfs(dir / L"version.txt");
+        std::string line;
+        if (std::getline(vfs, line)) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ')) line.pop_back();
+            outVer = utf8ToWide(line);
+        }
+    }
+    if (outVer.empty()) outVer = regVer;
+    return true;
+}
+
 void writeRegString(HKEY hKey, const wchar_t* name, const std::wstring& val) {
     RegSetValueExW(
         hKey, name, 0, REG_SZ,
@@ -405,6 +450,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool quiet = false;
     bool forceKeepData = false;
     bool forceDeleteAll = false;
+    bool forceUpgrade = false;
+    bool forceFresh = false;
     fs::path cleanupDir;
     DWORD cleanupParentPid = 0;
     bool cleanupKeepData = false;
@@ -416,6 +463,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else if (arg == L"--quiet") quiet = true;
             else if (arg == L"--keep-data") forceKeepData = true;
             else if (arg == L"--delete-all") forceDeleteAll = true;
+            else if (arg == L"--upgrade") forceUpgrade = true;
+            else if (arg == L"--fresh") forceFresh = true;
             else if (arg == L"--cleanup" && i + 3 < argc) {
                 isCleanup = true;
                 cleanupDir = fs::path(argv[i + 1]);
@@ -457,7 +506,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     std::streamoff stubBytes = totalSize - 16 - static_cast<std::streamoff>(zipSize);
 
+    std::wstring regLocStr = readRegString(HKEY_CURRENT_USER, kUninstallRegKey, L"InstallLocation");
+    std::wstring regVerStr = readRegString(HKEY_CURRENT_USER, kUninstallRegKey, L"DisplayVersion");
+    fs::path regInstallDir = regLocStr.empty() ? fs::path() : fs::path(regLocStr);
+    std::error_code dirEc;
+
     fs::path installDir = (GetDriveTypeW(L"D:\\") == DRIVE_FIXED) ? L"D:\\CyberNexus_POS" : L"C:\\CyberNexus_POS";
+    if (!regInstallDir.empty() && fs::exists(regInstallDir, dirEc)) {
+        installDir = regInstallDir;
+    }
+
     if (!quiet) {
         std::wstring prompt =
             L"Cài đặt CyberNexus OS POS?\n\n"
@@ -465,12 +523,45 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             L"• Tự động mở Windows Firewall cổng dịch vụ\n"
             L"• Tạo biểu tượng ngoài Desktop & đăng ký Windows Apps\n"
             L"• Khởi chạy CyberNexus Control Center ngay sau khi cài\n\n"
-            L"Bấm YES để cài ngay, NO để chọn thư mục khác, CANCEL để hủy.";
+            L"Bấm YES để tiếp tục với thư mục này, NO để chọn thư mục khác, CANCEL để hủy.";
 
         int choice = MessageBoxW(nullptr, prompt.c_str(), L"CyberNexus OS POS Setup", MB_YESNOCANCEL | MB_ICONQUESTION);
         if (choice == IDCANCEL) return 0;
         if (choice == IDNO) {
             installDir = pickInstallFolder(nullptr, installDir);
+        }
+    }
+
+    std::wstring existingVer;
+    bool hasExisting = detectExistingInstall(installDir, regInstallDir, regVerStr, existingVer);
+    bool upgradePreserveData = false;
+    if (forceUpgrade) {
+        upgradePreserveData = hasExisting;
+    } else if (forceFresh) {
+        upgradePreserveData = false;
+    } else if (quiet) {
+        upgradePreserveData = hasExisting;
+    } else if (hasExisting) {
+        std::wstring verLine = existingVer.empty() ? L"" : (L"Phiên bản hiện tại: " + existingVer + L"\n");
+        std::wstring modePrompt =
+            L"Phát hiện đã có CyberNexus OS POS tại:\n" + installDir.wstring() + L"\n" + verLine + L"\n"
+            L"Vui lòng chọn hình thức cài đặt:\n"
+            L"• YES — CÀI ĐÈ / NÂNG CẤP (Giữ nguyên 100% dữ liệu quán: đơn hàng, thực đơn, nhân viên, FaceID, ảnh món, quảng cáo, nhạc & cấu hình).\n"
+            L"• NO — CÀI MỚI HOÀN TOÀN (Xóa dữ liệu cũ & cài lại từ đầu theo gói cài mới).\n"
+            L"• CANCEL — Hủy cài đặt.";
+        int modeChoice = MessageBoxW(nullptr, modePrompt.c_str(), L"Chọn chế độ cài đặt — CyberNexus OS POS", MB_YESNOCANCEL | MB_ICONQUESTION);
+        if (modeChoice == IDCANCEL) return 0;
+        if (modeChoice == IDYES) {
+            upgradePreserveData = true;
+        } else {
+            std::wstring confirmFresh =
+                L"XÁC NHẬN CÀI MỚI HOÀN TOÀN?\n\n"
+                L"Toàn bộ dữ liệu cũ (đơn hàng, thực đơn, nhân viên, FaceID, cấu hình) tại:\n" +
+                installDir.wstring() + L"\nsẽ bị ghi đè bởi dữ liệu mới.\n\nBạn có chắc chắn muốn tiếp tục không?";
+            if (MessageBoxW(nullptr, confirmFresh.c_str(), L"Cảnh báo mất dữ liệu", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
+                return 0;
+            }
+            upgradePreserveData = false;
         }
     }
 
@@ -546,6 +637,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     fs::remove(installDir / L"Mo_Tuong_Lua_LAN.bat", ec);
     fs::remove_all(installDir / L"modules", ec);
 
+    fs::path preserveBackupDir = fs::path(tempBuf) / L"cnx_upgrade_preserve";
+    if (upgradePreserveData) {
+        setProg(34, L"Đang sao lưu tạm Database & cấu hình quán...");
+        fs::remove_all(preserveBackupDir, ec);
+        fs::create_directories(preserveBackupDir / L"database", ec);
+        if (fs::exists(installDir / L"database", ec)) {
+            for (const auto& entry : fs::directory_iterator(installDir / L"database", ec)) {
+                if (!entry.is_regular_file()) continue;
+                fs::copy_file(entry.path(), preserveBackupDir / L"database" / entry.path().filename(), fs::copy_options::overwrite_existing, ec);
+            }
+        }
+        if (fs::exists(installDir / L"config.json", ec)) {
+            fs::copy_file(installDir / L"config.json", preserveBackupDir / L"config.json", fs::copy_options::overwrite_existing, ec);
+        }
+    } else {
+        fs::remove(installDir / L"database" / L"store_local.db-wal", ec);
+        fs::remove(installDir / L"database" / L"store_local.db-shm", ec);
+    }
+
     // Extract ZIP via direct CreateProcessW to native Windows tar.exe (0% PowerShell, 0% CMD)
     std::wstring tarCmd = L"tar.exe -xf \"" + tempZip.wstring() + L"\" -C \"" + installDir.wstring() + L"\"";
     std::atomic<bool> extractDone{false};
@@ -563,6 +673,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     extThread.join();
     fs::remove(tempZip, ec);
+
+    if (upgradePreserveData) {
+        setProg(88, L"Đang khôi phục nguyên trạng Database & cấu hình quán...");
+        fs::create_directories(installDir / L"database", ec);
+        fs::remove(installDir / L"database" / L"store_local.db-wal", ec);
+        fs::remove(installDir / L"database" / L"store_local.db-shm", ec);
+        if (fs::exists(preserveBackupDir / L"database", ec)) {
+            for (const auto& entry : fs::directory_iterator(preserveBackupDir / L"database", ec)) {
+                if (!entry.is_regular_file()) continue;
+                fs::copy_file(entry.path(), installDir / L"database" / entry.path().filename(), fs::copy_options::overwrite_existing, ec);
+            }
+        }
+        if (fs::exists(preserveBackupDir / L"config.json", ec)) {
+            fs::copy_file(preserveBackupDir / L"config.json", installDir / L"config.json", fs::copy_options::overwrite_existing, ec);
+        }
+        fs::remove_all(preserveBackupDir, ec);
+    }
 
     bool hasMainExe = fs::exists(installDir / L"CyberNexus_Control_Center.exe") ||
                       fs::exists(installDir / L"cybernexus_slave.exe") ||

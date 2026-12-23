@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Cybernexus — Master Command Center</title>
-    <link rel="manifest" href="/assets/master-manifest.json?v=20261220a">
+    <title>CyberNexus — Master Command Center</title>
+    <link rel="manifest" href="/assets/master-manifest.json?v=20261221a">
     <meta name="theme-color" content="#0b0f17">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Cybernexus">
+    <meta name="apple-mobile-web-app-title" content="CyberNexus">
 
     <!-- Precompiled Offline Tailwind CSS & FontAwesome -->
     <link rel="stylesheet" href="assets/css/app-tailwind.min.css">
@@ -18,14 +18,29 @@
     <!-- Apple Flat Design System (No liquid-glass.css) -->
     <link rel="stylesheet" href="assets/css/theme.css?v=4">
     <link rel="stylesheet" href="assets/css/super_admin.css?v=20261119c">
-    <link rel="stylesheet" href="assets/css/super_admin_apple.css?v=20261220f">
-    <link rel="stylesheet" href="assets/css/super_admin_mobile.css?v=20261220j">
+    <link rel="stylesheet" href="assets/css/super_admin_apple.css?v=20261220g">
+    <link rel="stylesheet" href="assets/css/super_admin_mobile.css?v=20261220k">
     <script src="assets/js/theme.js?v=3"></script>
+    <style id="sa-auth-cloak">
+      html.sa-boot-auth body { opacity: 0 !important; pointer-events: none !important; }
+      html.sa-boot-auth .sa-login-wrap { display: none !important; }
+    </style>
+    <script>
+      (function () {
+        var hasHint = false;
+        try {
+          hasHint = sessionStorage.getItem('sa_logged_in') === '1' || document.cookie.indexOf('sa_token=') !== -1;
+        } catch (_) {}
+        if (hasHint) {
+          document.documentElement.classList.add('sa-boot-auth');
+        }
+      })();
+    </script>
   <link rel="icon" type="image/png" href="favicon.png?v=20261216m" />
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=20261216m" />
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-master.png?v=20261218b" />
 </head>
-<body class="bg-slate-950 text-slate-100 h-screen flex flex-col font-sans antialiased overflow-hidden selection:bg-purple-500 selection:text-white">
+<body class="sa-unauth bg-slate-950 text-slate-100 h-screen flex flex-col font-sans antialiased overflow-hidden selection:bg-purple-500 selection:text-white">
 
 
     <!-- ==================================================== -->
@@ -43,6 +58,15 @@
                 <span id="login-error-msg"></span>
             </div>
 
+            <div class="sa-login-seg" id="login-mode-seg" role="tablist" aria-label="Phương thức đăng nhập">
+                <button type="button" id="login-tab-pwd" class="sa-login-seg-btn active" onclick="SuperAdmin.switchLoginMode('password')">
+                    <i class="fas fa-key mr-1"></i> Mật khẩu
+                </button>
+                <button type="button" id="login-tab-2fa" class="sa-login-seg-btn" onclick="SuperAdmin.switchLoginMode('totp_only')">
+                    <i class="fas fa-shield-halved mr-1"></i> Mã 2FA nhanh
+                </button>
+            </div>
+
             <form onsubmit="SuperAdmin.handleLogin(event)" autocomplete="on">
                 <div class="sa-field">
                     <label for="login-username" data-i18n="ui.sa_html.label_25e3a14f">Tài khoản Quản Trị Master</label>
@@ -51,7 +75,7 @@
                         <input type="text" id="login-username" class="sa-input" placeholder="Nhập tên đăng nhập" required autocomplete="username" autocapitalize="off" />
                     </div>
                 </div>
-                <div class="sa-field">
+                <div id="login-password-wrap" class="sa-field">
                     <label for="login-password" data-i18n="ui.sa_html.label_e1ffbf15">Mật khẩu Bảo Mật</label>
                     <div class="sa-input-box">
                         <i class="fas fa-lock sa-ico"></i>
@@ -65,6 +89,7 @@
                         <i class="fas fa-shield-halved sa-ico"></i>
                         <input type="text" id="login-totp-code" class="sa-input font-mono tracking-widest" placeholder="Nhập 6 số hoặc mã dự phòng" autocomplete="one-time-code" inputmode="numeric" />
                     </div>
+                    <p id="login-2fa-hint" class="hidden mt-1.5 text-[11px] text-slate-400">Đăng nhập trực tiếp bằng mã 6 số Authenticator (khóa 15 phút nếu sai quá 3 lần).</p>
                 </div>
                 <button type="submit" id="btn-login-submit" class="sa-btn" data-i18n="ui.sa_html.button_aa5ebaca">
                     <i class="fas fa-right-to-bracket"></i><span data-i18n="ui.sa_html.button_aa5ebaca">Đăng Nhập Trung Tâm Chỉ Huy</span>
@@ -117,8 +142,8 @@
             <span id="cn-theme-slot"></span>
             <button type="button" id="sa-fs-btn" class="sa-circle-btn" onclick="if(!document.fullscreenElement){document.documentElement.requestFullscreen?.();}else{document.exitFullscreen?.();}" title="Toàn màn hình" data-i18n-title="ui.sa_html.button_title_e486678f">⛶</button>
 
-            <button type="button" id="btn-sa-ssl-ca" onclick="window.saOpenSslModal()" class="cn-nav-btn" title="Mã QR cài chứng chỉ HTTPS / CA cho iPhone LAN (:8442)">
-                <i class="fas fa-qrcode text-[11px]"></i> <span class="hidden md:inline">CA iPhone</span>
+            <button type="button" id="btn-sa-ssl-ca" onclick="window.saOpenSslModal()" class="cn-nav-btn" title="Mã QR kết nối Mobile &amp; Chứng chỉ HTTPS (:8442)">
+                <i class="fas fa-qrcode text-[11px]"></i> <span class="hidden md:inline">QR Mobile</span>
             </button>
             <button type="button" id="btn-sa-2fa" onclick="SuperAdmin.open2faModal()" class="cn-nav-btn" title="Bảo mật 2FA (Microsoft Authenticator)">
                 <i class="fas fa-shield-halved text-[11px]"></i> <span class="hidden md:inline">2FA</span>
@@ -951,19 +976,66 @@
                     
 
                     <section class="liquid-glass rounded-3xl border border-white/10 p-5 sm:p-6">
-                        <div class="sa-password-panel">
-                            <div class="flex items-start gap-3">
-                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-400/10 text-purple-300"><i class="fas fa-lock"></i></div>
-                                <div>
-                                    <h3 class="text-sm font-bold text-white" data-i18n="ui.sa_html.h3_f1ece401">Bảo mật tài khoản Super Admin</h3>
-                                    <p class="mt-1 text-xs leading-relaxed text-slate-400" data-i18n="ui.sa_html.p_7c4fc61b">Dùng mật khẩu dài và duy nhất để bảo vệ quyền quản trị.</p>
+                        <div class="sa-pwd-card">
+                            <div class="sa-pwd-head">
+                                <div class="flex items-start gap-3">
+                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-purple-400/10 text-purple-300"><i class="fas fa-lock"></i></div>
+                                    <div>
+                                        <h3 class="text-sm font-bold text-white" data-i18n="ui.sa_html.h3_f1ece401">Bảo mật tài khoản Super Admin</h3>
+                                        <p class="mt-1 text-xs leading-relaxed text-slate-400" data-i18n="ui.sa_html.p_7c4fc61b">Đổi mật khẩu đồng bộ 2FA và tự động đăng xuất các phiên thiết bị cũ.</p>
+                                    </div>
                                 </div>
-                            </div>
-                            <form onsubmit="SuperAdmin.changePassword(event)" class="sa-password-form">
-                                <input type="password" id="cfg-new-password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)" data-i18n-placeholder="ui.sa_html.ph_7b2cf2b5" minlength="6" autocomplete="new-password" class="liquid-input text-sm" required />
-                                <button type="submit" class="btn-glass border border-purple-400/20 bg-purple-500/10 px-5 py-3 text-sm font-bold text-purple-100 transition hover:bg-purple-500/20" data-i18n="ui.sa_html.button_96864f37">
-                                    Cập nhật mật khẩu
+                                <button type="button" id="cfg-2fa-pill" class="sa-pwd-2fa-pill" onclick="SuperAdmin.open2faModal()">
+                                    <i class="fas fa-shield-halved"></i>
+                                    <span id="cfg-2fa-pill-text">2FA: Đang kiểm tra...</span>
                                 </button>
+                            </div>
+
+                            <form onsubmit="SuperAdmin.changePassword(event)" class="space-y-4">
+                                <div class="sa-pwd-grid">
+                                    <div class="sa-pwd-field" id="cfg-cur-pass-wrap">
+                                        <label for="cfg-cur-password">Mật khẩu hiện tại</label>
+                                        <div class="sa-pwd-input-wrap">
+                                            <input type="password" id="cfg-cur-password" placeholder="Nhập mật khẩu đang dùng" autocomplete="current-password" class="liquid-input text-sm" required />
+                                            <button type="button" class="sa-pwd-eye" onclick="SuperAdmin.togglePasswordView('cfg-cur-password', this)" aria-label="Hiện/ẩn mật khẩu hiện tại"><i class="fas fa-eye"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="sa-pwd-field hidden" id="cfg-pwd-2fa-wrap">
+                                        <label for="cfg-pwd-2fa">Mã xác thực 2FA (6 số)</label>
+                                        <div class="sa-pwd-input-wrap">
+                                            <input type="text" id="cfg-pwd-2fa" placeholder="Mã Authenticator hoặc REC-..." autocomplete="one-time-code" inputmode="numeric" class="liquid-input text-sm font-mono tracking-widest" />
+                                        </div>
+                                    </div>
+                                    <div class="sa-pwd-field">
+                                        <label for="cfg-new-password">Mật khẩu mới (tối thiểu 8 ký tự)</label>
+                                        <div class="sa-pwd-input-wrap">
+                                            <input type="password" id="cfg-new-password" placeholder="Nhập mật khẩu mới" minlength="8" autocomplete="new-password" class="liquid-input text-sm" oninput="SuperAdmin.updatePasswordStrength()" required />
+                                            <button type="button" class="sa-pwd-eye" onclick="SuperAdmin.togglePasswordView('cfg-new-password', this)" aria-label="Hiện/ẩn mật khẩu mới"><i class="fas fa-eye"></i></button>
+                                        </div>
+                                        <div class="sa-pwd-strength">
+                                            <div class="sa-pwd-bar"><span id="cfg-pwd-bar-fill"></span></div>
+                                            <span id="cfg-pwd-strength-txt" class="text-[11px] font-semibold text-slate-400">Chưa nhập</span>
+                                        </div>
+                                    </div>
+                                    <div class="sa-pwd-field">
+                                        <label for="cfg-confirm-password">Xác nhận mật khẩu mới</label>
+                                        <div class="sa-pwd-input-wrap">
+                                            <input type="password" id="cfg-confirm-password" placeholder="Nhập lại mật khẩu mới" minlength="8" autocomplete="new-password" class="liquid-input text-sm" oninput="SuperAdmin.updatePasswordStrength()" required />
+                                            <button type="button" class="sa-pwd-eye" onclick="SuperAdmin.togglePasswordView('cfg-confirm-password', this)" aria-label="Hiện/ẩn xác nhận mật khẩu"><i class="fas fa-eye"></i></button>
+                                        </div>
+                                        <span id="cfg-pwd-match-txt" class="text-[11px] text-slate-400"></span>
+                                    </div>
+                                </div>
+
+                                <div class="sa-pwd-actions">
+                                    <label id="cfg-2fa-reset-wrap" class="hidden inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                                        <input type="checkbox" id="cfg-pwd-2fa-reset" onchange="SuperAdmin.toggle2faResetMode(this.checked)" class="rounded border-slate-600" />
+                                        <span>Quên mật khẩu cũ? Xác minh bằng mã 2FA</span>
+                                    </label>
+                                    <button type="submit" id="btn-change-pwd" class="btn-glass border border-purple-400/30 bg-purple-500/15 px-5 py-2.5 text-sm font-bold text-purple-100 transition hover:bg-purple-500/25 ml-auto" data-i18n="ui.sa_html.button_96864f37">
+                                        <i class="fas fa-shield-check mr-1.5"></i> Cập nhật mật khẩu
+                                    </button>
+                                </div>
                             </form>
                         </div>
                     </section>
@@ -3044,7 +3116,7 @@
 <script src="assets/vendor/html2canvas.min.js"></script>
 <script src="assets/vendor/jspdf.umd.min.js"></script>
 <script src="assets/js/haas_quote.js?v=2.2.8"></script>
-<script src="assets/js/super_admin.js?v=3.3.18"></script>
+<script src="assets/js/super_admin.js?v=3.3.20"></script>
 <script src="assets/js/super_admin_ext.js?v=3.1.6"></script>
 <script>
 (function() {
@@ -3059,10 +3131,12 @@
         document.body.classList.add('sa-unauth');
     }
 
-    if (sessionStorage.getItem('sa_logged_in') === '1' || document.cookie.includes('sa_token')) {
+    if (sessionStorage.getItem('sa_logged_in') === '1' || document.cookie.includes('sa_token=')) {
+        // Keep sa-boot-auth cloak until SuperAdmin.init() finishes check_auth (prevents 2x flicker on expired session)
         hideLogin();
     } else {
         document.body.classList.add('sa-unauth');
+        document.documentElement.classList.remove('sa-boot-auth');
     }
 
     if (typeof SuperAdmin !== 'undefined') {
@@ -3083,7 +3157,12 @@
                 const res = await fetch('api/super_admin?action=login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password, totp_code: totpCode })
+                    body: JSON.stringify({
+                        username,
+                        password,
+                        totp_code: totpCode,
+                        login_mode: SuperAdmin._loginMode || 'password'
+                    })
                 });
                 const data = await res.json();
                 if (data.requires_2fa) {
@@ -3145,7 +3224,7 @@
     </div>
 </div>
 <script src="assets/vendor/qrcode.min.js"></script>
-<script src="assets/js/super_admin_mysql_backup.js?v=20261220a"></script>
+<script src="assets/js/super_admin_mysql_backup.js?v=20261221a"></script>
 <script src="assets/js/super_admin_cluster_guard.js?v=20261220b"></script>
 
 <!-- MASTER-MOBILE-APPLE-48: iOS 18 Bottom Tab Bar & More Sheet (hidden on desktop > 768px) -->

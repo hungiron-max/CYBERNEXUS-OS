@@ -1160,7 +1160,7 @@ Object.assign(Admin, {
             return;
         }
 
-        tbody.innerHTML = filtered.map(t => {
+        tbody.innerHTML = filtered.map((t, idx) => {
             const durSeconds = Number(t.duration_sec || t.duration || 180);
             const m = Math.floor(durSeconds / 60);
             const s = Math.floor(durSeconds % 60);
@@ -1168,7 +1168,7 @@ Object.assign(Admin, {
 
             return `
                 <tr class="hover:bg-slate-800/40 transition">
-                    <td class="p-2.5 font-mono text-slate-500">#${t.id}</td>
+                    <td class="p-2.5 font-mono text-slate-500">${idx + 1}</td>
                     <td class="p-2.5 font-bold text-white flex items-center gap-2">
                         <i class="fas fa-music text-teal-400 text-xs"></i>
                         <span class="truncate max-w-[200px]">${escapeHtml(t.title)}</span>
@@ -1184,6 +1184,9 @@ Object.assign(Admin, {
                         <button type="button" onclick="Admin.requestMediaTrack(${t.id})" class="btn-glass text-[10px] py-1 px-2 text-sky-300 hover:text-white" title="Phát bài này">
                             <i class="fas fa-play text-[9px]"></i> ${window.cnxT?window.cnxT('ui.adm_html.span_5f57eb43','Phát'):'Phát'}
                         </button>
+                        <button type="button" onclick="Admin.editMediaTrack(${t.id})" class="btn-glass text-[10px] py-1 px-2 text-amber-300 hover:text-white" title="Sửa tên, nghệ sĩ, thể loại">
+                            <i class="fas fa-pen text-[9px]"></i>
+                        </button>
                         <button type="button" onclick="Admin.deleteMediaTrack(${t.id})" class="btn-glass text-[10px] py-1 px-2 text-rose-400 hover:text-rose-300 border-rose-500/20" title="Xóa bài hát">
                             <i class="fas fa-trash-alt text-[9px]"></i>
                         </button>
@@ -1195,6 +1198,41 @@ Object.assign(Admin, {
 
     filterMediaManagerTable(kw) {
         this.renderMediaManagerTable();
+    },
+
+    async editMediaTrack(trackId) {
+        const track = (this.mediaCatalog || []).find(t => Number(t.id) === Number(trackId));
+        if (!track) return;
+        const newTitle = await (window.cnxPrompt ? window.cnxPrompt('Tên bài hát mới:', track.title || '') : prompt('Tên bài hát mới:', track.title || ''));
+        if (newTitle === null || !newTitle.trim()) return;
+        const newArtist = await (window.cnxPrompt ? window.cnxPrompt('Nghệ sĩ / Ca sĩ:', track.artist || 'Various Artists') : prompt('Nghệ sĩ / Ca sĩ:', track.artist || 'Various Artists'));
+        if (newArtist === null) return;
+        const newGenre = await (window.cnxPrompt ? window.cnxPrompt('Thể loại (Pop / Ballad / Sôi động / EDM / Êm dịu / Acoustic):', track.genre || 'Pop') : prompt('Thể loại:', track.genre || 'Pop'));
+        if (newGenre === null) return;
+        try {
+            const res = await fetch('/api/media/tracks/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: track.id,
+                    title: newTitle.trim(),
+                    artist: newArtist.trim() || 'Various Artists',
+                    genre: newGenre.trim() || track.genre || 'Pop',
+                    duration_sec: track.duration_sec || 210,
+                    file_path: track.file_path || ''
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                this.showToast(data.message || 'Đã cập nhật bài hát & đổi tên file!', 'success');
+                await this.loadMediaTracksCatalog();
+                this.renderMediaManagerTable();
+            } else {
+                this.showToast(data.message || 'Không cập nhật được bài hát', 'error');
+            }
+        } catch (e) {
+            this.showToast('Lỗi kết nối máy chủ', 'error');
+        }
     },
 
     ytPreviewMeta: null,
@@ -1652,7 +1690,7 @@ Object.assign(Admin, {
                     <td class="p-2 text-slate-400 truncate max-w-[140px]" title="${artist}">${artist}</td>
                     <td class="p-2 text-center font-mono text-slate-300">${sizeMb} MB</td>
                     <td class="p-2 text-center">
-                        <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                        <span id="upload-q-status-${idx}" class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
                             ${window.cnxT?window.cnxT('js.s_med.69bd3f50','Sẵn sàng'):'Sẵn sàng'}
                         </span>
                     </td>
@@ -1677,7 +1715,7 @@ Object.assign(Admin, {
         const progressBar = document.getElementById('media-upload-progress-bar');
         const percentText = document.getElementById('media-upload-percent-text');
         const statusText = document.getElementById('media-upload-status-text');
-        const genre = document.getElementById('media-batch-genre-select')?.value || 'Acoustic';
+        const genre = document.getElementById('media-batch-genre-select')?.value || 'auto';
 
         if (startBtn) {
             startBtn.disabled = true;
@@ -1685,66 +1723,83 @@ Object.assign(Admin, {
         }
         if (progressContainer) progressContainer.classList.remove('hidden');
 
-        const formData = new FormData();
-        this.selectedUploadFiles.forEach((file) => {
-            formData.append('audio_files[]', file);
-        });
-        formData.append('genre', genre);
+        const total = this.selectedUploadFiles.length;
+        let okCount = 0;
+        let failCount = 0;
 
-        try {
+        const uploadOne = (file, idx) => new Promise((resolve) => {
+            const stBadge = document.getElementById(`upload-q-status-${idx}`);
+            if (stBadge) {
+                stBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                stBadge.textContent = '⏳ Đang tải...';
+            }
+            const fd = new FormData();
+            fd.append('audio_files[]', file);
+            fd.append('genre', genre);
             const xhr = new XMLHttpRequest();
             xhr.open('POST', '/api/media/tracks/upload', true);
-
             xhr.upload.onprogress = (e) => {
-                if (e.lengthComputable) {
-                    const percent = Math.round((e.loaded / e.total) * 100);
-                    if (progressBar) progressBar.style.width = `${percent}%`;
-                    if (percentText) percentText.textContent = `${percent}%`;
-                    if (statusText) statusText.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i> Đang tải lên ${this.selectedUploadFiles.length} ${window.cnxT?window.cnxT('js.s_med.1769ead9','bài hát ('):'bài hát ('}${percent}%)...`;
-                }
+                if (!e.lengthComputable) return;
+                const filePct = e.loaded / e.total;
+                const totalPct = Math.min(99, Math.round(((idx + filePct) / total) * 100));
+                if (progressBar) progressBar.style.width = `${totalPct}%`;
+                if (percentText) percentText.textContent = `${totalPct}%`;
+                if (statusText) statusText.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i> Đang xử lý bài ${idx + 1}/${total}: ${escapeHtml(file.name)} (${Math.round(filePct * 100)}%)`;
             };
-
-            xhr.onload = async () => {
-                if (xhr.status === 200) {
-                    try {
-                        const data = JSON.parse(xhr.responseText);
-                        if (data.success) {
-                            this.showToast(data.message || `${window.cnxT?window.cnxT('js.s_med.67d2bace','Đã tải lên thành công'):'Đã tải lên thành công'} ${this.selectedUploadFiles.length} ${window.cnxT?window.cnxT('js.s_med.8509a8bf','bài hát!'):'bài hát!'}`, 'success');
-                            this.selectedUploadFiles = [];
-                            this.closeUploadMediaModal();
-                            await this.loadMediaTracksCatalog();
-                            this.renderMediaManagerTable();
-                        } else {
-                            this.showToast(data.message || (window.cnxT?window.cnxT('js.s_med.61927797','Lỗi khi tải lên file nhạc'):'Lỗi khi tải lên file nhạc'), 'error');
-                        }
-                    } catch (e) {
-                        this.showToast((window.cnxT?window.cnxT('js.s_med.0fcbe22f','Đã tải lên bài hát thành công!'):'Đã tải lên bài hát thành công!'), 'success');
-                        this.selectedUploadFiles = [];
-                        this.closeUploadMediaModal();
-                        await this.loadMediaTracksCatalog();
-                        this.renderMediaManagerTable();
+            xhr.onload = () => {
+                let ok = false;
+                let msg = '';
+                try {
+                    const d = JSON.parse(xhr.responseText || '{}');
+                    ok = xhr.status === 200 && Boolean(d.success);
+                    msg = d.message || '';
+                } catch (_) {}
+                if (stBadge) {
+                    if (ok) {
+                        stBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+                        stBadge.textContent = '✅ Đã nạp';
+                    } else {
+                        stBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                        stBadge.textContent = msg ? `✕ ${msg}` : `✕ Lỗi (${xhr.status || 'network'})`;
+                        if (msg) stBadge.title = msg;
                     }
-                } else {
-                    this.showToast(`${window.cnxT?window.cnxT('js.s_med.5206cfd7','Lỗi HTTP'):'Lỗi HTTP'} ${xhr.status} ${window.cnxT?window.cnxT('js.s_med.a2e21f57','khi tải lên bài hát'):'khi tải lên bài hát'}`, 'error');
                 }
-                if (startBtn) {
-                    startBtn.disabled = false;
-                    startBtn.innerHTML = (window.cnxT?window.cnxT('js.s_med.e60339ef','<i class="fas fa-cloud-arrow-up mr-1"></i> Bắt Đầu Tải Lên Tất Cả'):'<i class="fas fa-cloud-arrow-up mr-1"></i> Bắt Đầu Tải Lên Tất Cả');
-                }
+                resolve(ok);
             };
-
             xhr.onerror = () => {
-                this.showToast((window.cnxT?window.cnxT('js.s_med.3bd6957d','Lỗi kết nối khi tải lên bài hát'):'Lỗi kết nối khi tải lên bài hát'), 'error');
-                if (startBtn) {
-                    startBtn.disabled = false;
-                    startBtn.innerHTML = (window.cnxT?window.cnxT('js.s_med.e60339ef','<i class="fas fa-cloud-arrow-up mr-1"></i> Bắt Đầu Tải Lên Tất Cả'):'<i class="fas fa-cloud-arrow-up mr-1"></i> Bắt Đầu Tải Lên Tất Cả');
+                if (stBadge) {
+                    stBadge.className = 'px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                    stBadge.textContent = '✕ Lỗi mạng';
                 }
+                resolve(false);
             };
+            xhr.send(fd);
+        });
 
-            xhr.send(formData);
+        try {
+            for (let i = 0; i < total; i++) {
+                const ok = await uploadOne(this.selectedUploadFiles[i], i);
+                if (ok) okCount++; else failCount++;
+                const donePct = Math.round(((i + 1) / total) * 100);
+                if (progressBar) progressBar.style.width = `${donePct}%`;
+                if (percentText) percentText.textContent = `${donePct}%`;
+                if (statusText) statusText.textContent = `Đã xong ${i + 1}/${total} bài (Thành công: ${okCount}, Lỗi: ${failCount})`;
+            }
+            if (okCount > 0) {
+                await this.loadMediaTracksCatalog();
+                this.renderMediaManagerTable();
+            }
+            if (failCount === 0) {
+                this.showToast(`✅ Đã tải lên thành công ${okCount}/${total} bài hát!`, 'success');
+                this.selectedUploadFiles = [];
+                this.closeUploadMediaModal();
+            } else {
+                this.showToast(`Hoàn tất: ${okCount} bài thành công, ${failCount} bài lỗi.`, okCount > 0 ? 'warning' : 'error');
+            }
         } catch (err) {
             console.error('startBatchUpload error:', err);
-            this.showToast((window.cnxT?window.cnxT('js.s_med.6b1398c9','Lỗi gửi dữ liệu lên máy chủ'):'Lỗi gửi dữ liệu lên máy chủ'), 'error');
+            this.showToast('Lỗi gửi dữ liệu lên máy chủ', 'error');
+        } finally {
             if (startBtn) {
                 startBtn.disabled = false;
                 startBtn.innerHTML = (window.cnxT?window.cnxT('js.s_med.e60339ef','<i class="fas fa-cloud-arrow-up mr-1"></i> Bắt Đầu Tải Lên Tất Cả'):'<i class="fas fa-cloud-arrow-up mr-1"></i> Bắt Đầu Tải Lên Tất Cả');

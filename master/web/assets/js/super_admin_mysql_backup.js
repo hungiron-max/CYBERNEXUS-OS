@@ -189,7 +189,8 @@
             const limit = fromVps ? 180 : 60;
             this._pollTimer = setInterval(async () => {
                 elapsed += 1.5;
-                if (!document.getElementById('sa-mysql-backup-modal') || elapsed > limit) {
+                const alive = document.getElementById('sa-mysql-backup-modal') || document.getElementById('mb-log');
+                if (!alive || elapsed > limit) {
                     clearInterval(this._pollTimer);
                     this._pollTimer = null;
                     if (elapsed > limit) this.setLog(`⚠️ Hết thời gian chờ phản hồi (${limit}s) — ${fromVps ? 'Kiểm tra kết nối tới VPS Master.' : 'Nếu quán đang nối VPS thì bấm nút "Từ VPS".'}`, false);

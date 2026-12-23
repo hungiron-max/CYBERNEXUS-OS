@@ -1,6 +1,6 @@
 {
   "auto_publish": true,
-  "created_at": "2026-12-20 09:01:51",
+  "created_at": "2026-12-21 19:29:35",
   "files": [
     "CyberNexus_Control_Center.exe",
     "cybernexus_slave.exe",
@@ -11,6 +11,7 @@
     "modules/libmod_network_qos.dll",
     "modules/libmod_network_qos.dll.sig",
     "tools/send_web_push.js",
+    "web/admin-manifest.json",
     "web/admin.html",
     "web/admin_mobile.html",
     "web/attendance.html",
@@ -52,11 +53,17 @@
     "web/assets/css/theme.css",
     "web/assets/css/waiter-cs.css",
     "web/assets/css/wifi_portal.css",
+    "web/assets/images/admin-icon-192.png",
+    "web/assets/images/admin-icon-512.png",
+    "web/assets/images/apple-touch-admin.png",
     "web/assets/images/apple-touch-cn.png",
+    "web/assets/images/apple-touch-staff.png",
     "web/assets/images/customer-app-icon.svg",
     "web/assets/images/favicon-cn-192.png",
     "web/assets/images/favicon-cn-512.png",
     "web/assets/images/favicon-cn.png",
+    "web/assets/images/staff-icon-192.png",
+    "web/assets/images/staff-icon-512.png",
     "web/assets/images/wifi-bg.jpg",
     "web/assets/images/dishes/bm001_banh_mi.jpg",
     "web/assets/images/dishes/bm002_banh_mi_chao.jpg",
@@ -187,16 +194,16 @@
     "locales/en.json",
     "locales/vi.json"
   ],
-  "notes": "Giao dien Kho & Nhap kho Mobile chuan Apple, chong trung ten/ma nguyen lieu va gop ma trung; dieu khien Jukebox tu xa tren mobile; sua goi them mon sau thanh toan len KDS Bep.",
+  "notes": "Fix admin login redirect, remove kiosk footer on login, SetupStub upgrade/fresh prompt",
   "pushed_stores": [
     "ALL"
   ],
-  "release_date": "2026-12-20 09:01:51",
-  "release_notes": "Giao dien Kho & Nhap kho Mobile chuan Apple, chong trung ten/ma nguyen lieu va gop ma trung; dieu khien Jukebox tu xa tren mobile; sua goi them mon sau thanh toan len KDS Bep.",
+  "release_date": "2026-12-21 19:29:35",
+  "release_notes": "Fix admin login redirect, remove kiosk footer on login, SetupStub upgrade/fresh prompt",
   "release_status": "published",
-  "sha256": "57f3c3709cae80c06d0b4c2f5c8e9f1059ebead663e14446f2e55ae6b84536b8",
-  "size_bytes": 23345272,
+  "sha256": "5a0d137d9073da41051a11ff362d8f7201b190601f58e992cb897e8f972ac841",
+  "size_bytes": 26523989,
   "target_tenant": "",
-  "title": "Mobile Inventory, Jukebox Remote & Anti-Duplicate Materials",
-  "version": "2026.12.20.01"
+  "title": "CyberNexus OS v2026.12.21.03",
+  "version": "2026.12.21.03"
 }

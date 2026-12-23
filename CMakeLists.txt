@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.16)
 project(CYBERNEXUS_OS LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -22,7 +22,9 @@ include_directories(
 if(MSVC)
     add_compile_options(/O2 /EHsc /utf-8 /wd4996)
 else()
-    add_compile_options(-Wall -O3)
+    set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
+    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+    add_compile_options(-Wall -O2)
     if(MINGW)
         add_link_options(-static -static-libgcc -static-libstdc++)
     endif()
@@ -54,6 +56,8 @@ set(MASTER_SRCS
 
 add_executable(cybernexus_master ${MASTER_SRCS})
 target_compile_definitions(cybernexus_master PRIVATE CYBERNEXUS_ROLE_MASTER=1 CPPHTTPLIB_OPENSSL_SUPPORT=1)
+set_source_files_properties(shared/src/sqlite3.c shared/src/pos_bcrypt.c PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+target_precompile_headers(cybernexus_master PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/master/src/master_pch.hpp")
 
 if(WIN32)
     target_sources(cybernexus_master PRIVATE launcher/icons/master_app.rc)
@@ -114,7 +118,8 @@ if(WIN32)
         launcher/CyberNexusControlCenter.cpp
         launcher/icons/store_app.rc
     )
-    target_link_libraries(CyberNexus_Control_Center PRIVATE ws2_32 crypt32 bcrypt wsock32 iphlpapi shell32 psapi)
+    target_compile_definitions(CyberNexus_Control_Center PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT=1)
+    target_link_libraries(CyberNexus_Control_Center PRIVATE ssl crypto ws2_32 crypt32 bcrypt wsock32 iphlpapi shell32 psapi)
     if(MINGW)
         target_link_options(CyberNexus_Control_Center PRIVATE -municode -mwindows -static -static-libgcc -static-libstdc++)
     endif()
@@ -131,7 +136,8 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/master_launcher"
         OUTPUT_NAME "CyberNexus_Control_Center"
     )
-    target_link_libraries(CyberNexus_Control_Center_Master PRIVATE ws2_32 crypt32 bcrypt wsock32 iphlpapi shell32 psapi)
+    target_compile_definitions(CyberNexus_Control_Center_Master PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT=1)
+    target_link_libraries(CyberNexus_Control_Center_Master PRIVATE ssl crypto ws2_32 crypt32 bcrypt wsock32 iphlpapi shell32 psapi)
     if(MINGW)
         target_link_options(CyberNexus_Control_Center_Master PRIVATE -municode -mwindows -static -static-libgcc -static-libstdc++)
     endif()

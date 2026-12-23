@@ -42,10 +42,13 @@ master/dr_backups/
 master/uploads/
 master/updates/archive/
 master/updates/patch_latest.zip
+Update-IP*-iNET.ps1
 master_lab/
 slave/backups/
 slave/uploads/
 slave/database/
+slave/assets/media/*.mp3
+slave/web/assets/media/*.mp3
 
 # Secrets, Keys, SSL Certificates & Local Runtime Configs
 *.key

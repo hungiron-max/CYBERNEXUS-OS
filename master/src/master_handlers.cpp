@@ -47,7 +47,7 @@ static void ensureSaSessionTable(Database& db) {
                 "user_json TEXT NOT NULL, "
                 "login_ip TEXT DEFAULT '', "
                 "created_at TEXT DEFAULT (datetime('now','localtime')), "
-                "expires_at TEXT DEFAULT (datetime('now','localtime','+30 days'))"
+                "expires_at TEXT DEFAULT (datetime('now','localtime','+8 hours'))"
                 ")"
             );
         } catch (...) {}
@@ -926,20 +926,38 @@ static std::string computeTotpAtStep(const std::string& secretB32, int64_t step)
     return std::string(buf);
 }
 
-static bool verifyTotpCode(const std::string& secretB32, const std::string& code, int window = 1) {
+static std::mutex g_totpReplayMtx;
+static std::unordered_map<int64_t, int64_t> g_totpLastStep;
+
+static bool verifyTotpCode(const std::string& secretB32, const std::string& code, int window = 1, int64_t* matchedStep = nullptr) {
     std::string clean;
     for (char c : code) if (c >= '0' && c <= '9') clean.push_back(c);
     if (clean.size() != 6 || secretB32.empty()) return false;
     int64_t nowStep = static_cast<int64_t>(std::time(nullptr)) / 30;
     for (int d = -window; d <= window; ++d) {
-        if (computeTotpAtStep(secretB32, nowStep + d) == clean) return true;
+        if (computeTotpAtStep(secretB32, nowStep + d) == clean) {
+            if (matchedStep) *matchedStep = nowStep + d;
+            return true;
+        }
     }
     return false;
 }
 
+static bool consumeTotpReplayGuard(int64_t staffId, int64_t step) {
+    if (staffId <= 0) return true;
+    std::lock_guard<std::mutex> lk(g_totpReplayMtx);
+    auto it = g_totpLastStep.find(staffId);
+    if (it != g_totpLastStep.end() && step <= it->second) return false;
+    g_totpLastStep[staffId] = step;
+    return true;
+}
+
 bool MasterDetail::verifyTotpOrRecovery(Database& db, int64_t staffId, const std::string& secretB32,
                                  const std::string& recJsonStr, const std::string& inputCode) {
-    if (verifyTotpCode(secretB32, inputCode, 1)) return true;
+    int64_t matchedStep = 0;
+    if (verifyTotpCode(secretB32, inputCode, 1, &matchedStep)) {
+        return consumeTotpReplayGuard(staffId, matchedStep);
+    }
     std::string clean = inputCode;
     clean.erase(std::remove_if(clean.begin(), clean.end(), [](unsigned char c){ return std::isspace(c); }), clean.end());
     if (clean.empty()) return false;
@@ -2776,10 +2794,8 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 std::string user = getString(body, "username");
                 if (user.empty()) user = getString(body, "user");
                 std::string pass = getString(body, "password");
-                if (user.empty() || pass.empty()) {
-                    sendJson(res, {{"success", false}, {"message", "Vui lòng nhập tên đăng nhập và mật khẩu!"}}, 400);
-                    return;
-                }
+                std::string loginMode = getString(body, "login_mode", "password");
+                std::string totpCodeIn = getString(body, "totp_code");
 
                 std::string clientIp = req.get_header_value("X-Forwarded-For");
                 if (clientIp.empty()) clientIp = req.remote_addr;
@@ -2787,6 +2803,73 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 std::string lowerU = user;
                 std::transform(lowerU.begin(), lowerU.end(), lowerU.begin(), ::tolower);
                 std::string rlKey = clientIp + ":" + lowerU;
+
+                if (loginMode == "totp_only") {
+                    if (user.empty() || totpCodeIn.empty()) {
+                        sendJson(res, {{"success", false}, {"message", "Vui lòng nhập tên đăng nhập và mã 2FA 6 số!"}}, 400);
+                        return;
+                    }
+                    int retryAfter2fa = 0;
+                    if (SaleApp::Security::RateLimiter::instance().isLocked("master_auth_2fa", rlKey, retryAfter2fa)) {
+                        sendJson(res, {
+                            {"success", false},
+                            {"code", "AUTH_RATE_LIMITED"},
+                            {"retry_after", retryAfter2fa},
+                            {"message", "Tạm khóa đăng nhập 2FA do nhập sai quá 3 lần. Thử lại sau " + std::to_string(retryAfter2fa) + " giây."}
+                        }, 429);
+                        return;
+                    }
+                    auto staffRow = db.queryRow("SELECT * FROM saas_staff_users WHERE LOWER(username) = LOWER(:u) AND status = 'active' LIMIT 1", {{":u", user}});
+                    if (staffRow.is_null() || normalizeSaRole(getString(staffRow, "role", "staff")) == "reseller") {
+                        SaleApp::Security::RateLimiter::instance().recordFailure("master_auth_2fa", rlKey, 3, 900, 900);
+                        sendJson(res, {{"success", false}, {"message", "Tài khoản không tồn tại hoặc không hỗ trợ đăng nhập 2FA nhanh!"}}, 401);
+                        return;
+                    }
+                    int64_t sId = getInt(staffRow, "id", 0);
+                    int totpEnabled = static_cast<int>(getInt(staffRow, "totp_enabled", 0));
+                    std::string totpSecret = getString(staffRow, "totp_secret", "");
+                    if (totpEnabled != 1 || totpSecret.empty()) {
+                        sendJson(res, {{"success", false}, {"message", "Tài khoản này chưa bật 2FA. Vui lòng đăng nhập bằng Mật khẩu!"}}, 400);
+                        return;
+                    }
+                    if (!verifyTotpOrRecovery(db, sId, totpSecret, getString(staffRow, "totp_recovery_codes", "[]"), totpCodeIn)) {
+                        SaleApp::Security::RateLimiter::instance().recordFailure("master_auth_2fa", rlKey, 3, 900, 900);
+                        recordAuditLog(db, sId, user, "unknown", "AUTH_FAILED_2FA", "SYSTEM", "Đăng nhập nhanh 2FA thất bại: sai mã hoặc mã đã sử dụng", "{}", req.remote_addr);
+                        sendJson(res, {{"success", false}, {"message", "Mã 2FA không đúng, đã hết hạn hoặc vừa được sử dụng!"}}, 401);
+                        return;
+                    }
+                    SaleApp::Security::RateLimiter::instance().clearFailures("master_auth_2fa", rlKey);
+                    int64_t sResellerId = getInt(staffRow, "reseller_id", 0);
+                    std::string sUser = getString(staffRow, "username", user);
+                    std::string sRole = normalizeSaRole(getString(staffRow, "role", "staff"));
+                    std::string sDept = getString(staffRow, "department", "Bộ Phận");
+                    std::string sFull = getString(staffRow, "fullname", sUser);
+                    std::string sPerms = getString(staffRow, "permissions", "[]");
+                    db.execute("UPDATE saas_staff_users SET last_login_at = datetime('now') WHERE id = :id", {{":id", sId}});
+                    recordAuditLog(db, sId, sUser, sRole, "AUTH_LOGIN_2FA", "SYSTEM", "Đăng nhập nhanh bằng 2FA thành công (" + sDept + ")", "{}", req.remote_addr);
+                    std::string token = generateSaToken();
+                    res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 28800));
+                    json permsJson = json::array();
+                    try { permsJson = json::parse(sPerms); } catch (...) {}
+                    json userObj = {{"id", sId}, {"reseller_id", sResellerId}, {"username", sUser}, {"fullname", sFull}, {"role", sRole}, {"department", sDept}, {"permissions", permsJson}};
+                    {
+                        std::lock_guard<std::mutex> lk(g_saSessionMtx);
+                        g_saSessions[token] = userObj;
+                    }
+                    try {
+                        ensureSaSessionTable(db);
+                        db.execute("INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip, expires_at) VALUES (:t, :uid, :un, :uj, :ip, datetime('now','localtime','+8 hours'))",
+                            {{":t", token}, {":uid", sId}, {":un", sUser}, {":uj", userObj.dump()}, {":ip", req.remote_addr}});
+                    } catch (...) {}
+                    sendJson(res, {{"success", true}, {"message", "Đăng nhập 2FA thành công!"}, {"token", token}, {"user", userObj}, {"redirect", "super_admin.html"}});
+                    return;
+                }
+
+                if (user.empty() || pass.empty()) {
+                    sendJson(res, {{"success", false}, {"message", "Vui lòng nhập tên đăng nhập và mật khẩu!"}}, 400);
+                    return;
+                }
+
                 int retryAfter = 0;
                 if (SaleApp::Security::RateLimiter::instance().isLocked("master_auth", rlKey, retryAfter)) {
                     sendJson(res, {
@@ -2840,7 +2923,7 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         recordAuditLog(db, sId, sUser, sRole, "AUTH_LOGIN", "SYSTEM", "Đăng nhập thành công vào Trung Tâm Chỉ Huy SuperAdmin (" + sDept + ")", "{}", req.remote_addr);
 
                         std::string token = generateSaToken();
-                        res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 2592000));
+                        res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 28800));
 
                         json permsJson = json::array();
                         try { permsJson = json::parse(sPerms); } catch (...) {}
@@ -2860,8 +2943,8 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                         try {
                             ensureSaSessionTable(db);
                             db.execute(
-                                "INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip) "
-                                "VALUES (:t, :uid, :un, :uj, :ip)",
+                                "INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip, expires_at) "
+                                "VALUES (:t, :uid, :un, :uj, :ip, datetime('now','localtime','+8 hours'))",
                                 {{":t", token}, {":uid", sId}, {":un", sUser}, {":uj", userObj.dump()}, {":ip", req.remote_addr}}
                             );
                         } catch (...) {}
@@ -2905,10 +2988,25 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                 }
 
                 if (valid) {
+                    // Enforce 2FA even when authenticated via fallback saas_settings if superadmin has 2FA enabled in saas_staff_users
+                    auto saStaffRow = db.queryRow("SELECT id, COALESCE(totp_enabled,0) AS totp_enabled, COALESCE(totp_secret,'') AS totp_secret, COALESCE(totp_recovery_codes,'[]') AS totp_recovery_codes FROM saas_staff_users WHERE LOWER(username) = LOWER(:u) AND status = 'active' LIMIT 1", {{":u", user}});
+                    if (!saStaffRow.is_null() && static_cast<int>(getInt(saStaffRow, "totp_enabled", 0)) == 1 && !getString(saStaffRow, "totp_secret").empty()) {
+                        int64_t saSid = getInt(saStaffRow, "id", 1);
+                        std::string totpCode = getString(body, "totp_code");
+                        if (totpCode.empty()) {
+                            sendJson(res, {{"success", true}, {"requires_2fa", true}, {"message", "Vui lòng nhập mã 6 số từ Microsoft Authenticator!"}});
+                            return;
+                        }
+                        if (!verifyTotpOrRecovery(db, saSid, getString(saStaffRow, "totp_secret"), getString(saStaffRow, "totp_recovery_codes", "[]"), totpCode)) {
+                            SaleApp::Security::RateLimiter::instance().recordFailure("master_auth", rlKey, 5, 300, 300);
+                            sendJson(res, {{"success", false}, {"requires_2fa", true}, {"message", "Mã 2FA không đúng hoặc đã hết hạn!"}}, 401);
+                            return;
+                        }
+                    }
                     SaleApp::Security::RateLimiter::instance().clearFailures("master_auth", rlKey);
                     recordAuditLog(db, 1, user, "super_admin", "AUTH_LOGIN", "SYSTEM", "Đăng nhập thành công SuperAdmin Quản Trị Tối Cao", "{}", req.remote_addr);
                     std::string token = generateSaToken();
-                    res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 2592000));
+                    res.set_header("Set-Cookie", buildSaCookieHeader(req, token, 28800));
                     json userObj = {
                         {"id", 1},
                         {"username", user},
@@ -2924,8 +3022,8 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
                     try {
                         ensureSaSessionTable(db);
                         db.execute(
-                            "INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip) "
-                            "VALUES (:t, 1, :un, :uj, :ip)",
+                            "INSERT OR REPLACE INTO sa_sessions (token, user_id, username, user_json, login_ip, expires_at) "
+                            "VALUES (:t, 1, :un, :uj, :ip, datetime('now','localtime','+8 hours'))",
                             {{":t", token}, {":un", user}, {":uj", userObj.dump()}, {":ip", req.remote_addr}}
                         );
                     } catch (...) {}
@@ -3642,18 +3740,108 @@ void MasterHandlers::handleSuperAdmin(const httplib::Request& req, httplib::Resp
             }
 
             if (action == "change_password") {
-                std::string newPass = getString(body, "new_password");
-                if (newPass.length() < 6) {
-                    sendJson(res, {{"success", false}, {"message", "Mật khẩu phải có ít nhất 6 ký tự!"}}, 400);
+                json su = getSaSessionUser(req);
+                if (su.is_null() || !su.is_object() || su.value("role", "") == "reseller") {
+                    sendJson(res, {{"success", false}, {"message", "Không có quyền thực hiện thao tác này!"}}, 403);
                     return;
                 }
+                int64_t suId = su.value("id", int64_t(1));
+                std::string suUser = su.value("username", std::string("superadmin"));
+                std::string suRole = su.value("role", std::string("super_admin"));
+                std::string currentPass = getString(body, "current_password");
+                std::string newPass = getString(body, "new_password");
+                std::string confirmPass = getString(body, "confirm_password");
+                std::string totpCode = getString(body, "totp_code");
+                bool use2faReset = body.contains("use_2fa_reset") && body["use_2fa_reset"].is_boolean() && body["use_2fa_reset"].get<bool>();
+
+                if (newPass.length() < 8) {
+                    sendJson(res, {{"success", false}, {"message", "Mật khẩu mới phải có ít nhất 8 ký tự!"}}, 400);
+                    return;
+                }
+                if (!confirmPass.empty() && confirmPass != newPass) {
+                    sendJson(res, {{"success", false}, {"message", "Xác nhận mật khẩu mới không khớp!"}}, 400);
+                    return;
+                }
+
+                auto staffRow = db.queryRow("SELECT id, username, COALESCE(password_hash,'') AS password_hash, COALESCE(totp_enabled,0) AS totp_enabled, COALESCE(totp_secret,'') AS totp_secret, COALESCE(totp_recovery_codes,'[]') AS totp_recovery_codes FROM saas_staff_users WHERE id = :id LIMIT 1", {{":id", suId}});
+                int totpEnabled = staffRow.is_null() ? 0 : static_cast<int>(getInt(staffRow, "totp_enabled", 0));
+                std::string totpSecret = staffRow.is_null() ? "" : getString(staffRow, "totp_secret");
+                std::string totpRec = staffRow.is_null() ? "[]" : getString(staffRow, "totp_recovery_codes", "[]");
+
+                if (use2faReset) {
+                    if (totpEnabled != 1 || totpSecret.empty()) {
+                        sendJson(res, {{"success", false}, {"message", "Tài khoản chưa bật 2FA, không thể khôi phục bằng mã 2FA!"}}, 400);
+                        return;
+                    }
+                    if (totpCode.empty() || !verifyTotpOrRecovery(db, suId, totpSecret, totpRec, totpCode)) {
+                        sendJson(res, {{"success", false}, {"message", "Mã xác thực 2FA không đúng hoặc đã hết hạn!"}}, 401);
+                        return;
+                    }
+                } else {
+                    if (currentPass.empty()) {
+                        sendJson(res, {{"success", false}, {"message", "Vui lòng nhập mật khẩu hiện tại!"}}, 400);
+                        return;
+                    }
+                    bool curOk = false;
+                    std::string staffHash = staffRow.is_null() ? "" : getString(staffRow, "password_hash");
+                    if (!staffHash.empty()) {
+                        curOk = (currentPass == staffHash) || (pos_bcrypt_checkpw(currentPass.c_str(), staffHash.c_str()) == 0);
+                    }
+                    std::string lowerSu = suUser;
+                    std::transform(lowerSu.begin(), lowerSu.end(), lowerSu.begin(), ::tolower);
+                    if (!curOk && (suId == 1 || lowerSu == "superadmin")) {
+                        auto hashRow = db.queryRow("SELECT setting_value FROM saas_settings WHERE setting_key = 'super_admin_password_hash' LIMIT 1");
+                        std::string saHash = hashRow.is_null() ? "" : hashRow.value("setting_value", "");
+                        if (!saHash.empty()) {
+                            curOk = (pos_bcrypt_checkpw(currentPass.c_str(), saHash.c_str()) == 0);
+                        } else if (staffHash.empty() && currentPass == "superadmin") {
+                            curOk = true;
+                        }
+                    }
+                    if (!curOk) {
+                        sendJson(res, {{"success", false}, {"message", "Mật khẩu hiện tại không chính xác!"}}, 401);
+                        return;
+                    }
+                    if (totpEnabled == 1 && !totpSecret.empty()) {
+                        if (totpCode.empty() || !verifyTotpOrRecovery(db, suId, totpSecret, totpRec, totpCode)) {
+                            sendJson(res, {{"success", false}, {"requires_2fa", true}, {"message", "Vui lòng nhập đúng mã 6 số 2FA để xác nhận đổi mật khẩu!"}}, 401);
+                            return;
+                        }
+                    }
+                }
+
                 std::string hashed = AuthService::hashPassword(newPass);
-                db.execute(
-                    "INSERT INTO saas_settings (setting_key, setting_value) VALUES ('super_admin_password_hash', :v) "
-                    "ON CONFLICT(setting_key) DO UPDATE SET setting_value = :v",
-                    {{":v", hashed}}
-                );
-                sendJson(res, {{"success", true}, {"message", "Đã đổi mật khẩu Super Admin thành công!"}});
+                if (!staffRow.is_null()) {
+                    db.execute("UPDATE saas_staff_users SET password_hash = :h WHERE id = :id", {{":h", hashed}, {":id", suId}});
+                }
+                std::string lowerSu = suUser;
+                std::transform(lowerSu.begin(), lowerSu.end(), lowerSu.begin(), ::tolower);
+                if (suId == 1 || lowerSu == "superadmin") {
+                    db.execute(
+                        "INSERT INTO saas_settings (setting_key, setting_value) VALUES ('super_admin_password_hash', :v) "
+                        "ON CONFLICT(setting_key) DO UPDATE SET setting_value = :v",
+                        {{":v", hashed}}
+                    );
+                }
+                // Revoke all other active sessions for this user
+                std::string curTok = extractSaToken(req);
+                {
+                    std::lock_guard<std::mutex> lk(g_saSessionMtx);
+                    for (auto it = g_saSessions.begin(); it != g_saSessions.end(); ) {
+                        if (it->first != curTok && it->second.value("id", int64_t(-1)) == suId) {
+                            it = g_saSessions.erase(it);
+                        } else {
+                            ++it;
+                        }
+                    }
+                }
+                try {
+                    ensureSaSessionTable(db);
+                    db.execute("DELETE FROM sa_sessions WHERE user_id = :uid AND token != :t", {{":uid", suId}, {":t", curTok}});
+                } catch (...) {}
+
+                recordAuditLog(db, suId, suUser, suRole, "CHANGE_PASSWORD", "SYSTEM", "Đổi mật khẩu tài khoản quản trị và thu hồi các phiên cũ", "{}", req.remote_addr);
+                sendJson(res, {{"success", true}, {"message", "Đã đổi mật khẩu an toàn và đăng xuất các thiết bị khác!"}});
                 return;
             }
 
@@ -7375,8 +7563,18 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         int64_t tid = body.value("tenant_id", int64_t(0));
         std::string action = body.value("action", "status");
         if (tid <= 0) { sendJson(res, {{"success", false}, {"message", "Thiếu tenant_id!"}}, 400); return; }
-        auto tRow = db.queryRow("SELECT id, tenant_code, store_name, license_key, default_pin_enc, mysql_backup_enabled, mysql_schema, mysql_user, last_mysql_sync_at, last_mysql_sync_status, last_mysql_sync_summary, last_slave_db_stats FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", tid}});
+        auto tRow = db.queryRow("SELECT id, tenant_code, store_name, license_key, default_pin_enc, mysql_backup_enabled, mysql_schema, mysql_user, last_mysql_sync_at, last_mysql_sync_status, last_mysql_sync_summary, last_slave_db_stats, COALESCE(enabled_modules,'[]') AS enabled_modules, COALESCE(blocked_modules,'[]') AS blocked_modules FROM saas_tenants WHERE id = :id LIMIT 1", {{":id", tid}});
         if (tRow.is_null()) { sendJson(res, {{"success", false}, {"message", "Không tìm thấy quán!"}}, 404); return; }
+
+        auto hasCloudSyncBackup = [](const json& row) -> bool {
+            json en = json::array(), blk = json::array();
+            try { en = json::parse(row.value("enabled_modules", "[]"), nullptr, false); } catch (...) {}
+            try { blk = json::parse(row.value("blocked_modules", "[]"), nullptr, false); } catch (...) {}
+            bool inEn = false, inBlk = false;
+            if (en.is_array()) for (const auto& m : en) if (m.is_string() && m.get<std::string>() == "cloud_sync_backup") inEn = true;
+            if (blk.is_array()) for (const auto& m : blk) if (m.is_string() && m.get<std::string>() == "cloud_sync_backup") inBlk = true;
+            return inEn && !inBlk;
+        };
 
         std::string tCode = (tRow.contains("tenant_code") && tRow["tenant_code"].is_string()) ? tRow["tenant_code"].get<std::string>() : "store";
         std::string codeLower = tCode;
@@ -7415,6 +7613,10 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
                     prov = runMysqlWorker({"provision", "--host", host, "--port", port, "--user", user, "--password", pass, "--schema", schemaName, "--store-user", storeUser, "--store-pass", pin6});
                 }
                 if (!prov.value("success", false)) { sendJson(res, prov, 400); return; }
+                if (!hasCloudSyncBackup(tRow)) {
+                    sendJson(res, {{"success", false}, {"message", "Quán " + tCode + " chưa được bật module cloud_sync_backup trong Bản quyền! Vui lòng cấp quyền module này cho quán trước."}}, 400);
+                    return;
+                }
                 db.execute("UPDATE saas_tenants SET mysql_backup_enabled = 1, mysql_schema = :sc, mysql_user = :su WHERE id = :id",
                     {{":sc", prov.value("schema", schemaName)}, {":su", prov.value("mysql_user", storeUser + "@localhost")}, {":id", tid}});
                 sendJson(res, prov);
@@ -7431,7 +7633,15 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
                 sendJson(res, {{"success", false}, {"message", "Vui lòng BẬT chế độ sao lưu MySQL cho quán này trước khi đồng bộ!"}}, 400);
                 return;
             }
-            StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_DB_BACKUP", {{"schema", schemaName}}, true);
+            if (!hasCloudSyncBackup(tRow)) {
+                sendJson(res, {{"success", false}, {"message", "Quán " + tCode + " chưa được bật module cloud_sync_backup trong Bản quyền!"}}, 400);
+                return;
+            }
+            bool pushed = StoreTunnelManager::instance().enqueueCommand(tid, "SYNC_DB_BACKUP", {{"schema", schemaName}}, false);
+            if (!pushed) {
+                sendJson(res, {{"success", false}, {"message", "Quán " + tCode + " hiện đang Offline trên Master này. Nếu quán đang nối VPS, hãy bấm nút 'Từ VPS'."}}, 400);
+                return;
+            }
             db.execute("UPDATE saas_tenants SET last_mysql_sync_status = 'pending' WHERE id = :id", {{":id", tid}});
             sendJson(res, {{"success", true}, {"message", "Đã gửi lệnh ĐỒNG BỘ CSDL tức thì xuống quán " + tCode + " (chỉ quán này thực thi)."}});
             return;
@@ -7440,6 +7650,10 @@ void MasterHandlers::registerRoutes(httplib::Server& svr) {
         if (action == "sync_from_vps") {
             if (tRow.value("mysql_backup_enabled", 0) != 1) {
                 sendJson(res, {{"success", false}, {"message", "Vui lòng BẬT chế độ sao lưu MySQL cho quán này trước khi đồng bộ!"}}, 400);
+                return;
+            }
+            if (!hasCloudSyncBackup(tRow)) {
+                sendJson(res, {{"success", false}, {"message", "Quán " + tCode + " chưa được bật module cloud_sync_backup trong Bản quyền!"}}, 400);
                 return;
             }
             std::string vpsUrl = SaleApp::Config::AppConfig::instance().getVpsMasterUrl();

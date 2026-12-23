@@ -3745,6 +3745,189 @@ void ApiHandlers::handlePromotions(const httplib::Request& req, httplib::Respons
 // ==========================================
 // MEDIA TRACKS & JUKEBOX LIBRARY HANDLER
 // ==========================================
+static std::string decodeId3Text(const unsigned char* data, size_t len) {
+    if (!data || len == 0) return "";
+    unsigned char enc = data[0];
+    const unsigned char* p = data + 1;
+    size_t n = len - 1;
+    auto trimNulls = [](std::string s) {
+        while (!s.empty() && (s.back() == '\0' || s.back() == ' ')) s.pop_back();
+        size_t i = 0;
+        while (i < s.size() && (s[i] == '\0' || s[i] == ' ')) ++i;
+        return s.substr(i);
+    };
+    if (enc == 3) { // UTF-8
+        return trimNulls(std::string(reinterpret_cast<const char*>(p), n));
+    }
+    if (enc == 0) { // ISO-8859-1 -> UTF-8
+        std::string out;
+        for (size_t i = 0; i < n; ++i) {
+            unsigned char c = p[i];
+            if (c == 0) break;
+            if (c < 0x80) out.push_back(static_cast<char>(c));
+            else { out.push_back(static_cast<char>(0xC0 | (c >> 6))); out.push_back(static_cast<char>(0x80 | (c & 0x3F))); }
+        }
+        return trimNulls(out);
+    }
+    if ((enc == 1 || enc == 2) && n >= 2) { // UTF-16
+        bool le = (enc == 1 && p[0] == 0xFF && p[1] == 0xFE);
+        bool be = (enc == 2) || (enc == 1 && p[0] == 0xFE && p[1] == 0xFF);
+        size_t start = (enc == 1 && (le || be)) ? 2 : 0;
+        if (!le && !be) le = true;
+        std::string out;
+        for (size_t i = start; i + 1 < n; i += 2) {
+            uint16_t ch = le ? (p[i] | (p[i + 1] << 8)) : ((p[i] << 8) | p[i + 1]);
+            if (ch == 0) break;
+            if (ch < 0x80) out.push_back(static_cast<char>(ch));
+            else if (ch < 0x800) {
+                out.push_back(static_cast<char>(0xC0 | (ch >> 6)));
+                out.push_back(static_cast<char>(0x80 | (ch & 0x3F)));
+            } else {
+                out.push_back(static_cast<char>(0xE0 | (ch >> 12)));
+                out.push_back(static_cast<char>(0x80 | ((ch >> 6) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | (ch & 0x3F)));
+            }
+        }
+        return trimNulls(out);
+    }
+    return "";
+}
+
+static std::string cleanMediaText(std::string s) {
+    for (char& c : s) {
+        if (c == '_') c = ' ';
+    }
+    // Strip common download/lyric spam suffixes
+    static const std::regex spamRe(
+        R"(\s*(?:-?\s*320\s*lyrics.*|upload\s*b[oở]i.*|\(Official\s*(?:Music\s*)?Video\)|\(Lyrics?\)|\[Lyrics?\]).*$)",
+        std::regex_constants::icase
+    );
+    s = std::regex_replace(s, spamRe, "");
+    s = std::regex_replace(s, std::regex(R"(\s{2,})"), " ");
+    while (!s.empty() && (s.front() == ' ' || s.front() == '-')) s.erase(s.begin());
+    while (!s.empty() && (s.back() == ' ' || s.back() == '-')) s.pop_back();
+    return s;
+}
+
+static void extractMp3Metadata(const std::filesystem::path& fpath, std::string& outTitle, std::string& outArtist, std::string& outGenre, int64_t& outDurSec) {
+    outTitle.clear();
+    outArtist.clear();
+    outGenre.clear();
+    outDurSec = 210;
+    std::ifstream ifs(fpath, std::ios::binary);
+    if (!ifs.is_open()) return;
+    ifs.seekg(0, std::ios::end);
+    size_t fsize = static_cast<size_t>(ifs.tellg());
+    ifs.seekg(0, std::ios::beg);
+
+    size_t audioStart = 0;
+    unsigned char hdr[10]{};
+    if (fsize >= 10 && ifs.read(reinterpret_cast<char*>(hdr), 10) && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+        uint8_t ver = hdr[3];
+        size_t tagSize = ((hdr[6] & 0x7F) << 21) | ((hdr[7] & 0x7F) << 14) | ((hdr[8] & 0x7F) << 7) | (hdr[9] & 0x7F);
+        audioStart = std::min(fsize, 10 + tagSize);
+        size_t readLen = std::min<size_t>(tagSize, 65536);
+        std::vector<unsigned char> buf(readLen);
+        if (readLen > 0 && ifs.read(reinterpret_cast<char*>(buf.data()), readLen)) {
+            size_t pos = 0;
+            while (pos + 10 <= readLen && ver >= 3) {
+                if (buf[pos] == 0) break;
+                std::string fid(reinterpret_cast<const char*>(&buf[pos]), 4);
+                size_t fsz = (ver == 4)
+                    ? (((buf[pos + 4] & 0x7F) << 21) | ((buf[pos + 5] & 0x7F) << 14) | ((buf[pos + 6] & 0x7F) << 7) | (buf[pos + 7] & 0x7F))
+                    : ((buf[pos + 4] << 24) | (buf[pos + 5] << 16) | (buf[pos + 6] << 8) | buf[pos + 7]);
+                pos += 10;
+                if (fsz == 0 || pos + fsz > readLen) break;
+                if (fid == "TIT2" && outTitle.empty()) outTitle = decodeId3Text(&buf[pos], fsz);
+                else if (fid == "TPE1" && outArtist.empty()) outArtist = decodeId3Text(&buf[pos], fsz);
+                else if (fid == "TCON" && outGenre.empty()) outGenre = decodeId3Text(&buf[pos], fsz);
+                pos += fsz;
+            }
+        }
+    }
+
+    // Fallback ID3v1 at last 128 bytes
+    if ((outTitle.empty() || outArtist.empty()) && fsize >= 128) {
+        ifs.clear();
+        ifs.seekg(static_cast<std::streamoff>(fsize - 128), std::ios::beg);
+        char tag[128]{};
+        if (ifs.read(tag, 128) && tag[0] == 'T' && tag[1] == 'A' && tag[2] == 'G') {
+            auto read30 = [](const char* p) {
+                std::string s(p, 30);
+                while (!s.empty() && (s.back() == '\0' || s.back() == ' ')) s.pop_back();
+                return s;
+            };
+            if (outTitle.empty()) outTitle = read30(tag + 3);
+            if (outArtist.empty()) outArtist = read30(tag + 33);
+        }
+    }
+
+    // Estimate MP3 duration from first MPEG1 Layer III frame bitrate
+    ifs.clear();
+    ifs.seekg(static_cast<std::streamoff>(audioStart), std::ios::beg);
+    std::vector<unsigned char> scan(std::min<size_t>(fsize - audioStart, 8192));
+    if (scan.size() >= 4 && ifs.read(reinterpret_cast<char*>(scan.data()), scan.size())) {
+        static const int brTable[16] = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
+        for (size_t i = 0; i + 3 < scan.size(); ++i) {
+            if (scan[i] == 0xFF && (scan[i + 1] & 0xE0) == 0xE0) {
+                int verBits = (scan[i + 1] >> 3) & 0x03;
+                int brIdx = (scan[i + 2] >> 4) & 0x0F;
+                int kbps = (verBits == 3) ? brTable[brIdx] : (brIdx > 0 && brIdx < 15 ? 64 : 0);
+                if (kbps > 0 && fsize > audioStart) {
+                    outDurSec = std::max<int64_t>(10, static_cast<int64_t>(((fsize - audioStart) * 8.0) / (kbps * 1000.0)));
+                    break;
+                }
+            }
+        }
+    }
+}
+
+static std::string makeSafeMediaFilename(const std::string& title, const std::string& artist, const std::string& ext,
+                                         const std::filesystem::path& mediaDir, const std::string& currentFilename = "") {
+    std::string base = title;
+    if (!artist.empty() && artist != "Various Artists" && artist != "CyberNexus Artist" && artist != "Chưa rõ") {
+        base += " - " + artist;
+    }
+    std::string clean;
+    for (unsigned char c : base) {
+        if (c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+            clean.push_back('-');
+        } else if (c < 32) {
+            continue;
+        } else {
+            clean.push_back(static_cast<char>(c));
+        }
+    }
+    clean = std::regex_replace(clean, std::regex(R"(\s{2,})"), " ");
+    while (!clean.empty() && (clean.front() == ' ' || clean.front() == '.')) clean.erase(clean.begin());
+    while (!clean.empty() && (clean.back() == ' ' || clean.back() == '.')) clean.pop_back();
+    if (clean.empty()) clean = "track";
+    if (clean.size() > 110) clean = clean.substr(0, 110);
+
+    std::string dotExt = (!ext.empty() && ext[0] == '.') ? ext : ("." + (ext.empty() ? "mp3" : ext));
+    std::string candidate = clean + dotExt;
+    int seq = 2;
+    std::error_code ec;
+    while (candidate != currentFilename && std::filesystem::exists(mediaDir / std::filesystem::u8path(candidate), ec)) {
+        candidate = clean + " (" + std::to_string(seq++) + ")" + dotExt;
+    }
+    return candidate;
+}
+
+static void removeMediaFilesByRelPath(const std::string& relPathRaw) {
+    if (relPathRaw.empty()) return;
+    std::string fp = relPathRaw;
+    while (!fp.empty() && fp.front() == '/') fp.erase(fp.begin());
+    if (fp.rfind("assets/media/", 0) != 0 && fp.rfind("uploads/", 0) != 0) return;
+    if (fp.find("..") != std::string::npos) return;
+    auto& cfg = SaleApp::Config::AppConfig::instance();
+    std::error_code ec;
+    std::filesystem::path p1 = cfg.getBaseDir() / std::filesystem::u8path(fp);
+    std::filesystem::path p2 = cfg.getWebDir() / std::filesystem::u8path(fp);
+    if (std::filesystem::exists(p1, ec)) std::filesystem::remove(p1, ec);
+    if (std::filesystem::exists(p2, ec)) std::filesystem::remove(p2, ec);
+}
+
 static std::string classifyMusicGenre(const std::string& title, const std::string& artist, const std::string& filePath) {
     std::string combined = title + " " + artist + " " + filePath;
     std::string lower = combined;
@@ -3856,22 +4039,7 @@ void ApiHandlers::handleMediaTracks(const httplib::Request& req, httplib::Respon
                 }
 
                 size_t dotPos = filename.find_last_of('.');
-                std::string cleanName = (dotPos != std::string::npos) ? filename.substr(0, dotPos) : filename;
-                std::string saveFile = SaleApp::Security::UploadGuard::makeRandomUuidName("trk", vAud.ext);
-                fs::path targetPath;
-                std::string wErr;
-                if (!SaleApp::Security::UploadGuard::writeSafeFile(mediaDir, saveFile, file.content, targetPath, wErr)) {
-                    lastRejectErr = wErr;
-                    continue;
-                }
-
-                fs::path webMediaDir = SaleApp::Config::AppConfig::instance().getWebDir() / "assets" / "media";
-                try {
-                    fs::create_directories(webMediaDir);
-                    fs::copy_file(targetPath, webMediaDir / saveFile, fs::copy_options::overwrite_existing);
-                } catch (...) {}
-
-                std::string relPath = "assets/media/" + saveFile;
+                std::string cleanName = cleanMediaText((dotPos != std::string::npos) ? filename.substr(0, dotPos) : filename);
                 std::string parsedArtist = "Various Artists";
                 std::string parsedTitle = cleanName;
                 size_t dashPos = cleanName.find(" - ");
@@ -3879,13 +4047,44 @@ void ApiHandlers::handleMediaTracks(const httplib::Request& req, httplib::Respon
                     parsedArtist = cleanName.substr(0, dashPos);
                     parsedTitle = cleanName.substr(dashPos + 3);
                 }
-                std::string title = req.has_param("title") && !req.get_param_value("title").empty() ? req.get_param_value("title") : parsedTitle;
-                std::string artist = req.has_param("artist") && !req.get_param_value("artist").empty() ? req.get_param_value("artist") : parsedArtist;
+
+                // Write temp file first to inspect ID3 tag + duration, then rename to clean safe filename
+                std::string tmpName = SaleApp::Security::UploadGuard::makeRandomUuidName("tmp", vAud.ext);
+                fs::path tmpPath;
+                std::string wErr;
+                if (!SaleApp::Security::UploadGuard::writeSafeFile(mediaDir, tmpName, file.content, tmpPath, wErr)) {
+                    lastRejectErr = wErr;
+                    continue;
+                }
+
+                std::string id3Title, id3Artist, id3Genre;
+                int64_t duration = 210;
+                extractMp3Metadata(tmpPath, id3Title, id3Artist, id3Genre, duration);
+
+                std::string title = req.has_param("title") && !req.get_param_value("title").empty()
+                    ? req.get_param_value("title")
+                    : (!id3Title.empty() ? cleanMediaText(id3Title) : parsedTitle);
+                std::string artist = req.has_param("artist") && !req.get_param_value("artist").empty()
+                    ? req.get_param_value("artist")
+                    : (!id3Artist.empty() ? cleanMediaText(id3Artist) : parsedArtist);
                 std::string genre = req.has_param("genre") ? req.get_param_value("genre") : "";
                 if (genre.empty() || genre == "Lossless" || genre == "auto") {
-                    genre = classifyMusicGenre(title, artist, cleanName);
+                    if (!id3Genre.empty() && id3Genre != "Other" && id3Genre != "Unknown") {
+                        genre = classifyMusicGenre(id3Genre, "", "");
+                        if (genre == "Pop" && id3Genre.find("Pop") == std::string::npos && id3Genre.find("pop") == std::string::npos) {
+                            genre = id3Genre;
+                        }
+                    } else {
+                        genre = classifyMusicGenre(title, artist, cleanName);
+                    }
                 }
-                int64_t duration = 210;
+
+                std::string saveFile = makeSafeMediaFilename(title, artist, vAud.ext, mediaDir);
+                std::error_code ecRen;
+                fs::rename(tmpPath, mediaDir / fs::u8path(saveFile), ecRen);
+                if (ecRen) saveFile = tmpName;
+
+                std::string relPath = "assets/media/" + saveFile;
 
                 // Check if already in DB
                 auto check = db.queryRow("SELECT id FROM media_tracks WHERE file_path = :fp LIMIT 1", {{":fp", relPath}});
@@ -3938,6 +4137,34 @@ void ApiHandlers::handleMediaTracks(const httplib::Request& req, httplib::Respon
             }
 
             if (id > 0) {
+                auto oldRow = db.queryRow("SELECT file_path, COALESCE(source_type, 'local') as source_type FROM media_tracks WHERE id = :id LIMIT 1", {{":id", id}});
+                std::string oldPath = oldRow.is_null() ? "" : oldRow.value("file_path", "");
+                std::string srcType = oldRow.is_null() ? "local" : oldRow.value("source_type", "local");
+                if (filePath.empty()) filePath = oldPath;
+
+                // Rename physical local audio file when title/artist changes
+                if (srcType != "youtube" && !oldPath.empty() && oldPath.rfind("assets/media/", 0) == 0 && oldPath.find("..") == std::string::npos) {
+                    namespace fs = std::filesystem;
+                    fs::path mediaDir = SaleApp::Config::AppConfig::instance().getBaseDir() / "assets" / "media";
+                    fs::path webMediaDir = SaleApp::Config::AppConfig::instance().getWebDir() / "assets" / "media";
+                    std::string oldFn = fs::u8path(oldPath).filename().string();
+                    std::string ext = fs::u8path(oldPath).extension().string();
+                    std::string newFn = makeSafeMediaFilename(title, artist, ext, mediaDir, oldFn);
+                    if (newFn != oldFn) {
+                        std::error_code ec;
+                        fs::path pOld = mediaDir / fs::u8path(oldFn);
+                        fs::path pNew = mediaDir / fs::u8path(newFn);
+                        if (fs::exists(pOld, ec)) {
+                            fs::rename(pOld, pNew, ec);
+                            if (!ec) {
+                                filePath = "assets/media/" + newFn;
+                                fs::path wOld = webMediaDir / fs::u8path(oldFn);
+                                if (fs::exists(wOld, ec)) fs::remove(wOld, ec);
+                            }
+                        }
+                    }
+                }
+
                 db.execute(R"(
                     UPDATE media_tracks 
                     SET title = :ti, artist = :ar, album = :al, genre = :ge, duration_sec = :du, file_path = :fp, is_active = :ac
@@ -3946,7 +4173,10 @@ void ApiHandlers::handleMediaTracks(const httplib::Request& req, httplib::Respon
                     {":ti", title}, {":ar", artist}, {":al", album}, {":ge", genre},
                     {":du", duration}, {":fp", filePath}, {":ac", isActive}, {":id", id}
                 });
-                sendJson(res, {{"success", true}, {"message", "Đã cập nhật bài hát thành công!"}});
+                db.execute("UPDATE media_tracks SET title = :ti WHERE id = :id", {{":ti", title}, {":id", id}});
+                db.execute("UPDATE media_jukebox_queue SET track_title = :ti, track_artist = :ar WHERE track_id = :id",
+                    {{":ti", title}, {":ar", artist}, {":id", id}});
+                sendJson(res, {{"success", true}, {"file_path", filePath}, {"message", "Đã cập nhật bài hát & tên file!"}});
             } else {
                 int64_t newId = db.execute(R"(
                     INSERT INTO media_tracks (title, artist, album, genre, duration_sec, file_path, bitrate, is_active, created_at)
@@ -3974,9 +4204,16 @@ void ApiHandlers::handleMediaTracks(const httplib::Request& req, httplib::Respon
                 }
             }
             if (id > 0) {
+                auto row = db.queryRow("SELECT file_path, COALESCE(source_type, 'local') as source_type FROM media_tracks WHERE id = :id LIMIT 1", {{":id", id}});
+                std::string fp = row.is_null() ? "" : row.value("file_path", "");
+                std::string st = row.is_null() ? "local" : row.value("source_type", "local");
                 db.execute("DELETE FROM media_jukebox_queue WHERE track_id = :id", {{":id", id}});
                 db.execute("DELETE FROM media_tracks WHERE id = :id", {{":id", id}});
-                sendJson(res, {{"success", true}, {"message", "Đã xóa bài hát khỏi kho nhạc!"}});
+                if (st != "youtube" && !fp.empty()) {
+                    auto other = db.queryRow("SELECT id FROM media_tracks WHERE file_path = :fp LIMIT 1", {{":fp", fp}});
+                    if (other.is_null()) removeMediaFilesByRelPath(fp);
+                }
+                sendJson(res, {{"success", true}, {"message", "Đã xóa bài hát & file khỏi máy chủ!"}});
                 return;
             }
             sendError(res, "Thiếu ID bài hát cần xóa!", 400);
@@ -3998,11 +4235,29 @@ void ApiHandlers::handleMediaTracks(const httplib::Request& req, httplib::Respon
                             std::string relPath = "assets/media/" + entry.path().filename().string();
                             auto existing = db.queryRow("SELECT id FROM media_tracks WHERE file_path = :fp LIMIT 1", {{":fp", relPath}});
                             if (existing.is_null()) {
-                                std::string autoGenre = classifyMusicGenre(stem, "", relPath);
+                                std::string id3Title, id3Artist, id3Genre;
+                                int64_t durSec = 210;
+                                extractMp3Metadata(entry.path(), id3Title, id3Artist, id3Genre, durSec);
+                                // Skip orphaned random trk_* files that have no ID3 title
+                                if (stem.rfind("trk_", 0) == 0 && id3Title.empty()) continue;
+
+                                std::string cleaned = cleanMediaText(stem);
+                                std::string parsedTitle = !id3Title.empty() ? cleanMediaText(id3Title) : cleaned;
+                                std::string parsedArtist = !id3Artist.empty() ? cleanMediaText(id3Artist) : "Various Artists";
+                                if (id3Title.empty()) {
+                                    size_t dPos = cleaned.find(" - ");
+                                    if (dPos != std::string::npos && dPos > 1 && dPos + 3 < cleaned.size()) {
+                                        parsedTitle = cleaned.substr(0, dPos);
+                                        if (id3Artist.empty()) parsedArtist = cleaned.substr(dPos + 3);
+                                    }
+                                }
+                                std::string autoGenre = (!id3Genre.empty() && id3Genre != "Other" && id3Genre != "Unknown")
+                                    ? classifyMusicGenre(id3Genre, parsedTitle, parsedArtist)
+                                    : classifyMusicGenre(parsedTitle, parsedArtist, relPath);
                                 db.execute(R"(
                                     INSERT INTO media_tracks (title, artist, album, genre, duration_sec, file_path, bitrate, is_active, created_at)
-                                    VALUES (:ti, 'CyberNexus Artist', 'Local Media Store', :ge, 210, :fp, 320, 1, datetime('now'))
-                                )", {{":ti", stem}, {":ge", autoGenre}, {":fp", relPath}});
+                                    VALUES (:ti, :ar, 'Local Media Store', :ge, :du, :fp, 320, 1, datetime('now'))
+                                )", {{":ti", parsedTitle}, {":ar", parsedArtist}, {":ge", autoGenre}, {":du", durSec}, {":fp", relPath}});
                                 countAdded++;
                             }
                         }
@@ -4418,8 +4673,9 @@ void ApiHandlers::registerRoutes(httplib::Server& svr) {
     svr.Get("/api/finance", handleFinance);
     svr.Post("/api/finance", handleFinance);
 
-    // Settings
+    // Settings (+ backward-compatible /api/settings.php for legacy Control Center OTA healthcheck)
     svr.Get("/api/settings", handleSettings);
+    svr.Get("/api/settings.php", handleSettings);
     svr.Post("/api/settings", handleSettings);
 
     // Users

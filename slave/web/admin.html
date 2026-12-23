@@ -11,9 +11,9 @@
     </script>
     <link rel="icon" type="image/png" href="favicon-admin.png?v=20261216orig" />
     <link rel="shortcut icon" type="image/x-icon" href="favicon-admin.ico?v=20261216orig" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-cn.png?v=20261219z" />
-    <meta name="apple-mobile-web-app-title" content="Nhân viên" />
-    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-admin.png?v=20261221b" />
+    <meta name="apple-mobile-web-app-title" content="Boss" />
+    <link rel="manifest" href="/admin-manifest.json?v=20261221b">
     
     <!-- Local Precompiled Tailwind CSS (100% Offline, Instant Rendering) -->
     <link rel="stylesheet" href="assets/css/app-tailwind.min.css">
@@ -95,9 +95,6 @@
     </script>
     <script src="assets/js/store_brand.js?v=20261220a"></script>
     <link rel="stylesheet" href="assets/css/admin_mobile.css?v=20261219a" />
-  <link rel="icon" type="image/png" href="favicon-admin.png?v=20261206" />
-  <link rel="shortcut icon" type="image/x-icon" href="favicon-admin.ico?v=20261206" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-admin.png?v=20261218b" />
 </head>
 <body class="antialiased flex flex-col h-screen overflow-hidden text-slate-100">
 
@@ -5477,14 +5474,6 @@
                     <button type="button" onclick="Admin.openUploadMediaModal()" class="btn-glass-primary px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 shadow-sm" data-i18n="ui.admin_html.button_b830591f">
                         <i class="fas fa-upload"></i> Tải Thêm Nhạc
                     </button>
-                        <h3 class="font-black text-base text-white" data-i18n="ui.admin_html.h3_daae4276">Quản Lý Kho Nhạc Offline & Jukebox</h3>
-                        <p class="text-[11px] text-slate-400" data-i18n="ui.adm_html.p_a1ce5495">Danh mục bài hát phát tại quán & khách yêu cầu qua mã QR</p>
-                    </div>
-                </div>
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="Admin.openUploadMediaModal()" class="btn-glass-primary px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 shadow-sm" data-i18n="ui.admin_html.button_b830591f">
-                        <i class="fas fa-upload"></i> Tải Thêm Nhạc
-                    </button>
                     <button type="button" onclick="Admin.rescanMediaTracks()" class="btn-glass px-3 py-1.5 text-xs font-bold text-purple-300 hover:text-white border-purple-500/40 flex items-center gap-1.5 shadow-sm" data-i18n="ui.admin_html.button_f268fc59">
                         <i class="fas fa-sync-alt"></i> Quét Thư Mục
                     </button>
@@ -5508,7 +5497,7 @@
                 <table class="w-full text-left border-collapse text-xs">
                     <thead class="sticky top-0 bg-slate-900/95 backdrop-blur-md text-slate-400 uppercase tracking-wider text-[10px] border-b border-white/10 z-10">
                         <tr>
-                            <th class="p-2.5" data-i18n="ui.admin_html.th_9c71444d">ID</th>
+                            <th class="p-2.5">STT</th>
                             <th class="p-2.5" data-i18n="ui.admin_html.th_3a1af0b2">Tên Bài Hát</th>
                             <th class="p-2.5" data-i18n="ui.admin_html.th_6ffbaca6">Nghệ Sĩ</th>
                             <th class="p-2.5" data-i18n="ui.admin_html.th_8bf597ee">Thể Loại</th>
@@ -5665,12 +5654,16 @@
                 <div class="flex items-center gap-2">
                     <span class="text-[11px] text-slate-400" data-i18n="ui.adm_html.span_081628ff">Gán thể loại:</span>
                     <select id="media-batch-genre-select" onchange="Admin.applyBatchGenre(this.value)" class="liquid-input py-1 px-2 text-xs rounded-lg bg-slate-900 border border-white/10">
-                        <option value="Acoustic" data-i18n="ui.admin_html.option_e8104189">Acoustic</option>
-                        <option value="Lofi Chill" data-i18n="ui.admin_html.option_92fd627b">Lofi Chill</option>
-                        <option value="Jazz & Bossa" data-i18n="ui.admin_html.option_317297ed">Jazz & Bossa</option>
-                        <option value="Acoustic Pop" data-i18n="ui.admin_html.option_9e841890">Acoustic Pop</option>
-                        <option value="Deep House" data-i18n="ui.admin_html.option_9bd3aa06">Deep House</option>
-                        <option value="Lossless" data-i18n="ui.admin_html.option_1515ac10">Lossless</option>
+                        <option value="auto" selected>✨ Tự động phân loại</option>
+                        <option value="Pop">Pop</option>
+                        <option value="Ballad">Ballad</option>
+                        <option value="Sôi động / EDM">Sôi động / EDM</option>
+                        <option value="Êm dịu / Acoustic">Êm dịu / Acoustic</option>
+                        <option value="Bolero / Trữ tình">Bolero / Trữ tình</option>
+                        <option value="Lofi Chill">Lofi Chill</option>
+                        <option value="Jazz & Bossa">Jazz & Bossa</option>
+                        <option value="Deep House">Deep House</option>
+                        <option value="Lossless">Lossless</option>
                     </select>
                     <button type="button" onclick="Admin.clearUploadQueue()" class="btn-glass text-[11px] py-1 px-2 text-rose-300 hover:text-white border-rose-500/30" title="Xóa toàn bộ hàng đợi" data-i18n="ui.admin_html.button_fddde8be" data-i18n-title="ui.adm_html.button_title_a6581e40">
                         <i class="fas fa-trash-alt"></i> Xóa hết
@@ -5827,7 +5820,7 @@
     <script src="assets/js/admin_inventory.js?v=20261219z"></script>
     <script src="assets/js/admin_bom_studio.js?v=20261219z"></script>
     <script src="assets/js/cn_station_nav.js?v=20261219z"></script>
-    <script src="assets/js/admin_media_dsp.js?v=1"></script>
+    <script src="assets/js/admin_media_dsp.js?v=20261220c"></script>
     <script src="assets/js/admin_finance_ecr.js?v=20261219z"></script>
     
 
